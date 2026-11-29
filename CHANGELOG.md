@@ -11,6 +11,10 @@ Formát je inspirovaný Keep a Changelog.
 - Matomo měří nabídku skutečně rezervovatelných časů podle služby a dne; opakované výběry stejné sady se deduplikují a viditelnost se potvrzuje na konkrétním tlačítku.
 - Administrativní analytika zobrazuje diagnostické počty návštěv i průniky výběru data či viditelné nabídky s výběrem času; pro období bez těchto událostí uvádí „Neměřeno“.
 
+### Opraveno
+
+- Diagnostika výběru termínu počítá skutečné průniky na úrovni veřejných návštěv z úplných stránkovaných dat Matomo Live, rozlišuje aktivní, historické, částečné a nedostupné pokrytí a měří jednu událost zobrazení až po souvislé 400ms viditelnosti kteréhokoli nezakrytého rezervovatelného času.
+
 ## [3.43.0] - 2026-11-26
 
 ### Zabezpečení

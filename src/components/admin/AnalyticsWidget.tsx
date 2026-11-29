@@ -31,6 +31,7 @@ export type AnalyticsDashboardData = {
   };
   availabilityDiagnostics?: {
     available: boolean;
+    coverageStatus: "active" | "not_measured" | "partial" | "unavailable";
     dateSelected: number | null;
     availabilityOffered: number | null;
     availabilityVisible: number | null;
@@ -353,11 +354,16 @@ export function AnalyticsWidget({
                   </div>
                 )}
 
-                {state.data.bookingEventsAvailable !== false && (
-                  <div className="space-y-2 rounded-lg border border-white/8 bg-black/18 p-3">
+                <div className="space-y-2 rounded-lg border border-white/8 bg-black/18 p-3">
                     <p className="text-sm font-medium text-white">Výběr termínu</p>
                     {!state.data.availabilityDiagnostics?.available ? (
-                      <p className="text-sm text-white/60">Neměřeno v tomto období.</p>
+                      <p className="text-sm text-white/60">
+                        {state.data.availabilityDiagnostics?.coverageStatus === "partial"
+                          ? "Částečné pokrytí diagnostiky; poměry nejsou dostupné."
+                          : state.data.availabilityDiagnostics?.coverageStatus === "unavailable"
+                            ? "Diagnostika nyní není dostupná."
+                            : "Neměřeno v tomto období."}
+                      </p>
                     ) : (
                       <div className="grid gap-2">
                         <AnalyticsRow label="Návštěvy s výběrem data" value={state.data.availabilityDiagnostics.dateSelected} />
@@ -382,8 +388,7 @@ export function AnalyticsWidget({
                       </div>
                     )}
                     <p className="text-xs leading-5 text-white/50">Souhrny jsou počty návštěv s událostí; procenta vycházejí z průniku návštěv. Rozpad služeb uvádí počty událostí, které se mohou opakovat v jedné návštěvě.</p>
-                  </div>
-                )}
+                </div>
               </div>
             </details>
           </div>

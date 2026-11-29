@@ -46,6 +46,7 @@ export type DashboardAnalytics = {
   };
   availabilityDiagnostics: {
     available: boolean;
+    coverageStatus: "active" | "not_measured" | "partial" | "unavailable";
     dateSelected: number | null;
     availabilityOffered: number | null;
     availabilityVisible: number | null;
@@ -67,6 +68,8 @@ export type DashboardAnalytics = {
 };
 
 const MATOMO_REVALIDATE_SECONDS = 300;
+const AVAILABILITY_VISITS_PAGE_SIZE = 250;
+const AVAILABILITY_VISITS_MAX_PAGES = 40;
 const BOOKING_GOAL_ID = "1";
 const BOOKING_EVENT_CATEGORY = "Rezervace";
 const DASHBOARD_ANALYTICS_PERIOD_LABEL = "Dnes";
@@ -90,6 +93,7 @@ const DEFAULT_DASHBOARD_ANALYTICS: DashboardAnalytics = {
   },
   availabilityDiagnostics: {
     available: false,
+    coverageStatus: "unavailable",
     dateSelected: null,
     availabilityOffered: null,
     availabilityVisible: null,
@@ -139,6 +143,7 @@ type MatomoMethod =
   | "Actions.getPageUrls"
   | "Events.getCategory"
   | "Events.getAction"
+  | "Live.getLastVisitsDetails"
   | "Goals.get"
   | "Referrers.getReferrerType"
   | "Referrers.getCampaigns"
@@ -333,13 +338,125 @@ async function getEventCount(events: MatomoEvent[], fullLabel: string, legacyFul
   return { count: Math.max(lowerBound, count), partial: count < lowerBound };
 }
 
-async function getEventIntersectionCount(actions: readonly string[]) {
-  const conditions = actions.map((action) => `eventAction==${encodeURIComponent(action)}`).join(";");
-  const result = await fetchMatomoJson("VisitsSummary.get", {
-    columns: "nb_visits",
-    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${conditions}`,
+const availabilityActionAliases = {
+  marker: ["Diagnostika výběru termínu aktivní", "Rezervace / Diagnostika výběru termínu aktivní"],
+  date: ["Datum vybráno", "Rezervace / Datum vybráno"],
+  offered: ["Počet nabídnutých časů", "Rezervace / Počet nabídnutých časů"],
+  visible: ["Nabídka časů zobrazena", "Rezervace / Nabídka časů zobrazena"],
+  time: ["Čas vybrán", "Rezervace / Čas vybrán"],
+} as const;
+
+type AvailabilityVisitCounts = {
+  available: boolean;
+  coverageStatus: "active" | "not_measured" | "partial" | "unavailable";
+  dateSelected: number | null;
+  availabilityOffered: number | null;
+  availabilityVisible: number | null;
+  timeSelected: number | null;
+  dateAndTime: number | null;
+  visibleAndTime: number | null;
+};
+
+const unavailableAvailabilityCounts: AvailabilityVisitCounts = {
+  available: false,
+  coverageStatus: "unavailable",
+  dateSelected: null,
+  availabilityOffered: null,
+  availabilityVisible: null,
+  timeSelected: null,
+  dateAndTime: null,
+  visibleAndTime: null,
+};
+
+function hasAvailabilityAction(visit: Record<string, unknown>, aliases: readonly string[]) {
+  return Array.isArray(visit.actionDetails) && visit.actionDetails.some((candidate) => {
+    if (!candidate || typeof candidate !== "object") return false;
+    const action = candidate as Record<string, unknown>;
+    return action.type === "event"
+      && action.eventCategory === BOOKING_EVENT_CATEGORY
+      && aliases.includes(String(action.eventAction ?? ""));
   });
-  return result === null ? null : normalizeVisitsPayload(result).nb_visits;
+}
+
+export async function fetchAvailabilityVisitCounts(): Promise<AvailabilityVisitCounts> {
+  const expectedPayload = await fetchMatomoJson("VisitsSummary.get", {
+    columns: "nb_visits",
+    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)}`,
+  });
+  if (expectedPayload === null) return unavailableAvailabilityCounts;
+  const expectedVisits = normalizeVisitsPayload(expectedPayload).nb_visits;
+  if (expectedVisits > AVAILABILITY_VISITS_PAGE_SIZE * AVAILABILITY_VISITS_MAX_PAGES) {
+    return { ...unavailableAvailabilityCounts, coverageStatus: "partial" };
+  }
+
+  const visitIds = new Set<string>();
+  let visitsFetched = 0;
+  let markerVisits = 0;
+  let dateSelected = 0;
+  let availabilityOffered = 0;
+  let availabilityVisible = 0;
+  let timeSelected = 0;
+  let dateAndTime = 0;
+  let visibleAndTime = 0;
+  let legacyVisitsWithoutMarker = false;
+  for (let page = 0; page < AVAILABILITY_VISITS_MAX_PAGES && visitsFetched < expectedVisits; page += 1) {
+    const offset = page * AVAILABILITY_VISITS_PAGE_SIZE;
+    const payload = await fetchMatomoJson("Live.getLastVisitsDetails", {
+      segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)}`,
+      filter_limit: String(AVAILABILITY_VISITS_PAGE_SIZE),
+      filter_offset: String(offset),
+      flat: "0",
+      doNotFetchActions: "0",
+      showColumns: "idVisit,actionDetails",
+    });
+    if (!Array.isArray(payload)) return unavailableAvailabilityCounts;
+    if (payload.length === 0) return { ...unavailableAvailabilityCounts, coverageStatus: "partial" };
+
+    for (const candidate of payload) {
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+        return { ...unavailableAvailabilityCounts, coverageStatus: "partial" };
+      }
+      const visit = candidate as Record<string, unknown>;
+      const id = String(visit.idVisit ?? "");
+      if (!id || !Array.isArray(visit.actionDetails) || visitIds.has(id)) {
+        return { ...unavailableAvailabilityCounts, coverageStatus: "partial" };
+      }
+      visitIds.add(id);
+      visitsFetched += 1;
+      const hasMarker = hasAvailabilityAction(visit, availabilityActionAliases.marker);
+      const hasDate = hasAvailabilityAction(visit, availabilityActionAliases.date);
+      const hasOffer = hasAvailabilityAction(visit, availabilityActionAliases.offered);
+      const hasVisible = hasAvailabilityAction(visit, availabilityActionAliases.visible);
+      const hasTime = hasAvailabilityAction(visit, availabilityActionAliases.time);
+      if (hasMarker) markerVisits += 1;
+      if (hasDate) dateSelected += 1;
+      if (hasOffer) availabilityOffered += 1;
+      if (hasVisible) availabilityVisible += 1;
+      if (hasTime) timeSelected += 1;
+      if (hasDate && hasTime) dateAndTime += 1;
+      if (hasVisible && hasTime) visibleAndTime += 1;
+      if (!hasMarker && (hasDate || hasOffer || hasVisible || hasTime)) legacyVisitsWithoutMarker = true;
+    }
+
+    if (payload.length < AVAILABILITY_VISITS_PAGE_SIZE && visitsFetched < expectedVisits) {
+      return { ...unavailableAvailabilityCounts, coverageStatus: "partial" };
+    }
+  }
+
+  if (visitsFetched !== expectedVisits) return { ...unavailableAvailabilityCounts, coverageStatus: "partial" };
+
+  if (markerVisits === 0) return { ...unavailableAvailabilityCounts, coverageStatus: "not_measured" };
+  if (legacyVisitsWithoutMarker) return { ...unavailableAvailabilityCounts, coverageStatus: "partial" };
+  return {
+    available: true,
+    coverageStatus: "active",
+    dateSelected,
+    availabilityOffered,
+    availabilityVisible,
+    timeSelected,
+    dateAndTime,
+    visibleAndTime,
+  };
 }
 
 export async function fetchVisits(): Promise<MatomoVisits> {
@@ -565,29 +682,17 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
     ]);
     const [started, service, term, contact, submitted, created, contactFieldFocus, contactFieldInputStarted, contactFieldError] =
       eventCounts.map(({ count }) => count);
-    const dateLabel = "Rezervace / Datum vybráno";
-    const offeredLabel = "Rezervace / Počet nabídnutých časů";
-    const visibleLabel = "Rezervace / Nabídka časů zobrazena";
-    const hasAvailabilityDiagnostics = events.some((event) => [dateLabel, offeredLabel, visibleLabel].includes(event.label));
-    const availabilityCounts = hasAvailabilityDiagnostics
-      ? await Promise.all([
-        getEventCount(events, dateLabel),
-        getEventCount(events, offeredLabel),
-        getEventCount(events, visibleLabel),
-        getEventIntersectionCount(["Datum vybráno", "Čas vybrán"]),
-        getEventIntersectionCount(["Nabídka časů zobrazena", "Čas vybrán"]),
-        fetchAverageOfferedTimes(),
-        fetchAvailabilityServiceBreakdown(),
-      ])
+    const visitCounts = await fetchAvailabilityVisitCounts();
+    const availabilityCounts = visitCounts.coverageStatus === "active"
+      ? await Promise.all([fetchAverageOfferedTimes(), fetchAvailabilityServiceBreakdown()])
       : null;
-    const dateSelected = availabilityCounts?.[0].count ?? null;
-    const availabilityOffered = availabilityCounts?.[1].count ?? null;
-    const availabilityVisible = availabilityCounts?.[2].count ?? null;
-    const dateAndTime = availabilityCounts?.[3] ?? null;
-    const visibleAndTime = availabilityCounts?.[4] ?? null;
-    const averageOfferedTimes = availabilityCounts?.[5] ?? null;
-    const services = availabilityCounts?.[6] ?? null;
-    const timeSelected = term;
+    const dateSelected = visitCounts.dateSelected;
+    const availabilityOffered = visitCounts.availabilityOffered;
+    const availabilityVisible = visitCounts.availabilityVisible;
+    const dateAndTime = visitCounts.dateAndTime;
+    const visibleAndTime = visitCounts.visibleAndTime;
+    const averageOfferedTimes = availabilityCounts?.[0] ?? null;
+    const services = availabilityCounts?.[1] ?? null;
     const bookingActivity = { started, service, term, contact, submitted, created };
     const conversions = bookingGoal?.nb_conversions ?? 0;
     const contactStepStarted = contact;
@@ -614,8 +719,10 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
     if (eventCounts.some(({ partial }) => partial)) {
       reportingMessages.push("Matomo nevrátilo sjednocené počty pro některé rezervační události. Zobrazené počty mohou být nižší než skutečné.");
     }
-    if (hasAvailabilityDiagnostics && (dateAndTime === null || visibleAndTime === null)) {
-      reportingMessages.push("Matomo teď neposkytuje průniky návštěv pro diagnostiku výběru termínu.");
+    if (visitCounts.coverageStatus === "partial") {
+      reportingMessages.push("Diagnostika výběru termínu má v tomto období jen částečné pokrytí.");
+    } else if (visitCounts.coverageStatus === "unavailable") {
+      reportingMessages.push("Matomo teď neposkytuje úplná data diagnostiky výběru termínu.");
     }
 
     return {
@@ -633,15 +740,16 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
       bookingPageviews,
       bookingActivity,
       availabilityDiagnostics: {
-        available: hasAvailabilityDiagnostics,
+        available: visitCounts.available,
+        coverageStatus: visitCounts.coverageStatus,
         dateSelected,
         availabilityOffered,
         availabilityVisible,
-        timeSelected: hasAvailabilityDiagnostics ? timeSelected : null,
-        dateWithoutTimeRate: hasAvailabilityDiagnostics && dateSelected !== null && dateAndTime !== null
+        timeSelected: visitCounts.available ? visitCounts.timeSelected : null,
+        dateWithoutTimeRate: visitCounts.available && dateSelected !== null && dateAndTime !== null
           ? dateSelected > 0 ? Math.round((Math.max(0, dateSelected - dateAndTime) / dateSelected) * 10000) / 100 : 0
           : null,
-        visibleWithoutTimeRate: hasAvailabilityDiagnostics && availabilityVisible !== null && visibleAndTime !== null
+        visibleWithoutTimeRate: visitCounts.available && availabilityVisible !== null && visibleAndTime !== null
           ? availabilityVisible > 0 ? Math.round((Math.max(0, availabilityVisible - visibleAndTime) / availabilityVisible) * 10000) / 100 : 0
           : null,
         averageOfferedTimes,

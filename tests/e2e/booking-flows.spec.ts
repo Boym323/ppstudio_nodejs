@@ -538,6 +538,38 @@ test.describe("rezervační toky", () => {
     fixtures = [];
   });
 
+  test("měření viditelnosti sleduje všechny časy a odešle právě jednu událost", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await installMatomoSpy(page);
+    await page.route("**/matomo.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
+    await expect.poll(() => getMatomoCalls(page)).toContainEqual([
+      "trackEvent", "Rezervace", "Diagnostika výběru termínu aktivní", "v1",
+    ]);
+
+    const dateLabel = buildPublicSlotButtonLabel(new Date(fixture.slotLabels.primaryStartAt));
+    const dayButton = await navigateCalendarToDate(page, dateLabel);
+    await dayButton.click();
+    const availableButtons = page.locator('button[data-booking-time-option="true"]:not(:disabled)');
+    expect(await availableButtons.count()).toBeGreaterThan(2);
+    const target = availableButtons.last();
+    await target.evaluate((button: HTMLButtonElement) => {
+      const rect = button.getBoundingClientRect();
+      window.scrollTo(0, window.scrollY + rect.top - window.innerHeight / 2);
+    });
+    await expect(target).toBeInViewport();
+    await expect(availableButtons.first()).not.toBeInViewport();
+    await expect.poll(async () => {
+      const calls = await getMatomoCalls(page);
+      return calls.filter((call) => call[0] === "trackEvent" && call[2] === "Nabídka časů zobrazena").length;
+    }, { timeout: 5_000 }).toBe(1);
+    await page.waitForTimeout(500);
+    const calls = await getMatomoCalls(page);
+    expect(calls.filter((call) => call[0] === "trackEvent" && call[2] === "Nabídka časů zobrazena")).toHaveLength(1);
+  });
+
   test("nedostupná služba nabídne kontakt a změnu na dostupnou službu", async ({ page }) => {
     const unavailable = await createManagedBookingFixture();
     fixtures.push(unavailable);

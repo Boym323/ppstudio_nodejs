@@ -133,7 +133,7 @@ test("GET keeps the legacy funnel alongside the new metrics", async () => {
       periodLabel: "Dnes", visits: 10, conversions: 1, conversionRate: 10,
       topSource: "Přímý vstup", sources: [], bookingPageviews: 5, bookingActivity,
       availabilityDiagnostics: {
-        available: false, dateSelected: null, availabilityOffered: null, availabilityVisible: null,
+        available: false, coverageStatus: "not_measured", dateSelected: null, availabilityOffered: null, availabilityVisible: null,
         timeSelected: null, dateWithoutTimeRate: null, visibleWithoutTimeRate: null,
         averageOfferedTimes: null, services: [],
       },
