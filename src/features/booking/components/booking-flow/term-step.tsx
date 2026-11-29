@@ -21,6 +21,7 @@ import {
 type BookingTermStepProps = {
   sectionRef: RefObject<HTMLDivElement | null>;
   availableTimesRef: RefObject<HTMLDivElement | null>;
+  timeOptionsRef: RefObject<HTMLDivElement | null>;
   highlighted: boolean;
   selectedService?: {
     id: string;
@@ -49,6 +50,7 @@ type BookingTermStepProps = {
 export function BookingTermStep({
   sectionRef,
   availableTimesRef,
+  timeOptionsRef,
   highlighted,
   selectedService,
   selectableTimeOptions,
@@ -244,29 +246,31 @@ export function BookingTermStep({
               </div>
             </div>
 
-            {selectedDateSlots.length === 0 ? (
-              <div className="rounded-3xl border border-dashed border-black/10 bg-[var(--color-surface)]/20 px-5 py-6 text-sm text-[var(--color-muted)]">
-                Vyberte v kalendáři den se zvýrazněným termínem.
-              </div>
-            ) : null}
+            <div ref={timeOptionsRef} className="space-y-4">
+              {selectedDateSlots.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-black/10 bg-[var(--color-surface)]/20 px-5 py-6 text-sm text-[var(--color-muted)]">
+                  Vyberte v kalendáři den se zvýrazněným termínem.
+                </div>
+              ) : null}
 
-            {selectedDateSlotGroups.map((group) => (
-              <TimeSlotGroup
-                key={group.key}
-                label={group.label}
-                slots={group.slots}
-                selectedKey={selectedTimeOptionKey}
-                getAriaLabel={buildSlotAriaLabel}
-                formatTime={formatSlotTime}
-                onSelect={onCalendarSlotSelect}
-              />
-            ))}
+              {selectedDateSlotGroups.map((group) => (
+                <TimeSlotGroup
+                  key={group.key}
+                  label={group.label}
+                  slots={group.slots}
+                  selectedKey={selectedTimeOptionKey}
+                  getAriaLabel={buildSlotAriaLabel}
+                  formatTime={formatSlotTime}
+                  onSelect={onCalendarSlotSelect}
+                />
+              ))}
 
-            {selectedDateSlots.length > 0 && selectedDateSlots.every((slot) => slot.isDisabled) ? (
-              <div className="rounded-3xl border border-dashed border-black/10 bg-[var(--color-surface)]/20 px-5 py-6 text-sm text-[var(--color-muted)]">
-                Pro vybraný den už nejsou volné žádné časy. Zkuste prosím jiný den.
-              </div>
-            ) : null}
+              {selectedDateSlots.length > 0 && selectedDateSlots.every((slot) => slot.isDisabled) ? (
+                <div className="rounded-3xl border border-dashed border-black/10 bg-[var(--color-surface)]/20 px-5 py-6 text-sm text-[var(--color-muted)]">
+                  Pro vybraný den už nejsou volné žádné časy. Zkuste prosím jiný den.
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       )}

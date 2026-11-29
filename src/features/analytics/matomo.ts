@@ -6,6 +6,8 @@ export type BookingEventAction =
   | "Rezervace zahájena"
   | "Služba vybrána"
   | "Datum vybráno"
+  | "Počet nabídnutých časů"
+  | "Nabídka časů zobrazena"
   | "Čas vybrán"
   | "Doporučené termíny zobrazeny"
   | "Služba bez volných termínů"
@@ -272,8 +274,9 @@ export function trackMatomoEvent(
 export function trackBookingEvent(
   action: BookingEventAction,
   name?: string,
+  value?: MatomoEventValue,
 ) {
-  trackMatomoEvent("Rezervace", action, name);
+  trackMatomoEvent("Rezervace", action, name, value);
 }
 
 export function trackReservationCtaClick(location: string, page: string, detail?: string) {

@@ -120,6 +120,7 @@ export function BookingFlow({
   const [currentStep, setCurrentStep] = useState(initialSelectedService ? 2 : 1);
   const [isServiceCatalogOpen, setIsServiceCatalogOpen] = useState(!initialSelectedService);
   const [selectedDateKey, setSelectedDateKey] = useState("");
+  const [observedDateSelection, setObservedDateSelection] = useState<{ date: string; serviceId: string } | null>(null);
   const [visibleMonthKey, setVisibleMonthKey] = useState("");
   const [isServiceStepHighlighted, setIsServiceStepHighlighted] = useState(false);
   const [isTermStepHighlighted, setIsTermStepHighlighted] = useState(false);
@@ -134,6 +135,8 @@ export function BookingFlow({
   const serviceStepHighlightTimeoutRef = useRef<number | null>(null);
   const termStepSectionRef = useRef<HTMLDivElement | null>(null);
   const availableTimesSectionRef = useRef<HTMLDivElement | null>(null);
+  const timeOptionsRef = useRef<HTMLDivElement | null>(null);
+  const trackedDateSelectionRef = useRef<typeof observedDateSelection>(null);
   const termStepHighlightTimeoutRef = useRef<number | null>(null);
   const contactStepSectionRef = useRef<HTMLDivElement | null>(null);
   const firstContactInputRef = useRef<HTMLInputElement | null>(null);
@@ -752,6 +755,33 @@ export function BookingFlow({
     [selectedDateSlots],
   );
 
+  useEffect(() => {
+    const element = timeOptionsRef.current;
+    if (!element || !observedDateSelection || observedDateSelection.date !== effectiveSelectedDateKey
+      || observedDateSelection.serviceId !== selectedServiceId
+      || trackedDateSelectionRef.current === observedDateSelection
+      || typeof IntersectionObserver === "undefined") return;
+
+    let intersecting = false;
+    const trackVisible = () => {
+      if (!intersecting || document.visibilityState !== "visible"
+        || trackedDateSelectionRef.current === observedDateSelection) return;
+      trackedDateSelectionRef.current = observedDateSelection;
+      trackBookingEvent("Nabídka časů zobrazena", effectiveSelectedDateKey, selectedDateSlots.length);
+      observer.disconnect();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      intersecting = Boolean(entry?.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0);
+      trackVisible();
+    });
+    observer.observe(element);
+    document.addEventListener("visibilitychange", trackVisible);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", trackVisible);
+    };
+  }, [observedDateSelection, effectiveSelectedDateKey, selectedServiceId, selectedDateSlots]);
+
   const calendarCells = useMemo(() => {
     if (!effectiveVisibleMonthKey) {
       return [];
@@ -1219,6 +1249,7 @@ export function BookingFlow({
             <BookingTermStep
               sectionRef={termStepSectionRef}
               availableTimesRef={availableTimesSectionRef}
+              timeOptionsRef={timeOptionsRef}
               highlighted={isTermStepHighlighted}
               selectedService={selectedService}
               selectableTimeOptions={selectableTimeOptions}
@@ -1249,6 +1280,8 @@ export function BookingFlow({
                 markFormChanged();
                 setSelectedDateKey(dateKey);
                 trackSelectedDateMetaEvent(dateKey);
+                trackBookingEvent("Počet nabídnutých časů", dateKey, availableSlotsByDate.get(dateKey)?.length ?? 0);
+                setObservedDateSelection({ date: dateKey, serviceId: selectedServiceId });
                 if (selectedSlotDateKey && selectedSlotDateKey !== dateKey) {
                   setSelectedTimeOptionKey("");
                 }
