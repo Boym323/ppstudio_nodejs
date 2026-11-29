@@ -132,6 +132,11 @@ test("GET keeps the legacy funnel alongside the new metrics", async () => {
       reportingMessage: "Zobrazené počty mohou být nižší než skutečné.",
       periodLabel: "Dnes", visits: 10, conversions: 1, conversionRate: 10,
       topSource: "Přímý vstup", sources: [], bookingPageviews: 5, bookingActivity,
+      availabilityDiagnostics: {
+        available: false, dateSelected: null, availabilityOffered: null, availabilityVisible: null,
+        timeSelected: null, dateWithoutTimeRate: null, visibleWithoutTimeRate: null,
+        averageOfferedTimes: null, services: [],
+      },
       contactStepQuality: {
         started: 2, fieldFocus: 2, fieldInputStarted: 2, fieldError: 0, focusRate: 100, inputRate: 100, errorRate: 0,
       },

@@ -34,6 +34,8 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
       if (segment) {
         assert.equal(url.searchParams.get("columns"), "nb_visits");
         assert.match(segment, /^eventCategory==Rezervace;/);
+        if (segment.includes("Datum%20vybr%C3%A1no")) return Response.json({ value: 2 });
+        if (segment.includes("Nab%C3%ADdka%20%C4%8Das%C5%AF%20zobrazena")) return Response.json({ value: 1 });
         assert.match(segment, /eventAction==Slu%C5%BEba%20vybr%C3%A1na/);
         assert.match(segment, /,eventAction==Slu%C5%BEba%20p%C5%99edvypln%C4%9Bna/);
         return segmentAvailable
@@ -58,6 +60,8 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
           { label: "Rezervace / Služba vybrána", nb_visits: 5, nb_events: 8 },
           { label: "Rezervace / Služba předvyplněna", nb_visits: 2, nb_events: 3 },
           { label: "Rezervace / Datum vybráno", nb_visits: 4, nb_events: 6 },
+          { label: "Počet nabídnutých časů", nb_visits: 4, nb_events: 8 },
+          { label: "Nabídka časů zobrazena", nb_visits: 3, nb_events: 5 },
           { label: "Čas vybrán", nb_visits: 3, nb_events: 5 },
           { label: "Rezervace / Odeslána rezervace", nb_visits: 2, nb_events: 3 },
           { label: "Rezervace / Vytvořena", nb_visits: 1, nb_events: 2 },
@@ -67,6 +71,23 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
           { label: "Rezervace / Kontakt pole chyba", nb_visits: 1, nb_events: 10 },
         ] },
       ]);
+    }
+
+    if (method === "Events.getAction") {
+      const segment = url.searchParams.get("segment") ?? "";
+      if (!url.searchParams.has("secondaryDimension")) {
+        return Response.json([{ label: "Počet nabídnutých časů", avg_event_value: "2.5" }]);
+      }
+      if (segment.includes("eventAction==Po%C4%8Det%20nab%C3%ADdnut%C3%BDch%20%C4%8Das%C5%AF")) {
+        return Response.json([{ label: "Počet nabídnutých časů", subtable: [{ label: "skin-balance | 2026-12-08", nb_events: 10 }] }]);
+      }
+      if (segment.includes("eventAction==Nab%C3%ADdka%20%C4%8Das%C5%AF%20zobrazena")) {
+        return Response.json([{ label: "Nabídka časů zobrazena", subtable: [{ label: "skin-balance | 2026-12-08", nb_events: 4 }] }]);
+      }
+      if (segment.includes("eventAction==%C4%8Cas%20vybr%C3%A1n")) {
+        return Response.json([{ label: "Čas vybrán", subtable: [{ label: "2026-12-08 | 10:00–11:00 | skin-balance", nb_events: 3 }] }]);
+      }
+      return Response.json([]);
     }
 
     if (method === "Goals.get") {
@@ -128,6 +149,17 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     created: 1,
   });
   assert.equal(analytics.conversions, 3);
+  assert.deepEqual(analytics.availabilityDiagnostics, {
+    available: true,
+    dateSelected: 4,
+    availabilityOffered: 4,
+    availabilityVisible: 3,
+    timeSelected: 3,
+    dateWithoutTimeRate: 50,
+    visibleWithoutTimeRate: 66.67,
+    averageOfferedTimes: 2.5,
+    services: [{ service: "skin-balance", offeredEvents: 10, visibleEvents: 4, selectedTimeEvents: 3 }],
+  });
   assert.equal(analytics.conversionRate, 30);
   assert.deepEqual(analytics.sources, [
     { label: "Přímý vstup", visits: 10, conversions: 3 },
@@ -211,6 +243,8 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
   const dashboard = await getDashboardAnalytics();
 
   assert.equal(dashboard.visits, 14);
+  assert.equal(dashboard.availabilityDiagnostics.available, false);
+  assert.equal(dashboard.availabilityDiagnostics.dateSelected, null);
   assert.deepEqual(dashboard.sources.find((row) => row.label === "Sklik"), {
     label: "Sklik",
     visits: 5,

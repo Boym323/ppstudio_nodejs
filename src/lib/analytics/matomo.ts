@@ -44,6 +44,17 @@ export type DashboardAnalytics = {
     submitted: number;
     created: number;
   };
+  availabilityDiagnostics: {
+    available: boolean;
+    dateSelected: number | null;
+    availabilityOffered: number | null;
+    availabilityVisible: number | null;
+    timeSelected: number | null;
+    dateWithoutTimeRate: number | null;
+    visibleWithoutTimeRate: number | null;
+    averageOfferedTimes: number | null;
+    services: Array<{ service: string; offeredEvents: number; visibleEvents: number; selectedTimeEvents: number }> | null;
+  };
   contactStepQuality: {
     started: number;
     fieldFocus: number;
@@ -76,6 +87,17 @@ const DEFAULT_DASHBOARD_ANALYTICS: DashboardAnalytics = {
     contact: 0,
     submitted: 0,
     created: 0,
+  },
+  availabilityDiagnostics: {
+    available: false,
+    dateSelected: null,
+    availabilityOffered: null,
+    availabilityVisible: null,
+    timeSelected: null,
+    dateWithoutTimeRate: null,
+    visibleWithoutTimeRate: null,
+    averageOfferedTimes: null,
+    services: [],
   },
   contactStepQuality: {
     started: 0,
@@ -116,6 +138,7 @@ type MatomoMethod =
   | "VisitsSummary.get"
   | "Actions.getPageUrls"
   | "Events.getCategory"
+  | "Events.getAction"
   | "Goals.get"
   | "Referrers.getReferrerType"
   | "Referrers.getCampaigns"
@@ -310,6 +333,15 @@ async function getEventCount(events: MatomoEvent[], fullLabel: string, legacyFul
   return { count: Math.max(lowerBound, count), partial: count < lowerBound };
 }
 
+async function getEventIntersectionCount(actions: readonly string[]) {
+  const conditions = actions.map((action) => `eventAction==${encodeURIComponent(action)}`).join(";");
+  const result = await fetchMatomoJson("VisitsSummary.get", {
+    columns: "nb_visits",
+    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${conditions}`,
+  });
+  return result === null ? null : normalizeVisitsPayload(result).nb_visits;
+}
+
 export async function fetchVisits(): Promise<MatomoVisits> {
   return normalizeVisitsPayload(await fetchMatomoJson("VisitsSummary.get"));
 }
@@ -330,6 +362,55 @@ export async function fetchEvents(): Promise<MatomoEvent[] | null> {
     label: String(row.label ?? ""),
     nb_visits: toFiniteNumber(row.nb_visits),
   }));
+}
+
+async function fetchAverageOfferedTimes() {
+  const payload = await fetchMatomoJson("Events.getAction", {
+    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)}`,
+    filter_limit: "-1",
+  });
+  if (!Array.isArray(payload)) return null;
+  const row = payload.find((candidate) => candidate?.label === "Počet nabídnutých časů"
+    || candidate?.label === "Rezervace / Počet nabídnutých časů");
+  if (!row || row.avg_event_value === undefined) return null;
+  const average = Number(row.avg_event_value);
+  return Number.isFinite(average) ? Math.round(average * 100) / 100 : null;
+}
+
+async function fetchAvailabilityServiceBreakdown() {
+  const actions = ["Počet nabídnutých časů", "Nabídka časů zobrazena", "Čas vybrán"] as const;
+  const reports = await Promise.all(actions.map((action) => fetchMatomoJson("Events.getAction", {
+    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};eventAction==${encodeURIComponent(action)}`,
+    expanded: "1",
+    secondaryDimension: "eventName",
+    filter_limit: "-1",
+  })));
+  if (reports.some((report) => !Array.isArray(report))) return null;
+  const byService = new Map<string, [number, number, number]>();
+  reports.forEach((report, actionIndex) => {
+    if (!Array.isArray(report)) return;
+    for (const actionRow of report) {
+      const nameRows = Array.isArray(actionRow?.subtable) ? actionRow.subtable : [actionRow];
+      for (const nameRow of nameRows) {
+        const label = String(nameRow?.label ?? "");
+        const service = actionIndex === 2
+          ? label.match(/ \| ([a-z0-9]+(?:-[a-z0-9]+)*)$/)?.[1]
+          : label.match(/^([a-z0-9]+(?:-[a-z0-9]+)*) \| /)?.[1];
+        if (!service) continue;
+        const values = byService.get(service) ?? [0, 0, 0];
+        values[actionIndex] += toFiniteNumber(nameRow.nb_events);
+        byService.set(service, values);
+      }
+    }
+  });
+  return [...byService.entries()]
+    .map(([service, [offeredEvents, visibleEvents, selectedTimeEvents]]) => ({
+      service,
+      offeredEvents,
+      visibleEvents,
+      selectedTimeEvents,
+    }))
+    .sort((left, right) => left.service.localeCompare(right.service));
 }
 
 export async function fetchBookingGoal(): Promise<MatomoGoal | null> {
@@ -484,6 +565,29 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
     ]);
     const [started, service, term, contact, submitted, created, contactFieldFocus, contactFieldInputStarted, contactFieldError] =
       eventCounts.map(({ count }) => count);
+    const dateLabel = "Rezervace / Datum vybráno";
+    const offeredLabel = "Rezervace / Počet nabídnutých časů";
+    const visibleLabel = "Rezervace / Nabídka časů zobrazena";
+    const hasAvailabilityDiagnostics = events.some((event) => [dateLabel, offeredLabel, visibleLabel].includes(event.label));
+    const availabilityCounts = hasAvailabilityDiagnostics
+      ? await Promise.all([
+        getEventCount(events, dateLabel),
+        getEventCount(events, offeredLabel),
+        getEventCount(events, visibleLabel),
+        getEventIntersectionCount(["Datum vybráno", "Čas vybrán"]),
+        getEventIntersectionCount(["Nabídka časů zobrazena", "Čas vybrán"]),
+        fetchAverageOfferedTimes(),
+        fetchAvailabilityServiceBreakdown(),
+      ])
+      : null;
+    const dateSelected = availabilityCounts?.[0].count ?? null;
+    const availabilityOffered = availabilityCounts?.[1].count ?? null;
+    const availabilityVisible = availabilityCounts?.[2].count ?? null;
+    const dateAndTime = availabilityCounts?.[3] ?? null;
+    const visibleAndTime = availabilityCounts?.[4] ?? null;
+    const averageOfferedTimes = availabilityCounts?.[5] ?? null;
+    const services = availabilityCounts?.[6] ?? null;
+    const timeSelected = term;
     const bookingActivity = { started, service, term, contact, submitted, created };
     const conversions = bookingGoal?.nb_conversions ?? 0;
     const contactStepStarted = contact;
@@ -510,6 +614,9 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
     if (eventCounts.some(({ partial }) => partial)) {
       reportingMessages.push("Matomo nevrátilo sjednocené počty pro některé rezervační události. Zobrazené počty mohou být nižší než skutečné.");
     }
+    if (hasAvailabilityDiagnostics && (dateAndTime === null || visibleAndTime === null)) {
+      reportingMessages.push("Matomo teď neposkytuje průniky návštěv pro diagnostiku výběru termínu.");
+    }
 
     return {
       bookingGoalAvailable: bookingGoal !== null,
@@ -525,6 +632,21 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
       sources,
       bookingPageviews,
       bookingActivity,
+      availabilityDiagnostics: {
+        available: hasAvailabilityDiagnostics,
+        dateSelected,
+        availabilityOffered,
+        availabilityVisible,
+        timeSelected: hasAvailabilityDiagnostics ? timeSelected : null,
+        dateWithoutTimeRate: hasAvailabilityDiagnostics && dateSelected !== null && dateAndTime !== null
+          ? dateSelected > 0 ? Math.round((Math.max(0, dateSelected - dateAndTime) / dateSelected) * 10000) / 100 : 0
+          : null,
+        visibleWithoutTimeRate: hasAvailabilityDiagnostics && availabilityVisible !== null && visibleAndTime !== null
+          ? availabilityVisible > 0 ? Math.round((Math.max(0, availabilityVisible - visibleAndTime) / availabilityVisible) * 10000) / 100 : 0
+          : null,
+        averageOfferedTimes,
+        services,
+      },
       contactStepQuality: {
         started: contactStepStarted,
         fieldFocus: contactFieldFocus,

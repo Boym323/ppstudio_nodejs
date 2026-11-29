@@ -3,10 +3,12 @@ import test from "node:test";
 
 import {
   formatBookingMatomoSlotName,
+  formatAvailableTimesMatomoName,
   formatSuggestedSlotSelectionMatomoName,
   formatSuggestedSlotsDisplayedMatomoName,
   formatUnavailableServiceMatomoName,
   getSuggestedSlotPosition,
+  getAvailableTimesSetKey,
   getSuggestedSlotsDisplayKey,
   getVisibleSuggestedSlots,
   isBookingTermConflictErrorCode,
@@ -14,6 +16,7 @@ import {
   shouldTrackSuggestedSlotsDisplay,
   shouldTrackBookingServiceSelectedForPrefill,
   shouldTrackBookingTimeSelection,
+  shouldTrackAvailableTimesSelection,
   shouldTrackUnavailableService,
 } from "./booking-analytics";
 
@@ -36,6 +39,19 @@ test("shouldTrackBookingDateSelection only tracks a date when it changes", () =>
   assert.equal(shouldTrackBookingDateSelection("2026-07-08", "2026-07-08"), false);
   assert.equal(shouldTrackBookingDateSelection("2026-07-08", "2026-07-09"), true);
   assert.equal(shouldTrackBookingDateSelection("2026-07-08", ""), false);
+});
+
+test("nabídka časů používá bezpečný slug a deduplikuje jen bezprostředně stejný kontext", () => {
+  const a = getAvailableTimesSetKey("skin-balance", "2026-12-08", [{ key: "slot-a" }, { key: "slot-b" }]);
+  const changedSetSameCount = getAvailableTimesSetKey("skin-balance", "2026-12-08", [{ key: "slot-a" }, { key: "slot-c" }]);
+  const anotherService = getAvailableTimesSetKey("lash-lifting", "2026-12-08", [{ key: "slot-a" }, { key: "slot-b" }]);
+  assert.equal(formatAvailableTimesMatomoName("skin-balance", "2026-12-08"), "skin-balance | 2026-12-08");
+  assert.equal(formatAvailableTimesMatomoName("someone@example.com", "not-a-date"), "unknown-service | unknown-date");
+  assert.equal(shouldTrackAvailableTimesSelection(null, a), true);
+  assert.equal(shouldTrackAvailableTimesSelection(a, a), false);
+  assert.equal(shouldTrackAvailableTimesSelection(a, changedSetSameCount), true);
+  assert.equal(shouldTrackAvailableTimesSelection(a, anotherService), true);
+  assert.equal(shouldTrackAvailableTimesSelection(anotherService, a), true);
 });
 
 test("formatBookingMatomoSlotName keeps the local Prague date, time and public service slug", () => {

@@ -208,12 +208,12 @@ test("trackBookingEvent předává počty nabídnutých a zobrazených časů", 
   const calls: unknown[][] = [];
   setMockWindow({ _paq: { push(payload: unknown[]) { calls.push(payload); } } as unknown as Array<unknown[]> });
 
-  trackBookingEvent("Počet nabídnutých časů", "2026-09-03", 3);
-  trackBookingEvent("Nabídka časů zobrazena", "2026-09-03", 0);
+  trackBookingEvent("Počet nabídnutých časů", "skin-balance | 2026-09-03", 3);
+  trackBookingEvent("Nabídka časů zobrazena", "skin-balance | 2026-09-03", 0);
 
   assert.deepEqual(calls, [
-    ["trackEvent", "Rezervace", "Počet nabídnutých časů", "2026-09-03", 3],
-    ["trackEvent", "Rezervace", "Nabídka časů zobrazena", "2026-09-03", 0],
+    ["trackEvent", "Rezervace", "Počet nabídnutých časů", "skin-balance | 2026-09-03", 3],
+    ["trackEvent", "Rezervace", "Nabídka časů zobrazena", "skin-balance | 2026-09-03", 0],
   ]);
 });
 

@@ -29,6 +29,17 @@ export type AnalyticsDashboardData = {
     submitted: number;
     created: number;
   };
+  availabilityDiagnostics?: {
+    available: boolean;
+    dateSelected: number | null;
+    availabilityOffered: number | null;
+    availabilityVisible: number | null;
+    timeSelected: number | null;
+    dateWithoutTimeRate: number | null;
+    visibleWithoutTimeRate: number | null;
+    averageOfferedTimes: number | null;
+    services: Array<{ service: string; offeredEvents: number; visibleEvents: number; selectedTimeEvents: number }> | null;
+  };
   contactStepQuality: {
     started: number;
     fieldFocus: number;
@@ -63,6 +74,7 @@ export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDash
 
   const candidate = value as Record<string, unknown>;
   const bookingActivity = candidate.bookingActivity;
+  const availabilityDiagnostics = candidate.availabilityDiagnostics;
   const contactStepQuality = candidate.contactStepQuality;
 
   if (!bookingActivity || typeof bookingActivity !== "object" || Array.isArray(bookingActivity)) {
@@ -110,6 +122,7 @@ export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDash
     Number.isFinite(contactStepQualityCandidate.focusRate) &&
     Number.isFinite(contactStepQualityCandidate.inputRate) &&
     Number.isFinite(contactStepQualityCandidate.errorRate)
+    && (availabilityDiagnostics === undefined || (typeof availabilityDiagnostics === "object" && availabilityDiagnostics !== null))
   );
 }
 
@@ -124,16 +137,20 @@ function formatPercent(value: number) {
 function AnalyticsRow({
   label,
   value,
+  suffix = "",
+  unavailableLabel = "Nedostupné",
 }: {
   label: string;
   value: number | null;
+  suffix?: string;
+  unavailableLabel?: string;
 }) {
   return (
     <div className="rounded-lg border border-white/8 bg-black/18 px-3 py-2">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-medium text-white/50">{label}</p>
         <p className="text-sm font-semibold tracking-tight text-white">
-          {value === null ? "Nedostupné" : formatNumber(value)}
+          {value === null ? unavailableLabel : `${formatNumber(value)}${suffix}`}
         </p>
       </div>
     </div>
@@ -333,6 +350,38 @@ export function AnalyticsWidget({
                       <AnalyticsMetric label="vyplnění %" value={formatPercent(state.data.contactStepQuality.inputRate)} />
                       <AnalyticsMetric label="chyba %" value={formatPercent(state.data.contactStepQuality.errorRate)} />
                     </div>
+                  </div>
+                )}
+
+                {state.data.bookingEventsAvailable !== false && (
+                  <div className="space-y-2 rounded-lg border border-white/8 bg-black/18 p-3">
+                    <p className="text-sm font-medium text-white">Výběr termínu</p>
+                    {!state.data.availabilityDiagnostics?.available ? (
+                      <p className="text-sm text-white/60">Neměřeno v tomto období.</p>
+                    ) : (
+                      <div className="grid gap-2">
+                        <AnalyticsRow label="Návštěvy s výběrem data" value={state.data.availabilityDiagnostics.dateSelected} />
+                        <AnalyticsRow label="Návštěvy s nabídkou hodin" value={state.data.availabilityDiagnostics.availabilityOffered} />
+                        <AnalyticsRow label="Návštěvy s viditelnými hodinami" value={state.data.availabilityDiagnostics.availabilityVisible} />
+                        <AnalyticsRow label="Návštěvy s výběrem času" value={state.data.availabilityDiagnostics.timeSelected} />
+                        <AnalyticsRow label="Datum bez výběru času" value={state.data.availabilityDiagnostics.dateWithoutTimeRate} suffix=" %" unavailableLabel="Neměřeno" />
+                        <AnalyticsRow label="Viditelné hodiny bez výběru času" value={state.data.availabilityDiagnostics.visibleWithoutTimeRate} suffix=" %" unavailableLabel="Neměřeno" />
+                        <AnalyticsRow label="Průměr nabídnutých časů" value={state.data.availabilityDiagnostics.averageOfferedTimes} unavailableLabel="Neměřeno" />
+                        {state.data.availabilityDiagnostics.services === null ? (
+                          <p className="text-sm text-white/60">Rozpad služeb: Neměřeno.</p>
+                        ) : state.data.availabilityDiagnostics.services.length === 0 ? (
+                          <p className="text-sm text-white/60">Rozpad služeb: Zatím bez dat.</p>
+                        ) : state.data.availabilityDiagnostics.services.map((service) => (
+                          <div key={service.service} className="rounded-lg border border-white/8 bg-black/18 px-3 py-2">
+                            <p className="text-xs font-medium text-white/70">{service.service}</p>
+                            <p className="mt-1 text-xs text-white/50">
+                              Události: nabídnuto {formatNumber(service.offeredEvents)}, viděno {formatNumber(service.visibleEvents)}, čas vybrán {formatNumber(service.selectedTimeEvents)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-xs leading-5 text-white/50">Souhrny jsou počty návštěv s událostí; procenta vycházejí z průniku návštěv. Rozpad služeb uvádí počty událostí, které se mohou opakovat v jedné návštěvě.</p>
                   </div>
                 )}
               </div>

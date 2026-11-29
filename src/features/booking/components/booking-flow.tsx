@@ -30,6 +30,9 @@ import { shouldTrackContactFieldInput } from "./booking-flow/contact-analytics";
 import {
   bookingEntrySourceLabels,
   formatBookingMatomoSlotName,
+  formatAvailableTimesMatomoName,
+  getAvailableTimesSetKey,
+  shouldTrackAvailableTimesSelection,
   formatUnavailableServiceMatomoName,
   formatSuggestedSlotSelectionMatomoName,
   formatSuggestedSlotsDisplayedMatomoName,
@@ -153,6 +156,7 @@ export function BookingFlow({
   const initiateCheckoutTrackedRef = useRef(false);
   const lastFailedBookingKeyRef = useRef<string | null>(null);
   const lastTrackedDateKeyRef = useRef<string | null>(null);
+  const lastTrackedAvailableTimesKeyRef = useRef<string | null>(null);
   const lastTrackedTimeOptionKeyRef = useRef<string | null>(null);
   const lastTrackedSuggestedSlotsDisplayKeyRef = useRef<string | null>(null);
   const lastUnavailableServiceIdRef = useRef<string | null>(null);
@@ -756,31 +760,69 @@ export function BookingFlow({
   );
 
   useEffect(() => {
-    const element = timeOptionsRef.current;
-    if (!element || !observedDateSelection || observedDateSelection.date !== effectiveSelectedDateKey
-      || observedDateSelection.serviceId !== selectedServiceId
-      || trackedDateSelectionRef.current === observedDateSelection
-      || typeof IntersectionObserver === "undefined") return;
+    if (currentStep !== 2 || !selectedService || !effectiveSelectedDateKey || isRestoringDraft || isRefreshingCatalog) return;
 
-    let intersecting = false;
+    const contextKey = getAvailableTimesSetKey(selectedService.slug, effectiveSelectedDateKey, selectedDateSlots);
+    if (!shouldTrackAvailableTimesSelection(lastTrackedAvailableTimesKeyRef.current, contextKey)) return;
+
+    lastTrackedAvailableTimesKeyRef.current = contextKey;
+    const eventName = formatAvailableTimesMatomoName(selectedService.slug, effectiveSelectedDateKey);
+    trackBookingEvent("Počet nabídnutých časů", eventName, selectedDateSlots.length);
+    setObservedDateSelection({ date: effectiveSelectedDateKey, serviceId: selectedService.id });
+  }, [currentStep, selectedService, effectiveSelectedDateKey, selectedDateSlots, isRestoringDraft, isRefreshingCatalog]);
+
+  useEffect(() => {
+    const element = timeOptionsRef.current;
+    if (currentStep !== 2 || !element || !observedDateSelection || observedDateSelection.date !== effectiveSelectedDateKey
+      || observedDateSelection.serviceId !== selectedService?.id
+      || trackedDateSelectionRef.current === observedDateSelection
+      || !selectedDateSlots.length || typeof IntersectionObserver === "undefined") return;
+
+    let visibilityTimer: number | null = null;
+    let sufficientlyIntersecting = false;
+    const timeButton = element.querySelector<HTMLButtonElement>('button[data-booking-time-option="true"]');
+    if (!timeButton) return;
+    const isActuallyVisible = () => {
+      if (document.visibilityState !== "visible") return false;
+      const rect = timeButton.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= window.innerHeight) return false;
+      const x = Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width / 2));
+      const y = Math.min(window.innerHeight - 1, Math.max(0, rect.top + rect.height / 2));
+      const topElement = document.elementFromPoint(x, y);
+      return Boolean(topElement && (topElement === timeButton || timeButton.contains(topElement)));
+    };
     const trackVisible = () => {
-      if (!intersecting || document.visibilityState !== "visible"
-        || trackedDateSelectionRef.current === observedDateSelection) return;
-      trackedDateSelectionRef.current = observedDateSelection;
-      trackBookingEvent("Nabídka časů zobrazena", effectiveSelectedDateKey, selectedDateSlots.length);
-      observer.disconnect();
+      if (!sufficientlyIntersecting || !isActuallyVisible() || trackedDateSelectionRef.current === observedDateSelection) return;
+      if (visibilityTimer !== null) return;
+      visibilityTimer = window.setTimeout(() => {
+        visibilityTimer = null;
+        if (!sufficientlyIntersecting || !isActuallyVisible() || trackedDateSelectionRef.current === observedDateSelection) return;
+        trackedDateSelectionRef.current = observedDateSelection;
+        if (!selectedService) return;
+        trackBookingEvent("Nabídka časů zobrazena", formatAvailableTimesMatomoName(selectedService.slug, effectiveSelectedDateKey), selectedDateSlots.length);
+        observer.disconnect();
+      }, 400);
     };
     const observer = new IntersectionObserver(([entry]) => {
-      intersecting = Boolean(entry?.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0);
-      trackVisible();
-    });
-    observer.observe(element);
+      sufficientlyIntersecting = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.55);
+      if (sufficientlyIntersecting) trackVisible();
+      else if (visibilityTimer !== null) {
+        window.clearTimeout(visibilityTimer);
+        visibilityTimer = null;
+      }
+    }, { threshold: [0, 0.55, 1] });
+    observer.observe(timeButton);
     document.addEventListener("visibilitychange", trackVisible);
+    window.addEventListener("scroll", trackVisible, { passive: true });
+    window.addEventListener("resize", trackVisible);
     return () => {
       observer.disconnect();
+      if (visibilityTimer !== null) window.clearTimeout(visibilityTimer);
       document.removeEventListener("visibilitychange", trackVisible);
+      window.removeEventListener("scroll", trackVisible);
+      window.removeEventListener("resize", trackVisible);
     };
-  }, [observedDateSelection, effectiveSelectedDateKey, selectedServiceId, selectedDateSlots]);
+  }, [currentStep, observedDateSelection, effectiveSelectedDateKey, selectedService, selectedDateSlots]);
 
   const calendarCells = useMemo(() => {
     if (!effectiveVisibleMonthKey) {
@@ -1280,8 +1322,6 @@ export function BookingFlow({
                 markFormChanged();
                 setSelectedDateKey(dateKey);
                 trackSelectedDateMetaEvent(dateKey);
-                trackBookingEvent("Počet nabídnutých časů", dateKey, availableSlotsByDate.get(dateKey)?.length ?? 0);
-                setObservedDateSelection({ date: dateKey, serviceId: selectedServiceId });
                 if (selectedSlotDateKey && selectedSlotDateKey !== dateKey) {
                   setSelectedTimeOptionKey("");
                 }

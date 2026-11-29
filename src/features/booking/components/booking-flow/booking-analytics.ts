@@ -34,6 +34,18 @@ export function shouldTrackBookingDateSelection(
   return Boolean(nextDateKey && nextDateKey !== lastTrackedDateKey);
 }
 
+export function formatAvailableTimesMatomoName(serviceSlug: string, dateKey: string) {
+  return `${getSafeBookingServiceSlug(serviceSlug)} | ${/^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : "unknown-date"}`;
+}
+
+export function getAvailableTimesSetKey(serviceSlug: string, dateKey: string, slots: readonly SlotWithCanonicalKey[]) {
+  return `${getSafeBookingServiceSlug(serviceSlug)}|${dateKey}|${slots.map((slot) => slot.key).join(",")}`;
+}
+
+export function shouldTrackAvailableTimesSelection(lastKey: string | null, nextKey: string) {
+  return Boolean(nextKey && nextKey !== lastKey);
+}
+
 export function shouldTrackBookingTimeSelection(
   lastTrackedSlotKey: string | null,
   nextSlotKey: string,
