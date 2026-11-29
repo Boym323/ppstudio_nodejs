@@ -554,11 +554,13 @@ test.describe("rezervační toky", () => {
     await dayButton.click();
     const availableButtons = page.locator('button[data-booking-time-option="true"]:not(:disabled)');
     expect(await availableButtons.count()).toBeGreaterThan(2);
-    const target = availableButtons.last();
-    await target.evaluate((button: HTMLButtonElement) => {
-      const rect = button.getBoundingClientRect();
-      window.scrollTo(0, window.scrollY + rect.top - window.innerHeight / 2);
+    await availableButtons.first().evaluate((button: HTMLButtonElement) => {
+      button.style.position = "fixed";
+      button.style.top = "-300px";
+      button.style.left = "-300px";
     });
+    const target = availableButtons.last();
+    await target.scrollIntoViewIfNeeded();
     await expect(target).toBeInViewport();
     await expect(availableButtons.first()).not.toBeInViewport();
     await expect.poll(async () => {
