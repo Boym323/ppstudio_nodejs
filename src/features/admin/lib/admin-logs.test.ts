@@ -40,8 +40,8 @@ test("systémové záznamy zobrazí známá pole a přiznají chybějící pří
   assert.equal(getSubmissionLogDescription("VALIDATION_ERROR", "Formulář potřebuje doplnit nebo opravit.", null), "Formulář potřebuje doplnit nebo opravit.");
   assert.match(getSubmissionLogDescription("UNEXPECTED_ERROR", "Chyba.", null) ?? "", /Přesná příčina není/);
   assert.match(getSubmissionLogDescription("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", null, null) ?? "", /Přesný důvod není/);
-  assert.equal(getVoucherVerificationTechnicalCode("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", { validationReason: "NOT_ACTIVATED" }), "PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID (neaktivovaný voucher)");
-  assert.equal(getVoucherVerificationTechnicalCode("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", { validationReason: "neznámý" }), "PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID");
+  assert.equal(getVoucherVerificationTechnicalCode("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", { validationReason: "NOT_ACTIVATED" }), "Ověření voucheru: neaktivovaný voucher (ověřovací stránka)");
+  assert.equal(getVoucherVerificationTechnicalCode("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", { validationReason: "neznámý" }), "Ověření voucheru: voucher nenalezen nebo neplatný (ověřovací stránka)");
 });
 
 test("veřejné ověření rozlišuje správce, nepřihlášeného a chybějící údaje", () => {
