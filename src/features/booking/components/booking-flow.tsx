@@ -2,7 +2,7 @@
 
 import { AvailabilitySlotServiceRestrictionMode } from "@/generated/prisma/browser";
 import Link from "next/link";
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useActionState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 
 import { createPublicBookingAction } from "@/features/booking/actions/create-public-booking";
 import { refreshPublicBookingCatalogAction } from "@/features/booking/actions/refresh-public-booking-catalog";
@@ -30,6 +30,9 @@ import { shouldTrackContactFieldInput } from "./booking-flow/contact-analytics";
 import {
   bookingEntrySourceLabels,
   formatBookingMatomoSlotName,
+  formatAvailableTimesMatomoName,
+  getAvailableTimesSetKey,
+  shouldTrackAvailableTimesSelection,
   formatUnavailableServiceMatomoName,
   formatSuggestedSlotSelectionMatomoName,
   formatSuggestedSlotsDisplayedMatomoName,
@@ -71,6 +74,7 @@ import { BookingProgressPanel } from "./booking-flow/progress-panel";
 import { BookingServiceStep } from "./booking-flow/service-step";
 import { BookingSummarySidebar } from "./booking-flow/summary-sidebar";
 import { BookingTermStep } from "./booking-flow/term-step";
+import { observeTimeAvailabilityVisibility } from "./booking-flow/time-availability-visibility";
 import type {
   BookingFlowProps,
   ContactAnalyticsField,
@@ -153,6 +157,9 @@ export function BookingFlow({
   const initiateCheckoutTrackedRef = useRef(false);
   const lastFailedBookingKeyRef = useRef<string | null>(null);
   const lastTrackedDateKeyRef = useRef<string | null>(null);
+  const availabilityDiagnosticsMarkerTrackedRef = useRef(false);
+  const availabilityVisibilityContextRef = useRef("");
+  const lastTrackedAvailableTimesKeyRef = useRef<string | null>(null);
   const lastTrackedTimeOptionKeyRef = useRef<string | null>(null);
   const lastTrackedSuggestedSlotsDisplayKeyRef = useRef<string | null>(null);
   const lastUnavailableServiceIdRef = useRef<string | null>(null);
@@ -165,6 +172,12 @@ export function BookingFlow({
   const [isRestoringDraft, setIsRestoringDraft] = useState(true);
   const [draftMessage, setDraftMessage] = useState("");
   const draftEntryRef = useRef({ catalog, initialSelectedServiceSlug });
+
+  useEffect(() => {
+    if (availabilityDiagnosticsMarkerTrackedRef.current) return;
+    availabilityDiagnosticsMarkerTrackedRef.current = true;
+    trackBookingEvent("Diagnostika výběru termínu aktivní", "v1");
+  }, []);
 
   useEffect(() => {
     let cancelRestore: (() => void) | undefined;
@@ -756,31 +769,43 @@ export function BookingFlow({
   );
 
   useEffect(() => {
-    const element = timeOptionsRef.current;
-    if (!element || !observedDateSelection || observedDateSelection.date !== effectiveSelectedDateKey
-      || observedDateSelection.serviceId !== selectedServiceId
-      || trackedDateSelectionRef.current === observedDateSelection
-      || typeof IntersectionObserver === "undefined") return;
+    if (currentStep !== 2 || !selectedService || !effectiveSelectedDateKey || isRestoringDraft || isRefreshingCatalog) return;
 
-    let intersecting = false;
-    const trackVisible = () => {
-      if (!intersecting || document.visibilityState !== "visible"
-        || trackedDateSelectionRef.current === observedDateSelection) return;
+    const contextKey = getAvailableTimesSetKey(selectedService.slug, effectiveSelectedDateKey, selectedDateSlots);
+    if (!shouldTrackAvailableTimesSelection(lastTrackedAvailableTimesKeyRef.current, contextKey)) return;
+
+    lastTrackedAvailableTimesKeyRef.current = contextKey;
+    const eventName = formatAvailableTimesMatomoName(selectedService.slug, effectiveSelectedDateKey);
+    trackBookingEvent("Počet nabídnutých časů", eventName, selectedDateSlots.length);
+    setObservedDateSelection({ date: effectiveSelectedDateKey, serviceId: selectedService.id });
+  }, [currentStep, selectedService, effectiveSelectedDateKey, selectedDateSlots, isRestoringDraft, isRefreshingCatalog]);
+
+  useLayoutEffect(() => {
+    availabilityVisibilityContextRef.current = currentStep === 2 && selectedService && effectiveSelectedDateKey
+      ? getAvailableTimesSetKey(selectedService.slug, effectiveSelectedDateKey, selectedDateSlots)
+      : "";
+  }, [currentStep, selectedService, effectiveSelectedDateKey, selectedDateSlots]);
+
+  useEffect(() => {
+    const element = timeOptionsRef.current;
+    if (currentStep !== 2 || !element || !observedDateSelection || observedDateSelection.date !== effectiveSelectedDateKey
+      || observedDateSelection.serviceId !== selectedService?.id
+      || trackedDateSelectionRef.current === observedDateSelection
+    || !selectedDateSlots.length) return;
+
+    const timeButtons = Array.from(element.querySelectorAll<HTMLButtonElement>(
+      'button[data-booking-time-option="true"]:not(:disabled)',
+    ));
+    if (!timeButtons.length) return;
+    const visibilityContext = getAvailableTimesSetKey(selectedService.slug, effectiveSelectedDateKey, selectedDateSlots);
+    return observeTimeAvailabilityVisibility(timeButtons, () => {
+      if (trackedDateSelectionRef.current === observedDateSelection
+        || !selectedService
+        || availabilityVisibilityContextRef.current !== visibilityContext) return;
       trackedDateSelectionRef.current = observedDateSelection;
-      trackBookingEvent("Nabídka časů zobrazena", effectiveSelectedDateKey, selectedDateSlots.length);
-      observer.disconnect();
-    };
-    const observer = new IntersectionObserver(([entry]) => {
-      intersecting = Boolean(entry?.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0);
-      trackVisible();
+      trackBookingEvent("Nabídka časů zobrazena", formatAvailableTimesMatomoName(selectedService.slug, effectiveSelectedDateKey), selectedDateSlots.length);
     });
-    observer.observe(element);
-    document.addEventListener("visibilitychange", trackVisible);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", trackVisible);
-    };
-  }, [observedDateSelection, effectiveSelectedDateKey, selectedServiceId, selectedDateSlots]);
+  }, [currentStep, observedDateSelection, effectiveSelectedDateKey, selectedService, selectedDateSlots]);
 
   const calendarCells = useMemo(() => {
     if (!effectiveVisibleMonthKey) {
@@ -1280,8 +1305,6 @@ export function BookingFlow({
                 markFormChanged();
                 setSelectedDateKey(dateKey);
                 trackSelectedDateMetaEvent(dateKey);
-                trackBookingEvent("Počet nabídnutých časů", dateKey, availableSlotsByDate.get(dateKey)?.length ?? 0);
-                setObservedDateSelection({ date: dateKey, serviceId: selectedServiceId });
                 if (selectedSlotDateKey && selectedSlotDateKey !== dateKey) {
                   setSelectedTimeOptionKey("");
                 }

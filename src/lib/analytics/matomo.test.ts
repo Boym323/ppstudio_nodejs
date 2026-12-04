@@ -33,7 +33,10 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
       const segment = url.searchParams.get("segment");
       if (segment) {
         assert.equal(url.searchParams.get("columns"), "nb_visits");
+        if (segment === "eventCategory==Rezervace") return Response.json({ value: 6 });
         assert.match(segment, /^eventCategory==Rezervace;/);
+        if (segment.includes("Datum%20vybr%C3%A1no")) return Response.json({ value: 2 });
+        if (segment.includes("Nab%C3%ADdka%20%C4%8Das%C5%AF%20zobrazena")) return Response.json({ value: 1 });
         assert.match(segment, /eventAction==Slu%C5%BEba%20vybr%C3%A1na/);
         assert.match(segment, /,eventAction==Slu%C5%BEba%20p%C5%99edvypln%C4%9Bna/);
         return segmentAvailable
@@ -48,6 +51,20 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
       );
     }
 
+    if (method === "Live.getLastVisitsDetails") {
+      assert.equal(url.searchParams.get("segment"), "eventCategory==Rezervace");
+      assert.equal(url.searchParams.get("filter_offset"), "0");
+      const action = (eventAction: string) => ({ type: "event", eventCategory: "Rezervace", eventAction });
+      return Response.json([
+        { idVisit: 1, actionDetails: [action("Diagnostika výběru termínu aktivní"), action("Datum vybráno"), action("Čas vybrán")] },
+        { idVisit: 2, actionDetails: [action("Diagnostika výběru termínu aktivní"), action("Datum vybráno")] },
+        { idVisit: 3, actionDetails: [action("Diagnostika výběru termínu aktivní"), action("Počet nabídnutých časů"), action("Nabídka časů zobrazena"), action("Čas vybrán")] },
+        { idVisit: 4, actionDetails: [action("Diagnostika výběru termínu aktivní"), action("Nabídka časů zobrazena")] },
+        { idVisit: 5, actionDetails: [action("Diagnostika výběru termínu aktivní")] },
+        { idVisit: 6, actionDetails: [action("Diagnostika výběru termínu aktivní")] },
+      ]);
+    }
+
     if (method === "Events.getCategory") {
       assert.equal(url.searchParams.get("expanded"), "1");
       assert.equal(url.searchParams.get("secondaryDimension"), "eventAction");
@@ -58,6 +75,8 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
           { label: "Rezervace / Služba vybrána", nb_visits: 5, nb_events: 8 },
           { label: "Rezervace / Služba předvyplněna", nb_visits: 2, nb_events: 3 },
           { label: "Rezervace / Datum vybráno", nb_visits: 4, nb_events: 6 },
+          { label: "Počet nabídnutých časů", nb_visits: 4, nb_events: 8 },
+          { label: "Nabídka časů zobrazena", nb_visits: 3, nb_events: 5 },
           { label: "Čas vybrán", nb_visits: 3, nb_events: 5 },
           { label: "Rezervace / Odeslána rezervace", nb_visits: 2, nb_events: 3 },
           { label: "Rezervace / Vytvořena", nb_visits: 1, nb_events: 2 },
@@ -67,6 +86,23 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
           { label: "Rezervace / Kontakt pole chyba", nb_visits: 1, nb_events: 10 },
         ] },
       ]);
+    }
+
+    if (method === "Events.getAction") {
+      const segment = url.searchParams.get("segment") ?? "";
+      if (!url.searchParams.has("secondaryDimension")) {
+        return Response.json([{ label: "Počet nabídnutých časů", avg_event_value: "2.5" }]);
+      }
+      if (segment.includes("eventAction==Po%C4%8Det%20nab%C3%ADdnut%C3%BDch%20%C4%8Das%C5%AF")) {
+        return Response.json([{ label: "Počet nabídnutých časů", subtable: [{ label: "skin-balance | 2026-12-08", nb_events: 10 }] }]);
+      }
+      if (segment.includes("eventAction==Nab%C3%ADdka%20%C4%8Das%C5%AF%20zobrazena")) {
+        return Response.json([{ label: "Nabídka časů zobrazena", subtable: [{ label: "skin-balance | 2026-12-08", nb_events: 4 }] }]);
+      }
+      if (segment.includes("eventAction==%C4%8Cas%20vybr%C3%A1n")) {
+        return Response.json([{ label: "Čas vybrán", subtable: [{ label: "2026-12-08 | 10:00–11:00 | skin-balance", nb_events: 3 }] }]);
+      }
+      return Response.json([]);
     }
 
     if (method === "Goals.get") {
@@ -128,6 +164,18 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     created: 1,
   });
   assert.equal(analytics.conversions, 3);
+  assert.deepEqual(analytics.availabilityDiagnostics, {
+    available: true,
+    coverageStatus: "active",
+    dateSelected: 2,
+    availabilityOffered: 1,
+    availabilityVisible: 2,
+    timeSelected: 2,
+    dateWithoutTimeRate: 50,
+    visibleWithoutTimeRate: 50,
+    averageOfferedTimes: 2.5,
+    services: [{ service: "skin-balance", offeredEvents: 10, visibleEvents: 4, selectedTimeEvents: 3 }],
+  });
   assert.equal(analytics.conversionRate, 30);
   assert.deepEqual(analytics.sources, [
     { label: "Přímý vstup", visits: 10, conversions: 3 },
@@ -184,6 +232,7 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
       "Goals.get": { nb_conversions: 4, conversion_rate: 28.57, revenue: 0 },
       "Actions.getPageUrls": [],
       "Events.getCategory": [],
+      "Live.getLastVisitsDetails": [],
       "Referrers.getReferrerType": [
         { label: "Campaigns", nb_visits: 8, nb_conversions: 2 },
         { label: "Search Engines", nb_visits: 4, nb_conversions: 1 },
@@ -211,6 +260,8 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
   const dashboard = await getDashboardAnalytics();
 
   assert.equal(dashboard.visits, 14);
+  assert.equal(dashboard.availabilityDiagnostics.available, false);
+  assert.equal(dashboard.availabilityDiagnostics.dateSelected, null);
   assert.deepEqual(dashboard.sources.find((row) => row.label === "Sklik"), {
     label: "Sklik",
     visits: 5,
@@ -233,4 +284,41 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
   });
   assert.equal(dashboard.sources.reduce((sum, row) => sum + row.visits, 0), 14);
   assert.equal(dashboard.sources.reduce((sum, row) => sum + row.conversions, 0), 4);
+});
+
+test("diagnostika vyžaduje aktivní marker a spojuje události po návštěvách přes Live API", async () => {
+  const { fetchAvailabilityVisitCounts } = await import("./matomo");
+  let events: Array<Record<string, unknown>> = [
+    { idVisit: 41, actionDetails: [{ type: "event", eventCategory: "Rezervace", eventAction: "Datum vybráno" }] },
+  ];
+  global.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input.toString());
+    if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 1 });
+    if (url.searchParams.get("method") === "Live.getLastVisitsDetails") return Response.json(events);
+    return Response.json([]);
+  }) as typeof fetch;
+
+  const historical = await fetchAvailabilityVisitCounts();
+  assert.equal(historical.coverageStatus, "not_measured");
+  assert.equal(historical.dateSelected, null);
+
+  events = [{ idVisit: 42, actionDetails: [
+    { type: "event", eventCategory: "Rezervace", eventAction: "Diagnostika výběru termínu aktivní" },
+    { type: "event", eventCategory: "Rezervace", eventAction: "Rezervace / Datum vybráno" },
+    { type: "event", eventCategory: "Rezervace", eventAction: "Rezervace / Čas vybrán" },
+  ] }];
+  const measured = await fetchAvailabilityVisitCounts();
+  assert.equal(measured.coverageStatus, "active");
+  assert.equal(measured.dateSelected, 1);
+  assert.equal(measured.dateAndTime, 1);
+
+  global.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input.toString());
+    if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 2 });
+    return Response.json(events);
+  }) as typeof fetch;
+  assert.equal((await fetchAvailabilityVisitCounts()).coverageStatus, "partial");
+
+  global.fetch = (async () => Response.json({ result: "error", message: "unavailable" })) as typeof fetch;
+  assert.equal((await fetchAvailabilityVisitCounts()).coverageStatus, "unavailable");
 });
