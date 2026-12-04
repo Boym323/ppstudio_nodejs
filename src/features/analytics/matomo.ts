@@ -14,7 +14,7 @@ export type BookingEventAction =
   | "Doporučený termín vybrán"
   | "Kontakt zahájen"
   | "Kontaktní pole zahájeno"
-  | "Souhrn zobrazen"
+  | "Souhrn otevřen tlačítkem"
   | "Odeslána rezervace"
   | "Vytvořena"
   | "Neúspěšná rezervace"

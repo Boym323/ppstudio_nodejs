@@ -594,6 +594,47 @@ test.describe("rezervační toky", () => {
     expect(await prisma.booking.count({ where: { slotId } })).toBe(0);
   });
 
+  test("Matomo zaznamená otevření souhrnu pouze tlačítkem s platným kontaktem", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    await installMatomoSpy(page);
+    await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
+    await clickUntilFocused(
+      page.getByRole("button", { name: /^Vybrat termín / }).first(),
+      page.getByLabel("Jméno a příjmení"),
+    );
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    expect((await getMatomoCalls(page)).filter((call) => call[2] === "Souhrn otevřen tlačítkem")).toHaveLength(0);
+    await page.getByLabel("Jméno a příjmení").fill(fixture.clientName);
+    await page.getByRole("textbox", { name: "E-mail" }).fill(fixture.clientEmail);
+    await page.getByRole("textbox", { name: "Telefon" }).fill("+420 777 000 000");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await expect.poll(async () => (await getMatomoCalls(page)).filter((call) => call[2] === "Souhrn otevřen tlačítkem")).toEqual([
+      ["trackEvent", "Rezervace", "Souhrn otevřen tlačítkem", fixture.serviceSlug],
+    ]);
+  });
+
+  test("kontakty na stránce poukazů mají rozlišené umístění v Matomo", async ({ page }) => {
+    await installMatomoSpy(page);
+    await page.goto("/vouchery");
+    const links = page.locator('a[href^="mailto:"], a[href^="tel:"]');
+    for (const [selector, action] of [
+      ['a[href^="mailto:"]', "email voucher-hero"],
+      ['aside a[href^="mailto:"]', "email voucher-hero-aside"],
+      ['aside a[href^="tel:"]', "phone voucher-hero-aside"],
+      ['a[href^="mailto:"]', "email voucher-final"],
+    ] as const) {
+      const link = page.locator(selector);
+      const target = action === "email voucher-final"
+        ? page.getByRole("link", { name: "Chci dárkový poukaz" }).last()
+        : link.first();
+      await target.dispatchEvent("click", { button: 0 });
+      await expect.poll(() => getMatomoCalls(page)).toContainEqual(["trackEvent", "CTA", "Kontakt klik", action]);
+    }
+    expect(await links.count()).toBeGreaterThanOrEqual(4);
+  });
+
   test("veřejný návštěvník vytvoří čekající rezervaci", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);

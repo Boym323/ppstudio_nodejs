@@ -295,12 +295,13 @@ export function AnalyticsWidget({
                 <div className="space-y-2">
                   <p className="text-sm font-medium text-white">Rezervační analytika</p>
                   <p className="text-xs leading-5 text-white/52">
-                    Jde o nezávislé agregáty, ne sekvenční funnel. Pageviewy měří zobrazení stránky /rezervace;
-                    událostní řádky počítají návštěvy s danou událostí.
+                    Počty jsou nezávislé agregáty, nikoli průchod stejných návštěv jednotlivými kroky.
+                    Z jejich rozdílů nelze určit, kolik lidí rezervaci opustilo. Zobrazení stránky se mohou
+                    při jedné návštěvě opakovat; ostatní řádky počítají návštěvy s danou událostí.
                   </p>
                   <div className="grid gap-2">
                     <AnalyticsRow
-                      label="Zobrazení stránky rezervace"
+                      label="Zobrazení stránky rezervace (ne návštěvy)"
                       value={state.data.bookingPageviewsAvailable === false ? null : state.data.bookingPageviews}
                     />
                     {state.data.bookingEventsAvailable !== false && (

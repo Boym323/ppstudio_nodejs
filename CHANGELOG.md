@@ -18,6 +18,10 @@ Formát je inspirovaný Keep a Changelog.
 
 - Matomo při výběru dne zaznamená počet volitelných časů a samostatně jejich skutečné zobrazení ve viditelné části stránky.
 
+### Opraveno
+
+- Rezervační analytika přesněji označuje otevření souhrnu tlačítkem a rozlišuje zobrazení stránky od návštěv s událostí; hlavní kontakt pro poukazy má jednoznačné označení v Matomo.
+
 ## [3.43.0] - 2026-11-26
 
 ### Zabezpečení

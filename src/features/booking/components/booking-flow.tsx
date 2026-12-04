@@ -984,7 +984,7 @@ export function BookingFlow({
     setCurrentStep(4);
     if (!bookingReviewedTrackedRef.current && selectedService) {
       bookingReviewedTrackedRef.current = true;
-      trackBookingEvent("Souhrn zobrazen", selectedService.slug);
+      trackBookingEvent("Souhrn otevřen tlačítkem", selectedService.slug);
     }
   };
 
