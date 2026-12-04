@@ -12,6 +12,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Změněno
 
+- Systémové záznamy veřejných rezervací a ověření voucherů zobrazují přesnější známé důvody a označují chybějící příčinu interní chyby.
 - Aktualizace knihovny pro vykreslování náhledů voucherů.
 
 ### Přidáno

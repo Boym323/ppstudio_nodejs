@@ -154,7 +154,9 @@ export async function writeVoucherPublicVerificationAttemptLog({
           : mapping.failureReason,
         ipHash,
         userAgent,
-        metadata,
+        metadata: auditOutcome === "NOT_FOUND_OR_INVALID" && validationReason
+          ? { ...(metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : {}), validationReason }
+          : metadata,
       },
     });
   } catch (error) {
