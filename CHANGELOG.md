@@ -6,6 +6,14 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Zabezpečení
+
+- Aktualizace závislostí odstraňuje zranitelnosti hlášené bezpečnostním auditem.
+
+### Změněno
+
+- Aktualizace knihovny pro vykreslování náhledů voucherů.
+
 ### Přidáno
 
 - Matomo při výběru dne zaznamená počet volitelných časů a samostatně jejich skutečné zobrazení ve viditelné části stránky.

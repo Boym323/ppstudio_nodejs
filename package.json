@@ -70,7 +70,7 @@
   "dependencies": {
     "@fontsource/noto-sans": "^5.3.0",
     "@fullcalendar/react": "^7.0.2",
-    "@napi-rs/canvas": "^1.0.9",
+    "@napi-rs/canvas": "^1.2.1",
     "@pdf-lib/fontkit": "^1.1.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
@@ -131,34 +131,34 @@
       "effect": "3.22.1"
     },
     "@eslint/config-array": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "@eslint/eslintrc": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "eslint": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "eslint-config-next": {
       "eslint-plugin-import": {
-        "minimatch": "11.0.4"
+        "minimatch": "11.0.10"
       },
       "eslint-plugin-jsx-a11y": {
-        "minimatch": "11.0.4"
+        "minimatch": "11.0.10"
       },
       "eslint-plugin-react": {
-        "minimatch": "11.0.4"
+        "minimatch": "11.0.10"
       }
     },
     "react-email": {
-      "glob": "14.0.2"
+      "glob": "14.0.7"
     },
     "test-exclude": {
-      "glob": "14.0.2",
-      "minimatch": "11.0.4"
+      "glob": "14.0.7",
+      "minimatch": "11.0.10"
     },
     "postcss": "8.5.23",
     "next": "16.4.6",
