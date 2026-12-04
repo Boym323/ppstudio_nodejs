@@ -34,11 +34,30 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
       if (segment) {
         assert.equal(url.searchParams.get("columns"), "nb_visits");
         assert.match(segment, /^eventCategory==Rezervace;/);
-        assert.match(segment, /eventAction==Slu%C5%BEba%20vybr%C3%A1na/);
-        assert.match(segment, /,eventAction==Slu%C5%BEba%20p%C5%99edvypln%C4%9Bna/);
-        return segmentAvailable
-          ? Response.json({ value: 6 })
-          : Response.json({ result: "error", message: "Segment unavailable" });
+        const actions = segment.split(";")[1].split(",").map(
+          (entry) => decodeURIComponent(entry.replace(/^eventAction==/, "")),
+        );
+        const counts = new Map([
+          ["Rezervace zahájena", 7],
+          ["Služba vybrána", 6],
+          ["Čas vybrán", 3],
+          ["Kontakt zahájen", 4],
+          ["Odeslána rezervace", 2],
+          ["Vytvořena", 1],
+          ["Kontakt pole fokus", 3],
+          ["Kontaktní pole zahájeno", 2],
+          ["Kontakt pole chyba", 0],
+        ]);
+        const action = actions[1];
+        assert.ok(counts.has(action), `Neočekávaná akce ${action}`);
+        assert.equal(actions[0], `Rezervace / ${action}`);
+        if (action === "Služba vybrána") {
+          assert.deepEqual(actions.slice(2), ["Rezervace / Služba předvyplněna", "Služba předvyplněna"]);
+          if (!segmentAvailable) return Response.json({ result: "error", message: "Segment unavailable" });
+          return Response.json({ value: "6" });
+        }
+        assert.equal(actions.length, 2);
+        return Response.json({ nb_visits: counts.get(action) });
       }
       return new Response(
         JSON.stringify({
@@ -49,24 +68,7 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     }
 
     if (method === "Events.getCategory") {
-      assert.equal(url.searchParams.get("expanded"), "1");
-      assert.equal(url.searchParams.get("secondaryDimension"), "eventAction");
-      return Response.json([
-        { label: "Správa rezervace", subtable: [{ label: "Čas vybrán", nb_visits: 8 }] },
-        { label: "Rezervace", subtable: [
-          { label: "Rezervace zahájena", nb_visits: 7, nb_events: 100 },
-          { label: "Rezervace / Služba vybrána", nb_visits: 5, nb_events: 8 },
-          { label: "Rezervace / Služba předvyplněna", nb_visits: 2, nb_events: 3 },
-          { label: "Rezervace / Datum vybráno", nb_visits: 4, nb_events: 6 },
-          { label: "Čas vybrán", nb_visits: 3, nb_events: 5 },
-          { label: "Rezervace / Odeslána rezervace", nb_visits: 2, nb_events: 3 },
-          { label: "Rezervace / Vytvořena", nb_visits: 1, nb_events: 2 },
-          { label: "Rezervace / Kontakt zahájen", nb_visits: 4, nb_events: 40 },
-          { label: "Rezervace / Kontakt pole fokus", nb_visits: 3, nb_events: 30 },
-          { label: "Rezervace / Kontaktní pole zahájeno", nb_visits: 2, nb_events: 20 },
-          { label: "Rezervace / Kontakt pole chyba", nb_visits: 1, nb_events: 10 },
-        ] },
-      ]);
+      assert.fail("Dashboard nesmí počítat návštěvy ze souhrnu událostí");
     }
 
     if (method === "Goals.get") {
@@ -136,16 +138,18 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     started: 4,
     fieldFocus: 3,
     fieldInputStarted: 2,
-    fieldError: 1,
+    fieldError: 0,
     focusRate: 75,
     inputRate: 50,
-    errorRate: 25,
+    errorRate: 0,
   });
 
   segmentAvailable = false;
   const partialAnalytics = await getDashboardAnalytics();
   assert.equal(partialAnalytics.reportingStatus, "partial");
-  assert.equal(partialAnalytics.bookingActivity.service, 5);
+  assert.equal(partialAnalytics.bookingEventsAvailable, false);
+  assert.match(partialAnalytics.reportingMessage ?? "", /úplné počty návštěv/);
+  assert.equal(partialAnalytics.bookingActivity.term, 3);
   assert.equal(partialAnalytics.conversions, 3);
 
   segmentAvailable = true;
@@ -179,11 +183,14 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
       assert.equal(url.searchParams.get("idGoal"), "1");
     }
 
+    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) {
+      return Response.json({ value: 0 });
+    }
+
     const data: Record<string, unknown> = {
       "VisitsSummary.get": { nb_visits: 14 },
       "Goals.get": { nb_conversions: 4, conversion_rate: 28.57, revenue: 0 },
       "Actions.getPageUrls": [],
-      "Events.getCategory": [],
       "Referrers.getReferrerType": [
         { label: "Campaigns", nb_visits: 8, nb_conversions: 2 },
         { label: "Search Engines", nb_visits: 4, nb_conversions: 1 },

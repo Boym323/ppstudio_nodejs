@@ -770,6 +770,53 @@ test.describe("rezervační toky", () => {
     expect(events.every((request) => request.params.new_visit === undefined)).toBe(true);
   });
 
+  test("Matomo měří zobrazení filtru, jeho změnu a dokončení rezervace ve stejné části dne", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    await page.route("**/matomo.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await installMatomoSpy(page);
+    await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
+
+    const filter = page.getByRole("group", { name: "Zobrazit termíny podle části dne" });
+    await filter.scrollIntoViewIfNeeded();
+    const category = "Rezervace – část dne";
+    await expect.poll(() => getMatomoCalls(page)).toContainEqual([
+      "trackEvent", category, "Filtr zobrazen", "Kdykoliv",
+    ]);
+
+    const dayPart = Number(fixture.slotLabels.primaryTime.split(":")[0]) < 12 ? "Dopoledne" : "Odpoledne";
+    const option = filter.getByRole("button", { name: dayPart, exact: true });
+    await option.click();
+    await option.click();
+    const changes = (await getMatomoCalls(page)).filter((call) =>
+      call[0] === "trackEvent" && call[1] === category && call[2] === "Část dne změněna",
+    );
+    expect(changes).toEqual([["trackEvent", category, "Část dne změněna", dayPart, expect.stringMatching(/^\d+$/)]]);
+    expect(Number(changes[0]?.[4])).toBeGreaterThan(0);
+
+    const suggestions = page.getByRole("heading", { name: "Doporučené termíny" }).locator("xpath=ancestor::section[1]");
+    await clickUntilFocused(suggestions.getByRole("button").first(), page.getByLabel("Jméno a příjmení"));
+    await expect.poll(() => getMatomoCalls(page)).toContainEqual([
+      "trackEvent", category, "Čas vybrán podle filtru", `${dayPart} | Doporučení`,
+    ]);
+
+    await page.getByLabel("Jméno a příjmení").fill(fixture.clientName);
+    await page.getByRole("textbox", { name: "E-mail" }).fill(fixture.clientEmail);
+    await page.getByRole("textbox", { name: "Telefon" }).fill("+420 777 000 000");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    await expect(page.getByRole("heading", { name: "Rezervace přijata" })).toBeVisible();
+    await expect.poll(async () => (await getMatomoCalls(page)).filter((call) =>
+      call[0] === "trackEvent" && [category, "Rezervace"].includes(String(call[1]))
+      && /Odeslána rezervace|Rezervace odeslána podle filtru|Vytvořena|Dokončení rezervace podle filtru/.test(String(call[2])),
+    )).toEqual([
+      ["trackEvent", "Rezervace", "Odeslána rezervace", fixture.serviceSlug],
+      ["trackEvent", category, "Rezervace odeslána podle filtru", dayPart],
+      ["trackEvent", "Rezervace", "Vytvořena", fixture.serviceSlug],
+      ["trackEvent", category, "Dokončení rezervace podle filtru", dayPart],
+    ]);
+  });
+
   test("desktop při hydrataci změří zobrazení doporučených termínů právě jednou", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);

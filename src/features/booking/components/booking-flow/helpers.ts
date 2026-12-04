@@ -76,6 +76,15 @@ export function getSlotHour(value: string) {
     : null;
 }
 
+export type BookingDayPart = "anytime" | "morning" | "afternoon";
+
+export function matchesDayPart(value: string, dayPart: BookingDayPart) {
+  if (dayPart === "anytime") return true;
+  const hour = getSlotHour(value);
+  if (hour === null) return false;
+  return dayPart === "morning" ? hour < 12 : hour >= 12;
+}
+
 export function formatCalendarMonthLabel(monthKey: string) {
   const [year, month] = monthKey.split("-").map((part) => Number(part));
 

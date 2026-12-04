@@ -41,6 +41,7 @@ import {
   shouldTrackBookingDateSelection,
   shouldTrackSuggestedSlotsDisplay,
   shouldTrackBookingTimeSelection,
+  trackBookingDayPartEvent,
 } from "./booking-flow/booking-analytics";
 import {
   getAvailableDateKeysForAvailability,
@@ -62,6 +63,8 @@ import {
   getSlotDateKey,
   getSlotDurationMinutes,
   getSlotHour,
+  matchesDayPart,
+  type BookingDayPart,
   formatSlotDate,
   formatSlotTime,
   shouldTrackPrefilledServiceSelectionEvent,
@@ -120,6 +123,7 @@ export function BookingFlow({
   const [currentStep, setCurrentStep] = useState(initialSelectedService ? 2 : 1);
   const [isServiceCatalogOpen, setIsServiceCatalogOpen] = useState(!initialSelectedService);
   const [selectedDateKey, setSelectedDateKey] = useState("");
+  const [selectedDayPart, setSelectedDayPart] = useState<BookingDayPart>("anytime");
   const [observedDateSelection, setObservedDateSelection] = useState<{ date: string; serviceId: string } | null>(null);
   const [visibleMonthKey, setVisibleMonthKey] = useState("");
   const [isServiceStepHighlighted, setIsServiceStepHighlighted] = useState(false);
@@ -134,6 +138,9 @@ export function BookingFlow({
   const serviceStepSectionRef = useRef<HTMLDivElement | null>(null);
   const serviceStepHighlightTimeoutRef = useRef<number | null>(null);
   const termStepSectionRef = useRef<HTMLDivElement | null>(null);
+  const dayPartFilterRef = useRef<HTMLFieldSetElement | null>(null);
+  const dayPartFilterSeenRef = useRef(false);
+  const submittedDayPartRef = useRef<BookingDayPart | null>(null);
   const availableTimesSectionRef = useRef<HTMLDivElement | null>(null);
   const timeOptionsRef = useRef<HTMLDivElement | null>(null);
   const trackedDateSelectionRef = useRef<typeof observedDateSelection>(null);
@@ -625,6 +632,37 @@ export function BookingFlow({
     () => availableTimeOptions.filter((option) => !option.isDisabled),
     [availableTimeOptions],
   );
+  const filteredTimeOptions = useMemo(
+    () => selectedDayPart === "anytime"
+      ? selectableTimeOptions
+      : selectableTimeOptions.filter((option) => matchesDayPart(option.startsAt, selectedDayPart)),
+    [selectableTimeOptions, selectedDayPart],
+  );
+
+  const hasDayPartFilter = Boolean(selectedService && selectableTimeOptions.length > 0);
+  useEffect(() => {
+    const filter = dayPartFilterRef.current;
+    if (!filter || !hasDayPartFilter || isRestoringDraft || dayPartFilterSeenRef.current
+      || typeof IntersectionObserver === "undefined") return;
+
+    let visible = false;
+    const trackIfVisible = () => {
+      if (!visible || document.visibilityState !== "visible" || dayPartFilterSeenRef.current) return;
+      dayPartFilterSeenRef.current = true;
+      trackBookingDayPartEvent("Filtr zobrazen", selectedDayPart);
+      observer.disconnect();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.5);
+      trackIfVisible();
+    }, { threshold: 0.5 });
+    observer.observe(filter);
+    document.addEventListener("visibilitychange", trackIfVisible);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", trackIfVisible);
+    };
+  }, [hasDayPartFilter, isRestoringDraft, selectedDayPart]);
 
   useEffect(() => {
     if (observedUnavailableServiceIdRef.current !== selectedServiceId) {
@@ -649,12 +687,12 @@ export function BookingFlow({
   const suggestedSlots = useMemo(
     () => {
       if (!selectedService) {
-        return selectableTimeOptions.slice(0, 6);
+        return filteredTimeOptions.slice(0, 6);
       }
 
       const scheduleOptimization = currentCatalog.scheduleOptimization;
       return selectSuggestedSlots({
-        candidates: selectableTimeOptions,
+        candidates: filteredTimeOptions,
         availability: scheduleOptimization.publishedAvailability.map((interval) => ({
           startsAt: new Date(interval.startsAt).getTime(),
           endsAt: new Date(interval.endsAt).getTime(),
@@ -672,7 +710,7 @@ export function BookingFlow({
         supportsServiceAwareOrphans: scheduleOptimization.supportsServiceAwareOrphans,
       });
     },
-    [availableSlots, currentCatalog.scheduleOptimization, selectableTimeOptions, selectedService],
+    [availableSlots, currentCatalog.scheduleOptimization, filteredTimeOptions, selectedService],
   );
 
   const visibleSuggestedSlots = useMemo(
@@ -710,7 +748,7 @@ export function BookingFlow({
   const availableSlotsByDate = useMemo(() => {
     const grouped = new Map<string, TimeSlotOption[]>();
 
-    for (const slotOption of selectableTimeOptions) {
+    for (const slotOption of filteredTimeOptions) {
       const dateKey = getSlotDateKey(slotOption.startsAt);
       if (!dateKey) {
         continue;
@@ -728,7 +766,7 @@ export function BookingFlow({
     }
 
     return grouped;
-  }, [selectableTimeOptions]);
+  }, [filteredTimeOptions]);
 
   const availableDateKeys = useMemo(
     () => [...availableSlotsByDate.keys()].sort((dateA, dateB) => dateA.localeCompare(dateB)),
@@ -943,6 +981,11 @@ export function BookingFlow({
     setCurrentStep(3);
     trackSelectedDateMetaEvent(dateKey);
     trackBookingStarted();
+    if (slotOption.key !== selectedTimeOptionKey) {
+      trackBookingDayPartEvent("Čas vybrán podle filtru", selectedDayPart, {
+        context: source === "suggested" ? "Doporučení" : "Kalendář",
+      });
+    }
     if (selectedService && shouldTrackBookingTimeSelection(lastTrackedTimeOptionKeyRef.current, slotOption.key)) {
       lastTrackedTimeOptionKeyRef.current = slotOption.key;
       trackBookingEvent(
@@ -1006,6 +1049,11 @@ export function BookingFlow({
         ? "availability_changed"
         : "server";
     trackBookingEvent("Neúspěšná rezervace", error);
+    if (submittedDayPartRef.current) {
+      trackBookingDayPartEvent("Rezervace neúspěšná podle filtru", submittedDayPartRef.current, {
+        context: error === "availability_changed" ? "Obsazenost" : error === "validation" ? "Validace" : "Server",
+      });
+    }
   }, [serverState.errorCode, serverState.formError, serverState.status, serverState.suggestedStep]);
 
   useEffect(() => {
@@ -1095,6 +1143,9 @@ export function BookingFlow({
 
     confirmedBookingIdsRef.current.add(bookingId);
     trackBookingEvent("Vytvořena", selectedService?.slug ?? "unknown_service");
+    if (submittedDayPartRef.current) {
+      trackBookingDayPartEvent("Dokončení rezervace podle filtru", submittedDayPartRef.current);
+    }
     trackMetaPixelStandardEvent("Schedule", {
       content_type: "service",
       content_name: selectedService?.name ?? serverState.confirmation.serviceName,
@@ -1186,6 +1237,8 @@ export function BookingFlow({
 
           lastFailedBookingKeyRef.current = null;
           if (selectedService) trackBookingEvent("Odeslána rezervace", selectedService.slug);
+          submittedDayPartRef.current = selectedDayPart;
+          trackBookingDayPartEvent("Rezervace odeslána podle filtru", selectedDayPart);
         }}
       >
       <input type="hidden" name="serviceId" value={selectedServiceId} />
@@ -1253,6 +1306,30 @@ export function BookingFlow({
               highlighted={isTermStepHighlighted}
               selectedService={selectedService}
               selectableTimeOptions={selectableTimeOptions}
+              dayPart={selectedDayPart}
+              dayPartFilterRef={dayPartFilterRef}
+              onDayPartChange={(dayPart) => {
+                if (dayPart === selectedDayPart) return;
+                if (!dayPartFilterSeenRef.current) {
+                  dayPartFilterSeenRef.current = true;
+                  trackBookingDayPartEvent("Filtr zobrazen", selectedDayPart);
+                }
+                const count = dayPart === "anytime"
+                  ? selectableTimeOptions.length
+                  : selectableTimeOptions.filter((option) => matchesDayPart(option.startsAt, dayPart)).length;
+                trackBookingDayPartEvent("Část dne změněna", dayPart, { count });
+                if (count === 0) trackBookingDayPartEvent("Bez výsledků", dayPart);
+                setSelectedDayPart(dayPart);
+                const dateToKeep = dayPart === "anytime" ? effectiveSelectedDateKey : "";
+                setSelectedDateKey(dateToKeep);
+                setVisibleMonthKey(dateToKeep.slice(0, 7));
+                setObservedDateSelection(null);
+                if (selectedTimeOption && !matchesDayPart(selectedTimeOption.startsAt, dayPart)) {
+                  markFormChanged();
+                  setSelectedTimeOptionKey("");
+                  setCurrentStep(2);
+                }
+              }}
               suggestedSlots={suggestedSlots}
               selectedTimeOptionKey={selectedTimeOptionKey}
               availableMonths={availableMonths}

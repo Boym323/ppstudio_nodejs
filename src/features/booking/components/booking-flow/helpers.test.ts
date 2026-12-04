@@ -6,6 +6,7 @@ import {
   getSlotHour,
   formatSlotTime,
   getSlotDateKey,
+  matchesDayPart,
   shouldTrackPrefilledServiceSelectionEvent,
 } from "./helpers";
 
@@ -19,6 +20,19 @@ test("klient veřejné rezervace zobrazí katalogové ISO časy jako čas salonu
   assert.equal(formatSlotTime(summerStartsAt), "09:00");
   assert.equal(getSlotHour(winterStartsAt), 9);
   assert.equal(getSlotHour(summerStartsAt), 9);
+});
+
+test("filtr části dne dělí začátky ve 12:00 pražského času v zimě i v létě", () => {
+  for (const [beforeNoon, noon] of [
+    ["2026-01-15T10:59:00Z", "2026-01-15T11:00:00Z"],
+    ["2026-07-15T09:59:00Z", "2026-07-15T10:00:00Z"],
+  ]) {
+    assert.equal(matchesDayPart(beforeNoon, "morning"), true);
+    assert.equal(matchesDayPart(beforeNoon, "afternoon"), false);
+    assert.equal(matchesDayPart(noon, "morning"), false);
+    assert.equal(matchesDayPart(noon, "afternoon"), true);
+    assert.equal(matchesDayPart(noon, "anytime"), true);
+  }
 });
 
 test("findInitialSelectedService vrátí odpovídající katalogovou službu pro platný slug", () => {

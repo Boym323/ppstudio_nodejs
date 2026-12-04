@@ -1,8 +1,35 @@
 "use client";
 
+import { trackMatomoEvent } from "@/features/analytics/matomo";
+
 import { isPublicBookingAvailabilityError } from "./availability-refresh";
-import { formatSlotTime, getSlotDateKey } from "./helpers";
+import { formatSlotTime, getSlotDateKey, type BookingDayPart } from "./helpers";
 import type { BookingEntrySource } from "./types";
+
+type BookingDayPartAction =
+  | "Filtr zobrazen"
+  | "Část dne změněna"
+  | "Bez výsledků"
+  | "Čas vybrán podle filtru"
+  | "Rezervace odeslána podle filtru"
+  | "Dokončení rezervace podle filtru"
+  | "Rezervace neúspěšná podle filtru";
+
+const dayPartLabels: Record<BookingDayPart, string> = {
+  anytime: "Kdykoliv",
+  morning: "Dopoledne",
+  afternoon: "Odpoledne",
+};
+
+export function trackBookingDayPartEvent(
+  action: BookingDayPartAction,
+  dayPart: BookingDayPart,
+  details: { count?: number; context?: "Doporučení" | "Kalendář" | "Obsazenost" | "Validace" | "Server" } = {},
+) {
+  const label = dayPartLabels[dayPart];
+  const name = details.context ? `${label} | ${details.context}` : label;
+  trackMatomoEvent("Rezervace – část dne", action, name, details.count);
+}
 
 export const bookingEntrySourceLabels: Record<BookingEntrySource, string> = {
   service_detail: "Detail služby",

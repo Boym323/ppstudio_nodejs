@@ -165,6 +165,26 @@ test("trackMatomoEvent allows safe storno actions but still blocks raw token pat
   ]);
 });
 
+test("filtr části dne posílá do Matoma nulový počet i zdroj vybraného času", async () => {
+  setMatomoConfigured();
+  const calls: unknown[][] = [];
+  setMockWindow({ _paq: calls });
+  const { trackBookingDayPartEvent } = await import("@/features/booking/components/booking-flow/booking-analytics");
+
+  trackBookingDayPartEvent("Část dne změněna", "morning", { count: 0 });
+  trackBookingDayPartEvent("Bez výsledků", "morning");
+  trackBookingDayPartEvent("Čas vybrán podle filtru", "afternoon", { context: "Kalendář" });
+  trackBookingDayPartEvent("Dokončení rezervace podle filtru", "afternoon");
+
+  assert.deepEqual(calls, [
+    ["trackEvent", "Rezervace – část dne", "Část dne změněna", "Dopoledne", 0],
+    ["trackEvent", "Rezervace – část dne", "Bez výsledků", "Dopoledne"],
+    ["trackEvent", "Rezervace – část dne", "Čas vybrán podle filtru", "Odpoledne | Kalendář"],
+    ["trackEvent", "Rezervace – část dne", "Dokončení rezervace podle filtru", "Odpoledne"],
+  ]);
+  assert.ok(calls.every(([, , action]) => !/vytvořena/i.test(String(action))));
+});
+
 test("trackBookingEvent uses the stable Czech taxonomy and service slug", () => {
   setMatomoConfigured();
 

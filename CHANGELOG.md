@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.44.0] - 2026-12-04
+
 ### Zabezpečení
 
 - Aktualizace závislostí odstraňuje zranitelnosti hlášené bezpečnostním auditem.
@@ -17,11 +19,13 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Přidáno
 
+- Veřejná rezervace umožňuje filtrovat dostupné termíny podle části dne. Matomo zaznamená použití filtru, počet výsledků a výsledek rezervace podle zvolené části dne.
 - Evidence veřejného ověření voucherů nově rozlišuje přihlášeného správce a návštěvu bez platného přihlášení.
 - Matomo při výběru dne zaznamená počet volitelných časů a samostatně jejich skutečné zobrazení ve viditelné části stránky.
 
 ### Opraveno
 
+- Administrace počítá návštěvy v jednotlivých krocích rezervace přímo ze segmentů Matoma a upozorní na nedostupné počty.
 - Rezervační analytika přesněji označuje otevření souhrnu tlačítkem a rozlišuje zobrazení stránky od návštěv s událostí; hlavní kontakt pro poukazy má jednoznačné označení v Matomo.
 
 ## [3.43.0] - 2026-11-26

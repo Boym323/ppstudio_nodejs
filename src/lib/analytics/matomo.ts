@@ -4,7 +4,6 @@ import { env } from "@/config/env";
 import { buildSourceRows, mapReferrerTypeLabel } from "./matomo-sources";
 
 export type MatomoVisits = { nb_visits: number };
-export type MatomoEvent = { label: string; nb_visits: number };
 export type MatomoReferrer = { label: string; nb_visits: number; nb_conversions: number };
 export type MatomoCampaign = { label: string; nb_visits: number; nb_conversions: number };
 export type MatomoPageUrl = { label: string; nb_hits: number };
@@ -115,7 +114,6 @@ const bookingContactQualityLabels = {
 type MatomoMethod =
   | "VisitsSummary.get"
   | "Actions.getPageUrls"
-  | "Events.getCategory"
   | "Goals.get"
   | "Referrers.getReferrerType"
   | "Referrers.getCampaigns"
@@ -288,48 +286,27 @@ async function fetchMatomoJson(
   return payload;
 }
 
-async function getEventCount(events: MatomoEvent[], fullLabel: string, legacyFullLabels: readonly string[] = []) {
+async function fetchEventVisitCount(fullLabel: string, legacyFullLabels: readonly string[] = []) {
   const labels = new Set([fullLabel, ...legacyFullLabels].flatMap((label) => [
     label,
     label.split(" / ")[1] ?? label,
   ]));
-  const matchingEvents = events.filter((event) => labels.has(event.label) && event.nb_visits > 0);
-  const lowerBound = Math.max(0, ...matchingEvents.map((event) => event.nb_visits));
-
-  if (new Set(matchingEvents.map((event) => event.label)).size < 2) {
-    return { count: lowerBound, partial: false };
-  }
-
-  // Jeden segment počítá návštěvu s oběma akcemi jen jednou.
-  const actionSegment = [...labels].map((label) => `eventAction==${encodeURIComponent(label)}`).join(",");
+  const actions = [...labels].map((label) => `eventAction==${encodeURIComponent(label)}`).join(",");
   const result = await fetchMatomoJson("VisitsSummary.get", {
     columns: "nb_visits",
-    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${actionSegment}`,
+    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${actions}`,
   });
-  const count = normalizeVisitsPayload(result).nb_visits;
-  return { count: Math.max(lowerBound, count), partial: count < lowerBound };
+  if (!result || typeof result !== "object" || Array.isArray(result)) return null;
+
+  const { nb_visits, value } = result as Record<string, unknown>;
+  const rawCount = nb_visits ?? value;
+  if (typeof rawCount !== "number" && (typeof rawCount !== "string" || !rawCount.trim())) return null;
+  const count = Number(rawCount);
+  return Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
 export async function fetchVisits(): Promise<MatomoVisits> {
   return normalizeVisitsPayload(await fetchMatomoJson("VisitsSummary.get"));
-}
-
-export async function fetchEvents(): Promise<MatomoEvent[] | null> {
-  const payload = await fetchMatomoJson("Events.getCategory", {
-    expanded: "1",
-    secondaryDimension: "eventAction",
-    filter_limit: "-1",
-  });
-  if (!Array.isArray(payload)) return null;
-
-  const category = payload.find((row) => row?.label === BOOKING_EVENT_CATEGORY);
-  if (!category) return [];
-  if (!Array.isArray(category.subtable)) return null;
-
-  return normalizeRows(category.subtable, (row) => ({
-    label: String(row.label ?? ""),
-    nb_visits: toFiniteNumber(row.nb_visits),
-  }));
 }
 
 export async function fetchBookingGoal(): Promise<MatomoGoal | null> {
@@ -457,11 +434,21 @@ export async function getMatomoReportingHealth(): Promise<MatomoReportingHealth>
 
 export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
   try {
-    const [visitsSummary, bookingGoal, pageUrls, eventReport, referrers, campaigns, searchEngines, socials] = await Promise.all([
+    const [visitsSummary, bookingGoal, pageUrls, eventCounts, referrers, campaigns, searchEngines, socials] = await Promise.all([
       fetchVisits(),
       fetchBookingGoal(),
       fetchPageUrls(),
-      fetchEvents(),
+      Promise.all([
+        fetchEventVisitCount(bookingEventLabels.started, bookingFunnelLegacyAliases.started),
+        fetchEventVisitCount(bookingEventLabels.service, bookingFunnelLegacyAliases.service),
+        fetchEventVisitCount(bookingEventLabels.term, bookingFunnelLegacyAliases.term),
+        fetchEventVisitCount(bookingEventLabels.contact, bookingFunnelLegacyAliases.contact),
+        fetchEventVisitCount(bookingEventLabels.submitted, bookingFunnelLegacyAliases.submitted),
+        fetchEventVisitCount(bookingEventLabels.created, bookingFunnelLegacyAliases.created),
+        fetchEventVisitCount(bookingContactQualityLabels.fieldFocus),
+        fetchEventVisitCount(bookingContactQualityLabels.fieldInputStarted),
+        fetchEventVisitCount(bookingContactQualityLabels.fieldError),
+      ]),
       fetchReferrers(),
       fetchCampaigns(),
       fetchSearchEngines(),
@@ -470,20 +457,9 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
 
     const visits = visitsSummary.nb_visits;
     const bookingPageviews = getBookingFlowPageviewCount(pageUrls ?? []);
-    const events = eventReport ?? [];
-    const eventCounts = await Promise.all([
-      getEventCount(events, bookingEventLabels.started, bookingFunnelLegacyAliases.started),
-      getEventCount(events, bookingEventLabels.service, bookingFunnelLegacyAliases.service),
-      getEventCount(events, bookingEventLabels.term, bookingFunnelLegacyAliases.term),
-      getEventCount(events, bookingEventLabels.contact, bookingFunnelLegacyAliases.contact),
-      getEventCount(events, bookingEventLabels.submitted, bookingFunnelLegacyAliases.submitted),
-      getEventCount(events, bookingEventLabels.created, bookingFunnelLegacyAliases.created),
-      getEventCount(events, bookingContactQualityLabels.fieldFocus),
-      getEventCount(events, bookingContactQualityLabels.fieldInputStarted),
-      getEventCount(events, bookingContactQualityLabels.fieldError),
-    ]);
+    const bookingEventsAvailable = eventCounts.every((count) => count !== null);
     const [started, service, term, contact, submitted, created, contactFieldFocus, contactFieldInputStarted, contactFieldError] =
-      eventCounts.map(({ count }) => count);
+      eventCounts.map((count) => count ?? 0);
     const bookingActivity = { started, service, term, contact, submitted, created };
     const conversions = bookingGoal?.nb_conversions ?? 0;
     const contactStepStarted = contact;
@@ -504,16 +480,13 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
     if (pageUrls === null) {
       reportingMessages.push("Matomo teď neposkytuje počet zobrazení stránky rezervace.");
     }
-    if (eventReport === null) {
-      reportingMessages.push("Matomo teď neposkytuje údaje o rezervačních událostech a kvalitě kontaktního kroku.");
-    }
-    if (eventCounts.some(({ partial }) => partial)) {
-      reportingMessages.push("Matomo nevrátilo sjednocené počty pro některé rezervační události. Zobrazené počty mohou být nižší než skutečné.");
+    if (!bookingEventsAvailable) {
+      reportingMessages.push("Matomo teď neposkytuje úplné počty návštěv pro rezervační události a kontaktní krok.");
     }
 
     return {
       bookingGoalAvailable: bookingGoal !== null,
-      bookingEventsAvailable: eventReport !== null,
+      bookingEventsAvailable,
       bookingPageviewsAvailable: pageUrls !== null,
       reportingStatus: reportingMessages.length > 0 ? "partial" : "ok",
       reportingMessage: reportingMessages.join(" ") || undefined,
