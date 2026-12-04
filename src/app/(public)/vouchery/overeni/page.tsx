@@ -24,6 +24,7 @@ import {
   writeVoucherPublicVerificationAttemptLog,
 } from "@/features/vouchers/lib/voucher-public-verification-rate-limit";
 import { getPublicSalonProfile } from "@/lib/site-settings";
+import { getSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Ověření dárkového poukazu",
@@ -294,6 +295,12 @@ function getPublicReasonMessage(reason: VoucherValidationReasonCode) {
 
 async function loadVerificationResult(code: string, requestHeaders: Headers): Promise<VoucherVerificationViewResult> {
   const requestMetadata = getVoucherPublicVerificationMetadata(requestHeaders);
+  const session = await getSession().catch(() => undefined);
+  const actor = session === undefined
+    ? { kind: "unknown" as const }
+    : session
+      ? { kind: "admin" as const, name: session.name }
+      : { kind: "anonymous" as const };
   const source = publicVoucherVerificationSources.publicPage;
   const rateLimit = await consumeVoucherPublicVerificationRateLimit({
     ...requestMetadata,
@@ -310,6 +317,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
       metadata: {
         ipAttempts,
         source,
+        actor,
       },
     });
 
@@ -329,6 +337,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
       metadata: {
         ipAttempts,
         source,
+        actor,
       },
     });
 
@@ -347,6 +356,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
       metadata: {
         ipAttempts,
         source,
+        actor,
       },
     });
 

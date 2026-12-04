@@ -12,6 +12,7 @@ import {
   buildEmailLogWhere,
   buildVoucherWhere,
   getBookingSubmissionPresentation,
+  getVoucherVerificationActorLabel,
   getBookingHistoryPresentation,
   getAdminLogPageMeta,
   getAdminLogCandidatePlan,
@@ -31,6 +32,13 @@ import {
 } from "./data/email-logs";
 import { buildAdminLogsSearchParams } from "./admin-logs-url";
 import { auditChangeDescription } from "./data/email-logs";
+
+test("veřejné ověření rozlišuje správce, nepřihlášeného a chybějící údaje", () => {
+  assert.equal(getVoucherVerificationActorLabel({ actor: { kind: "admin", name: "Správce" } }), "Přihlášený správce: Správce");
+  assert.equal(getVoucherVerificationActorLabel({ actor: { kind: "anonymous" } }), "Bez platného přihlášení do administrace");
+  assert.equal(getVoucherVerificationActorLabel({ actor: { kind: "unknown" } }), "Přihlášení se nepodařilo ověřit");
+  assert.equal(getVoucherVerificationActorLabel(null), "Přihlášení nebylo zaznamenáno");
+});
 
 test("změny veřejného obsahu služby popisují názvy srozumitelně i pro starší záznamy", () => {
   assert.equal(

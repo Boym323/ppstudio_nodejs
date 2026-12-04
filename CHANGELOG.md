@@ -16,6 +16,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Přidáno
 
+- Evidence veřejného ověření voucherů nově rozlišuje přihlášeného správce a návštěvu bez platného přihlášení.
 - Matomo při výběru dne zaznamená počet volitelných časů a samostatně jejich skutečné zobrazení ve viditelné části stránky.
 
 ### Opraveno

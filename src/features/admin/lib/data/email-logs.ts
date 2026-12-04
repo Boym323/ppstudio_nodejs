@@ -38,6 +38,15 @@ export { getEmailLogDetailData } from "./email-log-detail";
 export { getEmailDeliveryFailureWhere, getEmailDeliveryIncidentRootWhere, getUnresolvedEmailDeliveryFailureWhere, getUnresolvedEmailDeliveryIncidentRootWhere } from "@/lib/email/incidents";
 
 const adminLogQueryConcurrency = 4;
+
+export function getVoucherVerificationActorLabel(metadata: Prisma.JsonValue | null): string {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return "Přihlášení nebylo zaznamenáno";
+  const actor = metadata.actor;
+  if (!actor || typeof actor !== "object" || Array.isArray(actor)) return "Přihlášení nebylo zaznamenáno";
+  if (actor.kind === "admin" && typeof actor.name === "string" && actor.name.trim()) return `Přihlášený správce: ${actor.name}`;
+  if (actor.kind === "anonymous") return "Bez platného přihlášení do administrace";
+  return "Přihlášení se nepodařilo ověřit";
+}
 type AdminLogQuery = () => Promise<unknown>;
 
 /** Spouští dotazy feedu paralelně po omezených dávkách, aby nezahltily pool připojení. */
@@ -470,7 +479,7 @@ export async function getAdminLogsData(input: {
         : entry.outcome === BookingSubmissionOutcome.BLOCKED
           ? { label: "Zablokováno", severity: "warning" }
           : { label: "Neúspěšné", severity: presentation.needsAttention ? "error" : "warning" };
-      return { id: `submission:${entry.id}`, occurredAt: entry.createdAt.toISOString(), category: "system" as const, severity: presentation.severity, title: presentation.title, description, actorLabel: safeView === "system" ? null : "Systém", entityLabel: entry.booking ? `${entry.booking.clientNameSnapshot} • ${entry.booking.serviceNameSnapshot}` : entry.client?.fullName ?? context, entityHref: entry.booking ? bookingHref(entry.booking.id) : null, sourceType: "submission" as const, sourceId: entry.id, primaryAction: entry.booking ? "open" as const : null, systemResult, technicalCode: entry.failureCode };
+      return { id: `submission:${entry.id}`, occurredAt: entry.createdAt.toISOString(), category: "system" as const, severity: presentation.severity, title: presentation.title, description, actorLabel: voucherCheck && entry.failureCode?.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_PAGE_`) ? getVoucherVerificationActorLabel(entry.metadata) : safeView === "system" ? null : "Systém", entityLabel: entry.booking ? `${entry.booking.clientNameSnapshot} • ${entry.booking.serviceNameSnapshot}` : entry.client?.fullName ?? context, entityHref: entry.booking ? bookingHref(entry.booking.id) : null, sourceType: "submission" as const, sourceId: entry.id, primaryAction: entry.booking ? "open" as const : null, systemResult, technicalCode: entry.failureCode };
     }),
   ];
   const visible = items.filter((item) => {
