@@ -145,10 +145,11 @@ dbTest("admin logy rozliší submission typy, Pozornost a SALON scope", async ()
     assert.equal(systemInfo.items.length, 3);
     assert.equal(systemInfo.items.every((item) => item.severity === "info"), true);
     const systemErrors = await getAdminLogsData({ area: "owner", view: "system", query: suffix, severity: "error" });
-    assert.deepEqual(systemErrors.items.map((item) => item.description), [`Kritická chyba ${suffix}`]);
+    const criticalDescription = `Kritická chyba ${suffix} Přesná příčina není v tomto záznamu uložena.`;
+    assert.deepEqual(systemErrors.items.map((item) => item.description), [criticalDescription]);
 
     const attention = await getAdminLogsData({ area: "owner", view: "attention", query: suffix });
-    assert.deepEqual(attention.items.map((item) => item.description), [`Kritická chyba ${suffix}`]);
+    assert.deepEqual(attention.items.map((item) => item.description), [criticalDescription]);
     assert.ok(attention.attention.critical >= 1);
 
     const salonAttention = await getAdminLogsData({ area: "salon", view: "attention", query: suffix });
