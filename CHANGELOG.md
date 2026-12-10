@@ -8,6 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Načtení QR kódu voucheru připraveného k aktivaci přihlášeným správcem již nevytváří nadbytečný záznam o neúspěšném veřejném ověření.
 - Export voucherů zachovává původní tabulky písma Noto Sans a nastavuje přesný rozměr tiskového PDF i u podkladů s drobnou rozměrovou odchylkou.
 
 ## [3.44.0] - 2026-12-04

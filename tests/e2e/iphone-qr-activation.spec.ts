@@ -99,6 +99,11 @@ test.describe("iPhone QR activation v1", () => {
       await page.goto(`/vouchery/overeni?code=${stock.code}`);
       const ownerCta = page.getByRole("link", { name: "Aktivovat tento voucher" });
       await expect(ownerCta).toHaveAttribute("href", `/admin/vouchery/aktivovat?code=${stock.code}`);
+      const ownerAuditWhere = {
+        failureCode: "PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID",
+        metadata: { path: ["actor", "name"], equals: `E2E OWNER ${runId}` },
+      };
+      expect(await prisma.bookingSubmissionLog.count({ where: ownerAuditWhere })).toBe(0);
 
       await page.context().clearCookies();
       await page.goto(`/vouchery/overeni?code=${stock.code}`);
@@ -111,6 +116,10 @@ test.describe("iPhone QR activation v1", () => {
       await page.goto(`/vouchery/overeni?code=${stock.code}`);
       const salonCta = page.getByRole("link", { name: "Aktivovat tento voucher" });
       await expect(salonCta).toHaveAttribute("href", `/admin/provoz/vouchery/aktivovat?code=${stock.code}`);
+      expect(await prisma.bookingSubmissionLog.count({ where: {
+        failureCode: "PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID",
+        metadata: { path: ["actor", "name"], equals: `E2E SALON ${runId}-salon` },
+      } })).toBe(0);
       await salonCta.click();
       await expect(page).toHaveURL(`/admin/provoz/vouchery/aktivovat?code=${stock.code}`);
       await expect(page.getByLabel("Kód voucheru")).toHaveValue(stock.code);
