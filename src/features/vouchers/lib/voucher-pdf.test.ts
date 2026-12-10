@@ -523,7 +523,9 @@ test("předtištěná stránka vykreslí pouze kód a QR a batch PDF má jednu s
 test("strict PRINT a STOCK zachovají OutputIntent, XMP a sdílený ICC profil", async () => {
   const { generateResolvedVoucherBatchPrintPdf, generateResolvedVoucherPrintPdf, mm } = await import("./voucher-pdf-core");
   const { preflightFinalVoucherPrint } = await import("./voucher-template-preflight");
-  const masterBytes = await makeStrictMaster(await readFile("src/features/vouchers/bootstrap-assets/classic-v1.pdf"));
+  const master = await PDFDocument.load(await readFile("src/features/vouchers/bootstrap-assets/classic-v1.pdf"));
+  master.getPage(0).setMediaBox(0, 0, mm(216.06), mm(105.06));
+  const masterBytes = await makeStrictMaster(Buffer.from(await master.save()));
   const template = {
     ...requireVoucherTemplate("classic-v1"),
     id: "strict-prepress-test",
