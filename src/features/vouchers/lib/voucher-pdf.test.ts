@@ -5,7 +5,7 @@ import { inflateSync } from "node:zlib";
 import test from "node:test";
 
 import { VoucherStatus, VoucherType } from "@/generated/prisma/browser";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFStream, PDFString, decodePDFRawStream, rgb } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFStream, PDFString, decodePDFRawStream, rgb } from "pdf-lib";
 import { defaultVoucherTemplateLayout } from "./voucher-template-defaults";
 import { voucherTemplateLayoutSchema, voucherTemplateStoredLayoutSchema } from "./voucher-template-layout";
 import { ensurePrintPdfMetadata, inspectIccProfile } from "./voucher-pdf-prepress";
@@ -605,6 +605,7 @@ test("classic-v2 ColorPoint master projde reálným PRINT/STOCK rendererem", asy
   assert.deepEqual(printPreflight.errors, []);
   assert.equal(printPreflight.pdfVersion, "1.7");
   assert.equal(printPreflight.pdfXClaim, "PDF/X-4");
+  assertVoucherFontSubsets(await PDFDocument.load(print));
 
   const items = Array.from({ length: 50 }, (_, index) => ({ code: `PP-V2-${String(index + 1).padStart(3, "0")}` }));
   const stock = await generateResolvedVoucherBatchPrintPdf({ batchNumber: "COLORPOINT-V2-50", items }, template, { requirePrepress: true });
@@ -614,10 +615,46 @@ test("classic-v2 ColorPoint master projde reálným PRINT/STOCK rendererem", asy
   assert.equal(stockPreflight.pdfVersion, "1.7");
   assert.equal(stockPreflight.pdfXClaim, "PDF/X-4");
   const stockPdf = await PDFDocument.load(stock, { updateMetadata: false });
+  assertVoucherFontSubsets(stockPdf);
   const pageOverlays = stockPdf.getPages().map((page) => getPageOverlayContent(page).toString("latin1"));
   assert.equal(new Set(pageOverlays).size, 50, "50 stránek musí mít unikátní dynamický overlay/QR.");
   assert.equal(stockPdf.context.enumerateIndirectObjects().filter(([, object]) => object instanceof PDFStream && object.dict.lookupMaybe(PDFName.of("Subtype"), PDFName)?.asString() === "/Image").length, 2, "QR musí zůstat vektorový a nesmí vytvořit raster image stream pro každou stránku.");
 });
+
+function assertVoucherFontSubsets(pdf: PDFDocument) {
+  const subsetTags = new Set<string>();
+  const fonts = pdf.context.enumerateIndirectObjects().flatMap(([, object]) => {
+    if (!(object instanceof PDFDict) || object.get(PDFName.of("Subtype"))?.toString() !== "/Type0") return [];
+    return [object];
+  });
+  let voucherFontCount = 0;
+  for (const font of fonts) {
+    const name = font.lookup(PDFName.of("BaseFont"), PDFName).asString();
+    const tag = /^\/([A-Z]{6})\+/.exec(name)?.[1];
+    if (tag) {
+      assert.ok(!subsetTags.has(tag), `Opakovaný prefix podmnožiny ${tag}.`);
+      subsetTags.add(tag);
+    }
+    if (!name.includes("NotoSans")) continue;
+    voucherFontCount += 1;
+    assert.match(name, /^\/[A-Z]{6}\+NotoSans-(Regular|Bold)$/);
+    const descendant = font.lookup(PDFName.of("DescendantFonts"), PDFArray).lookup(0, PDFDict);
+    const descriptor = descendant.lookup(PDFName.of("FontDescriptor"), PDFDict);
+    assert.equal(descendant.get(PDFName.of("BaseFont"))?.toString(), name);
+    assert.equal(descriptor.get(PDFName.of("FontName"))?.toString(), name);
+    const stream = descriptor.lookup(PDFName.of("FontFile2"));
+    assert.ok(stream instanceof PDFRawStream);
+    const ttf = Buffer.from(decodePDFRawStream(stream).decode());
+    assert.equal(stream.dict.lookup(PDFName.of("Length1"), PDFNumber).asNumber(), ttf.length);
+    let sum = 0;
+    for (let i = 0; i < ttf.length; i += 4) sum = (sum + ttf.readUInt32BE(i)) >>> 0;
+    assert.equal(sum, 0xb1b0afba);
+    for (let i = 0; i < ttf.readUInt16BE(4); i++) {
+      assert.equal(ttf.readUInt32BE(12 + i * 16 + 8) % 4, 0);
+    }
+  }
+  assert.ok(voucherFontCount > 0, "PDF musí obsahovat vložené podmnožiny Noto Sans.");
+}
 
 function roundBox(box: { x?: number; y?: number; width: number; height: number }) {
   return {

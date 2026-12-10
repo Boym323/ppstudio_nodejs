@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- Export voucherů zachovává původní tabulky písma Noto Sans a nastavuje přesný rozměr tiskového PDF i u podkladů s drobnou rozměrovou odchylkou.
+
 ## [3.44.0] - 2026-12-04
 
 ### Zabezpečení

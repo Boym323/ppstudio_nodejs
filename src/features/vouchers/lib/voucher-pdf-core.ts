@@ -1,9 +1,11 @@
+import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { inflateSync } from "node:zlib";
 
 import fontkit from "@pdf-lib/fontkit";
 import { VoucherType } from "@/generated/prisma/browser";
-import { PDFDocument, PDFObjectCopier, PDFPage, cmyk, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, type PDFFont } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFRawStream, cmyk, clip, decodePDFRawStream, endPath, popGraphicsState, pushGraphicsState, rectangle, type PDFFont } from "pdf-lib";
 import QRCode from "qrcode";
 
 import { formatVoucherValue } from "@/features/vouchers/lib/voucher-format";
@@ -127,28 +129,14 @@ export async function generateResolvedVoucherPrintPdf(voucher: VoucherPdfData, t
   pdf.setCreator("PP Studio administrace");
   pdf.setProducer("PP Studio administrace");
 
-  const [regularLatinBytes, regularLatinExtBytes, boldLatinBytes, boldLatinExtBytes] = await Promise.all([
-    readFile(fontRegularLatinPath),
-    readFile(fontRegularLatinExtPath),
-    readFile(fontBoldLatinPath),
-    readFile(fontBoldLatinExtPath),
-  ]);
-
-  const regularFont = createFontPair(
-    await pdf.embedFont(regularLatinBytes, { subset: true }),
-    await pdf.embedFont(regularLatinExtBytes, { subset: true }),
-  );
-  const boldFont = createFontPair(
-    await pdf.embedFont(boldLatinBytes, { subset: true }),
-    await pdf.embedFont(boldLatinExtBytes, { subset: true }),
-  );
+  const { regularFont, boldFont } = await embedVoucherFonts(pdf);
   const qrCode = QRCode.create(buildVoucherVerificationUrl(voucher.code), { errorCorrectionLevel: "M" });
 
   drawVoucherOverlay(page, voucher, template, regularFont, boldFont, qrCode, options);
   setPrintPageBoxes(page, template);
   ensurePrintPdfMetadata(pdf);
 
-  const bytes = await pdf.save();
+  const bytes = await saveVoucherPrintPdf(pdf, regularFont, boldFont);
   if (options.requirePrepress) await assertFinalPrintPreflight(bytes, template, 1);
   return bytes;
 }
@@ -164,9 +152,6 @@ export async function generateResolvedVoucherBatchPrintPdf(
   template: ResolvedVoucherTemplate,
   options: VoucherRenderOptions = {},
 ) {
-  const [regularLatinBytes, regularLatinExtBytes, boldLatinBytes, boldLatinExtBytes] = await Promise.all([
-    readFile(fontRegularLatinPath), readFile(fontRegularLatinExtPath), readFile(fontBoldLatinPath), readFile(fontBoldLatinExtPath),
-  ]);
   const masterPdf = await PDFDocument.load(template.masterBytes, { updateMetadata: false });
   validateMasterPageSize(masterPdf, template);
   const pdf = await PDFDocument.create({ updateMetadata: false }); pdf.registerFontkit(fontkit);
@@ -175,8 +160,7 @@ export async function generateResolvedVoucherBatchPrintPdf(
   // master images, fonts, and other resources for every stock page.
   const copier = PDFObjectCopier.for(masterPdf.context, pdf.context);
   const masterPage = masterPdf.getPage(0);
-  const regularFont = createFontPair(await pdf.embedFont(regularLatinBytes, { subset: true }), await pdf.embedFont(regularLatinExtBytes, { subset: true }));
-  const boldFont = createFontPair(await pdf.embedFont(boldLatinBytes, { subset: true }), await pdf.embedFont(boldLatinExtBytes, { subset: true }));
+  const { regularFont, boldFont } = await embedVoucherFonts(pdf, masterPdf);
   for (const item of batch.items) {
     const copiedPageNode = copier.copy(masterPage.node);
     const copiedPage = PDFPage.of(copiedPageNode, pdf.context.register(copiedPageNode), pdf);
@@ -187,7 +171,7 @@ export async function generateResolvedVoucherBatchPrintPdf(
   }
   ensurePrintPdfMetadata(pdf, masterPdf, copier);
   pdf.setTitle(`Předtištěné vouchery ${batch.batchNumber}`); pdf.setAuthor("PP Studio"); pdf.setSubject(`Tisková série voucherů PP Studio · ${template.label}`); pdf.setCreator("PP Studio administrace"); pdf.setProducer("PP Studio administrace");
-  const bytes = await pdf.save();
+  const bytes = await saveVoucherPrintPdf(pdf, regularFont, boldFont);
   if (options.requirePrepress) await assertFinalPrintPreflight(bytes, template, batch.items.length);
   return bytes;
 }
@@ -434,9 +418,98 @@ function getTextX(
 function setPrintPageBoxes(page: PDFPage, template: VoucherTemplateRenderDefinition) {
   const layout = template.layout;
 
+  page.setMediaBox(0, 0, mm(layout.printPage.widthMm), mm(layout.printPage.heightMm));
   page.setCropBox(0, 0, mm(layout.printPage.widthMm), mm(layout.printPage.heightMm));
   page.setBleedBox(0, 0, mm(layout.printPage.widthMm), mm(layout.printPage.heightMm));
   page.setTrimBox(mm(layout.trim.xMm), mm(layout.trim.yMm), mm(layout.trim.widthMm), mm(layout.trim.heightMm));
+}
+
+// The shipped WOFF files already contain Latin and Latin Extended subsets.
+// Restore their original TrueType tables instead of subsetting the glyphs again.
+function unpackVoucherFont(woff: Buffer) {
+  const count = woff.readUInt16BE(12);
+  const ttf = Buffer.alloc(woff.readUInt32BE(16));
+  const exponent = Math.floor(Math.log2(count));
+  ttf.writeUInt32BE(woff.readUInt32BE(4), 0);
+  ttf.writeUInt16BE(count, 4);
+  ttf.writeUInt16BE(16 * 2 ** exponent, 6);
+  ttf.writeUInt16BE(exponent, 8);
+  ttf.writeUInt16BE(16 * count - 16 * 2 ** exponent, 10);
+
+  let offset = 12 + count * 16;
+  let adjustmentOffset = 0;
+  for (let index = 0; index < count; index++) {
+    const source = 44 + 20 * index;
+    const target = 12 + 16 * index;
+    const start = woff.readUInt32BE(source + 4);
+    const compressed = woff.readUInt32BE(source + 8);
+    const length = woff.readUInt32BE(source + 12);
+    const bytes = woff.subarray(start, start + compressed);
+    const table = compressed < length ? inflateSync(bytes) : bytes;
+    table.copy(ttf, offset);
+    woff.copy(ttf, target, source, source + 4);
+    ttf.writeUInt32BE(woff.readUInt32BE(source + 16), target + 4);
+    ttf.writeUInt32BE(offset, target + 8);
+    ttf.writeUInt32BE(length, target + 12);
+    if (woff.toString("ascii", source, source + 4) === "head") adjustmentOffset = offset + 8;
+    offset += 4 * Math.ceil(length / 4);
+  }
+  if (!adjustmentOffset || offset !== ttf.length) throw new Error("Neplatná struktura fontu voucheru.");
+  ttf.writeUInt32BE(0, adjustmentOffset);
+  let checksum = 0;
+  for (let index = 0; index < ttf.length; index += 4) checksum = (checksum + ttf.readUInt32BE(index)) >>> 0;
+  ttf.writeUInt32BE((0xb1b0afba - checksum) >>> 0, adjustmentOffset);
+  return ttf;
+}
+
+async function embedVoucherFonts(pdf: PDFDocument, master = pdf) {
+  const [regularLatinBytes, regularLatinExtBytes, boldLatinBytes, boldLatinExtBytes] = await Promise.all([
+    readFile(fontRegularLatinPath),
+    readFile(fontRegularLatinExtPath),
+    readFile(fontBoldLatinPath),
+    readFile(fontBoldLatinExtPath),
+  ]);
+  const subsetTags = new Set<string>();
+  const baseFont = PDFName.of("BaseFont");
+  for (const [, object] of master.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict)) continue;
+    const tag = /^\/([A-Z]{6})\+/.exec(object.get(baseFont)?.toString() ?? "")?.[1];
+    if (tag) subsetTags.add(tag);
+  }
+
+  function embedSubset(bytes: Buffer, postScriptName: string) {
+    let tag: string;
+    do {
+      tag = Array.from({ length: 6 }, () => String.fromCharCode(65 + randomInt(26))).join("");
+    } while (subsetTags.has(tag));
+    subsetTags.add(tag);
+    return pdf.embedFont(unpackVoucherFont(bytes), { customName: `${tag}+${postScriptName}` });
+  }
+
+  const [regularLatin, regularLatinExt, boldLatin, boldLatinExt] = await Promise.all([
+    embedSubset(regularLatinBytes, "NotoSans-Regular"),
+    embedSubset(regularLatinExtBytes, "NotoSans-Regular"),
+    embedSubset(boldLatinBytes, "NotoSans-Bold"),
+    embedSubset(boldLatinExtBytes, "NotoSans-Bold"),
+  ]);
+  return {
+    regularFont: createFontPair(regularLatin, regularLatinExt),
+    boldFont: createFontPair(boldLatin, boldLatinExt),
+  };
+}
+
+async function saveVoucherPrintPdf(pdf: PDFDocument, regular: FontPair, bold: FontPair) {
+  await pdf.flush();
+  for (const font of [regular.primary, regular.fallback, bold.primary, bold.fallback]) {
+    const type0 = pdf.context.lookup(font.ref, PDFDict);
+    const cidFont = type0.lookup(PDFName.of("DescendantFonts"), PDFArray).lookup(0, PDFDict);
+    const descriptor = cidFont.lookup(PDFName.of("FontDescriptor"), PDFDict);
+    const stream = descriptor.lookup(PDFName.of("FontFile2"));
+    if (!(stream instanceof PDFRawStream)) throw new Error("Chybí vložený TrueType font voucheru.");
+    // pdf-lib omits the required decoded length from embedded TrueType streams.
+    stream.dict.set(PDFName.of("Length1"), PDFNumber.of(decodePDFRawStream(stream).decode().length));
+  }
+  return pdf.save();
 }
 
 function createFontPair(primary: PDFFont, fallback: PDFFont): FontPair {
