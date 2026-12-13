@@ -345,7 +345,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
       },
     });
 
-    if (verificationResult.ok) {
+    if (verificationResult.ok || isAdminActivation) {
       await releaseVoucherPublicVerificationReservation(rateLimit.reservationId);
     }
     return verificationResult;

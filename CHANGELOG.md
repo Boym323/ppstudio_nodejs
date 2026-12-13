@@ -20,7 +20,7 @@ Formát je inspirovaný Keep a Changelog.
 - Administrace po uložení ruční rezervace správně potvrzuje její vytvoření i při chybě doručení e-mailu nebo následného obnovení dat a upozorní na neověřený stav e-mailu.
 
 - Rezervační kalendář nenabízí termíny, jejichž služba nebo následný úklid zasahuje do interně blokovaného času. Při přesunu vychází z délky úklidu uložené v rezervaci.
-- Načtení QR kódu voucheru připraveného k aktivaci přihlášeným správcem již nevytváří nadbytečný záznam o neúspěšném veřejném ověření.
+- Načtení QR kódu voucheru připraveného k aktivaci přihlášeným správcem se nezapočítává do veřejného limitu pokusů ani se neeviduje jako neúspěšné ověření.
 - Export voucherů zachovává původní tabulky písma Noto Sans a nastavuje přesný rozměr tiskového PDF i u podkladů s drobnou rozměrovou odchylkou.
 
 ## [3.44.0] - 2026-12-04
