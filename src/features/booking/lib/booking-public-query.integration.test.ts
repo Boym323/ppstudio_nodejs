@@ -252,8 +252,8 @@ dbTest("getPublicBookingCatalog exposes only active publicly bookable services",
   }
 });
 
-dbTest("getPublicBookingCatalog can exclude the managed booking from booked intervals", async () => {
-  const { prisma, getPublicBookingCatalog } = await loadModules();
+dbTest("katalog při přesunu vyloučí vlastní rezervaci a zachová její uloženou délku úklidu", async () => {
+  const { prisma, getPublicBookingCatalog, getBookingAvailabilityCatalog } = await loadModules();
   const suffix = randomUUID().slice(0, 8);
 
   const category = await prisma.serviceCategory.create({
@@ -270,6 +270,7 @@ dbTest("getPublicBookingCatalog can exclude the managed booking from booked inte
       name: `Booking query exclude ${suffix}`,
       slug: `booking-query-exclude-${suffix}`,
       durationMinutes: 60,
+      cleanupMinutes: 15,
       isActive: true,
       isPubliclyBookable: true,
     },
@@ -285,9 +286,12 @@ dbTest("getPublicBookingCatalog can exclude the managed booking from booked inte
     select: { id: true },
   });
 
-  const { startsAt, endsAt } = await findIsolatedPublicQuerySlotStart(prisma, suffix, 120, 6);
-  const bookingStartsAt = new Date(startsAt.getTime() + 60 * 60 * 1000);
-  const bookingEndsAt = new Date(bookingStartsAt.getTime() + 60 * 60 * 1000);
+  const localDate = await findIsolatedPublicQueryLocalDate(prisma);
+  const startsAt = at(localDate, "09:00");
+  const endsAt = at(localDate, "11:00");
+  const bookingStartsAt = startsAt;
+  const bookingEndsAt = at(localDate, "10:00");
+  const blockedUntil = at(localDate, "10:45");
 
   const slot = await prisma.availabilitySlot.create({
     data: {
@@ -309,18 +313,34 @@ dbTest("getPublicBookingCatalog can exclude the managed booking from booked inte
       clientPhoneSnapshot: "+420777123456",
       serviceNameSnapshot: `Booking query exclude ${suffix}`,
       serviceDurationMinutes: 60,
+      cleanupMinutes: 45,
+      cleanupBlockMinutes: 45,
       scheduledStartsAt: bookingStartsAt,
       scheduledEndsAt: bookingEndsAt,
+      blockedUntil,
       confirmedAt: new Date(),
+    },
+    select: { id: true },
+  });
+
+  const draft = await prisma.availabilitySlot.create({
+    data: {
+      startsAt: at(localDate, "11:30"),
+      endsAt: at(localDate, "12:00"),
+      status: AvailabilitySlotStatus.DRAFT,
     },
     select: { id: true },
   });
 
   try {
     const regularCatalog = await getPublicBookingCatalog({ includeServices: false });
-    const excludedCatalog = await getPublicBookingCatalog({
+    const excludedCatalog = await getBookingAvailabilityCatalog({
       includeServices: false,
       excludeBookingId: booking.id,
+      bookingWindowStart: at(localDate, "00:00"),
+      bookingWindowEnd: at(addCalendarDays(localDate, 1), "00:00"),
+      availabilitySlotStatus: AvailabilitySlotStatus.PUBLISHED,
+      serviceWhere: { id: service.id },
     });
 
     const regularSlot = regularCatalog.slots.find(
@@ -337,25 +357,30 @@ dbTest("getPublicBookingCatalog can exclude the managed booking from booked inte
     assert.ok(regularSlot?.bookedIntervals.some(
       (interval) =>
         interval.startsAt === bookingStartsAt.toISOString()
-        && interval.endsAt === bookingEndsAt.toISOString(),
+        && interval.endsAt === blockedUntil.toISOString(),
     ));
     assert.equal(excludedSlot?.bookedIntervals.some(
       (interval) =>
         interval.startsAt === bookingStartsAt.toISOString()
-        && interval.endsAt === bookingEndsAt.toISOString(),
+        && interval.endsAt === blockedUntil.toISOString(),
       ), false);
     assert.ok(regularCatalog.scheduleOptimization.publishedAvailability.some(
       (interval) => interval.startsAt === startsAt.toISOString() && interval.endsAt === endsAt.toISOString(),
     ));
     assert.ok(regularCatalog.scheduleOptimization.bookedIntervals.some(
-      (interval) => interval.startsAt === bookingStartsAt.toISOString() && interval.endsAt === bookingEndsAt.toISOString(),
+      (interval) => interval.startsAt === bookingStartsAt.toISOString() && interval.endsAt === blockedUntil.toISOString(),
     ));
     assert.equal(excludedCatalog.scheduleOptimization.bookedIntervals.some(
-      (interval) => interval.startsAt === bookingStartsAt.toISOString() && interval.endsAt === bookingEndsAt.toISOString(),
+      (interval) => interval.startsAt === bookingStartsAt.toISOString() && interval.endsAt === blockedUntil.toISOString(),
     ), false);
+
+    assert.ok(excludedSlot);
+    const targetStartsAt = at(localDate, "10:00").toISOString();
+    assert.equal(buildSlotTimeOptions(excludedSlot, 60, 15).find((option) => option.startsAt === targetStartsAt)?.isDisabled, false);
+    assert.equal(buildSlotTimeOptions(excludedSlot, 60, 45).find((option) => option.startsAt === targetStartsAt)?.isDisabled, true);
   } finally {
     await prisma.booking.deleteMany({ where: { id: booking.id } });
-    await prisma.availabilitySlot.deleteMany({ where: { id: slot.id } });
+    await prisma.availabilitySlot.deleteMany({ where: { id: { in: [slot.id, draft.id] } } });
     await prisma.client.deleteMany({ where: { id: client.id } });
     await prisma.service.deleteMany({ where: { id: service.id } });
     await prisma.serviceCategory.deleteMany({ where: { id: category.id } });

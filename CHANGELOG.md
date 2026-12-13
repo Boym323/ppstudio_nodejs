@@ -15,11 +15,11 @@ Formát je inspirovaný Keep a Changelog.
 - Doporučení v dosud prázdném pracovním dni zachovávají první tři chronologické časy a zbývající místa vybírají podle využitelnosti rozvrhu; úplná rezervovatelná nabídka kalendáře zůstává stejná.
 - Automatický oběd v doporučených termínech a plánovači zohledňuje využitelnost volného času podle délek služeb a úklidu.
 - Veřejná rezervace po úspěšném vytvoření vrátí potvrzení i při chybě úklidu dočasného omezení počtu pokusů.
-- Plánovač po výpadku spojení při změně režimu oběda umožní obnovit uložený stav a zachovává čekající změny dostupnosti.
+- Plánovač po výpadku spojení při změně režimu oběda umožní obnovit uložený stav, i když původní požadavek stále čeká na odpověď, a chrání čekající změny dostupnosti.
 
 - Administrace po uložení ruční rezervace správně potvrzuje její vytvoření i při chybě doručení e-mailu nebo následného obnovení dat a upozorní na neověřený stav e-mailu.
 
-- Rezervační kalendář nenabízí termíny, jejichž služba nebo následný úklid zasahuje do interně blokovaného času.
+- Rezervační kalendář nenabízí termíny, jejichž služba nebo následný úklid zasahuje do interně blokovaného času. Při přesunu vychází z délky úklidu uložené v rezervaci.
 - Načtení QR kódu voucheru připraveného k aktivaci přihlášeným správcem již nevytváří nadbytečný záznam o neúspěšném veřejném ověření.
 - Export voucherů zachovává původní tabulky písma Noto Sans a nastavuje přesný rozměr tiskového PDF i u podkladů s drobnou rozměrovou odchylkou.
 
