@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.45.0] - 2026-12-13
+
 ### Změněno
 
 - Aktualizace knihoven pro ověřování tokenů, vykreslování e-mailů a časové výpočty opravují chyby; aktualizované nástroje Next.js a Tailwind CSS zahrnují opravy kompatibility a zpracování stylů.
