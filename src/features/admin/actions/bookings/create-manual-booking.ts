@@ -208,16 +208,15 @@ export async function createManualBookingAction(
         && parsed.data.includeCalendarAttachment === "1",
       deliverEmailImmediately: parsed.data.submitMode === "create-and-send",
     });
-    const booking = await prisma.booking.findUnique({
-      where: {
-        id: result.bookingId,
-      },
-      select: {
-        clientId: true,
-      },
-    });
-
-    revalidateManualBookingPaths(result.bookingId, booking?.clientId);
+    try {
+      const booking = await prisma.booking.findUnique({
+        where: { id: result.bookingId },
+        select: { clientId: true },
+      });
+      revalidateManualBookingPaths(result.bookingId, booking?.clientId);
+    } catch (error) {
+      console.error("Failed to refresh manual booking after commit", error);
+    }
 
     return {
       status: "success",
@@ -226,7 +225,11 @@ export async function createManualBookingAction(
         parsed.data.submitMode === "create-and-send"
           ? result.emailDeliveryStatus === "skipped"
             ? "Rezervace je vytvořená, ale potvrzovací e-mail jsme přeskočili, protože u klientky chybí e-mail."
-            : "Rezervace je vytvořená a navazující potvrzení se propsalo do emailového flow."
+            : result.emailDeliveryStatus === "logged"
+              ? "Rezervace je vytvořená. E-mail byl pouze zaznamenán podle nastavení doručování."
+              : result.immediateEmailDeliveryStatus === "sent"
+              ? "Rezervace je vytvořená a potvrzovací e-mail byl odeslán."
+              : "Rezervace je vytvořená. Stav potvrzovacího e-mailu se nepodařilo ověřit; zkontrolujte jej v přehledu e-mailů."
           : "Rezervace je vytvořená bez odbočení mimo hlavní booking engine.",
       manualOverrideWarning: result.manualOverride
         ? "Termín nebyl ve veřejné dostupnosti, takže rezervace byla uložená jako interní výjimka."
