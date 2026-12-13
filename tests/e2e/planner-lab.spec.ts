@@ -66,6 +66,7 @@ async function cleanupRun(runId: string) {
     where: { email: { contains: runId } },
     select: { id: true },
   });
+  await prisma.autoLunchDayOverride.deleteMany({ where: { updatedByUserId: { in: users.map((user) => user.id) } } });
   await prisma.availabilitySlot.deleteMany({ where: { createdByUserId: { in: users.map((user) => user.id) } } });
   await prisma.adminUser.deleteMany({ where: { id: { in: users.map((user) => user.id) } } });
 }
@@ -89,6 +90,30 @@ test.describe("produkční plánovač FullCalendaru", () => {
   test.afterEach(async () => {
     await Promise.all(runIds.splice(0).map(cleanupRun));
   });
+
+  for (const committed of [false, true]) {
+    test(`režim oběda obnoví stav po ztrátě odpovědi ${committed ? "po uložení" : "před uložením"}`, async ({ page }) => {
+      const runId = buildRunId(); runIds.push(runId);
+      const owner = await createOwner(runId);
+      await loginAdmin(page, owner.email, owner.password);
+      await page.goto(`/admin/volne-terminy?week=${plannerDate}&day=${plannerDate}`);
+      const controls = page.getByLabel("Denní režim automatického oběda");
+      const auto = controls.getByRole("button", { name: "AUTO", exact: true });
+      const off = controls.getByRole("button", { name: "OFF", exact: true });
+      await expect(auto).toHaveAttribute("aria-pressed", "true");
+      await page.route("**/admin/volne-terminy?*", async (route) => {
+        if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+          if (committed) await route.fetch();
+          await route.abort("failed");
+        } else await route.continue();
+      });
+      await off.click();
+      await expect(page.getByText("Změnu režimu oběda se nepodařilo ověřit.", { exact: false })).toBeVisible();
+      await expect(committed ? off : auto).toHaveAttribute("aria-pressed", "true");
+      await expect(off).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Přidat termín" })).toBeEnabled();
+    });
+  }
 
   test("DST audit: jediné kliknutí po podzimním DST v 06:00 má jednu operaci a audit", async ({ page }) => {
     test.setTimeout(120_000);
