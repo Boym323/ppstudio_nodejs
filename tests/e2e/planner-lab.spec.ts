@@ -104,8 +104,7 @@ test.describe("produkční plánovač FullCalendaru", () => {
       let interceptedActions = 0;
       await page.route("**/*", async (route) => {
         const request = route.request();
-        const pathname = new URL(request.url()).pathname;
-        if (pathname === "/admin/volne-terminy" && request.method() === "POST" && request.headers()["next-action"]) {
+        if (request.method() === "POST" && request.headers()["next-action"]) {
           interceptedActions += 1;
           if (committed) await route.fetch();
           await route.abort("failed");
