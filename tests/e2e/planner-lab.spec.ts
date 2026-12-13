@@ -101,6 +101,12 @@ test.describe("produkční plánovač FullCalendaru", () => {
       const auto = controls.getByRole("button", { name: "AUTO", exact: true });
       const off = controls.getByRole("button", { name: "OFF", exact: true });
       await expect(auto).toHaveAttribute("aria-pressed", "true");
+      const requestDiagnostics: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "GET") return;
+        const url = new URL(request.url());
+        requestDiagnostics.push(`${request.method()} ${url.origin}${url.pathname}`);
+      });
       let interceptedActions = 0;
       await page.route("**/*", async (route) => {
         const request = route.request();
@@ -111,6 +117,7 @@ test.describe("produkční plánovač FullCalendaru", () => {
         } else await route.continue();
       });
       await off.click();
+      console.log("Planner lunch mode request diagnostics", JSON.stringify(requestDiagnostics));
       await expect.poll(() => interceptedActions).toBeGreaterThan(0);
       await expect(page.getByText("Změnu režimu oběda se nepodařilo ověřit. Obnovte aktuální stav ze serveru.", { exact: true })).toBeVisible();
       await expect(committed ? off : auto).toHaveAttribute("aria-pressed", "true");
