@@ -143,6 +143,47 @@ async function findIsolatedPublicQuerySlotStart(
   throw new Error("Nepodařilo se najít izolované testovací okno pro booking-public-query integrační test.");
 }
 
+dbTest("katalog zohlední sousední DRAFT a změnu jeho stavu", async () => {
+  const { prisma, getPublicBookingCatalog } = await loadModules();
+  const suffix = randomUUID().slice(0, 8);
+  const localDate = await findIsolatedPublicQueryLocalDate(prisma);
+  const category = await prisma.serviceCategory.create({ data: {
+    name: `Draft test ${suffix}`, slug: `draft-test-${suffix}`, isActive: true,
+  } });
+  const service = await prisma.service.create({ data: {
+    categoryId: category.id, name: `Draft test ${suffix}`, slug: `draft-test-${suffix}`,
+    durationMinutes: 60, cleanupMinutes: 15, isActive: true, isPubliclyBookable: true,
+  } });
+  const published = await prisma.availabilitySlot.create({ data: {
+    startsAt: at(localDate, "09:00"), endsAt: at(localDate, "11:00"),
+    status: AvailabilitySlotStatus.PUBLISHED, publishedAt: new Date(),
+  } });
+  const draft = await prisma.availabilitySlot.create({ data: {
+    startsAt: at(localDate, "11:00"), endsAt: at(localDate, "11:30"),
+    status: AvailabilitySlotStatus.DRAFT,
+  } });
+  try {
+    const getOptions = async (duration: number, cleanup: number) => {
+      const catalog = await getPublicBookingCatalog();
+      const slot = catalog.slots.find((item) => item.id === published.id);
+      assert.ok(slot);
+      return buildSlotTimeOptions(slot, duration, cleanup);
+    };
+    const options = await getOptions(60, 15);
+    assert.equal(options.find((option) => option.startsAt === at(localDate, "09:30").toISOString())?.isDisabled, false);
+    assert.equal(options.find((option) => option.startsAt === at(localDate, "10:00").toISOString())?.isDisabled, true);
+    assert.equal((await getOptions(60, 0)).find((option) => option.startsAt === at(localDate, "10:00").toISOString())?.isDisabled, false);
+    for (const status of [AvailabilitySlotStatus.CANCELLED, AvailabilitySlotStatus.ARCHIVED]) {
+      await prisma.availabilitySlot.update({ where: { id: draft.id }, data: { status } });
+      assert.equal((await getOptions(60, 15)).find((option) => option.startsAt === at(localDate, "10:00").toISOString())?.isDisabled, false);
+    }
+  } finally {
+    await prisma.availabilitySlot.deleteMany({ where: { id: { in: [published.id, draft.id] } } });
+    await prisma.service.delete({ where: { id: service.id } });
+    await prisma.serviceCategory.delete({ where: { id: category.id } });
+  }
+});
+
 dbTest("getPublicBookingCatalog exposes only active publicly bookable services", async () => {
   const { prisma, getPublicBookingCatalog } = await loadModules();
   const suffix = randomUUID().slice(0, 8);

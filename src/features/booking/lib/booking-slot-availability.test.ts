@@ -100,6 +100,28 @@ describe("buildMergedPublicCatalogSlots", () => {
 });
 
 describe("buildSlotTimeOptions", () => {
+  test("interní blok vyloučí překryv služby i úklidu nezávisle na kapacitě", () => {
+    const [slot] = buildMergedPublicCatalogSlots([{
+      id: "published",
+      startsAt: new Date("2026-06-10T09:00:00Z"),
+      endsAt: new Date("2026-06-10T13:00:00Z"),
+      publicNote: null,
+      capacity: 2,
+      serviceRestrictionMode: AvailabilitySlotServiceRestrictionMode.ANY,
+      allowedServiceIds: [],
+    }], [], 15, [{
+      startsAt: new Date("2026-06-10T11:00:00Z"),
+      endsAt: new Date("2026-06-10T11:30:00Z"),
+    }]);
+    assert.ok(slot);
+    const options = buildSlotTimeOptions(slot, 60, 15);
+    const disabled = (time: string) => options.find((option) => option.startsAt === `2026-06-10T${time}:00.000Z`)?.isDisabled;
+    assert.equal(disabled("09:30"), false);
+    assert.equal(disabled("10:00"), true);
+    assert.equal(disabled("10:30"), true);
+    assert.equal(disabled("11:30"), false);
+    assert.equal(buildSlotTimeOptions(slot, 60, 0).find((option) => option.startsAt === "2026-06-10T10:00:00.000Z")?.isDisabled, false);
+  });
   test("zachová rastr slotu při začátku rezervačního okna uprostřed intervalu", () => {
     const options = buildSlotTimeOptions(
       {

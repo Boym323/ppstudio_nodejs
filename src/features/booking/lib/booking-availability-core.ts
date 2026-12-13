@@ -82,7 +82,7 @@ export async function getBookingAvailabilityCatalog({
     ? resolvePragueLocalDateTime(optimizationRangeEndLocalDate, "00:00")
     : null;
 
-  const [services, slots, scheduleOptimizationSlots, bookings, optimizationBookings, cleanupAggregate] = await Promise.all([
+  const [services, blockingSlots, slots, scheduleOptimizationSlots, bookings, optimizationBookings, cleanupAggregate] = await Promise.all([
     includeServices
       ? prisma.service.findMany({
           where: serviceWhere,
@@ -100,6 +100,15 @@ export async function getBookingAvailabilityCatalog({
           },
         })
       : Promise.resolve([]),
+    prisma.availabilitySlot.findMany({
+      where: {
+        status: AvailabilitySlotStatus.DRAFT,
+        startsAt: { lt: bookingConflictWindowEnd },
+        endsAt: { gt: bookingWindowStart },
+        ...(excludeBookingId ? { NOT: { bookings: { some: { id: excludeBookingId } } } } : {}),
+      },
+      select: { startsAt: true, endsAt: true },
+    }),
     prisma.availabilitySlot.findMany({
       where: {
         status: availabilitySlotStatus,
@@ -195,6 +204,7 @@ export async function getBookingAvailabilityCatalog({
         endsAt: booking.blockedUntil ?? booking.scheduledEndsAt,
       })),
       bookingLookaheadMinutes,
+      blockingSlots,
     ).map((slot) => ({
       ...slot,
       bookingWindowStart: bookingWindowStart.toISOString(),

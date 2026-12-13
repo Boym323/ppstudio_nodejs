@@ -12,6 +12,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Rezervační kalendář nenabízí termíny, jejichž služba nebo následný úklid zasahuje do interně blokovaného času.
 - Načtení QR kódu voucheru připraveného k aktivaci přihlášeným správcem již nevytváří nadbytečný záznam o neúspěšném veřejném ověření.
 - Export voucherů zachovává původní tabulky písma Noto Sans a nastavuje přesný rozměr tiskového PDF i u podkladů s drobnou rozměrovou odchylkou.
 
