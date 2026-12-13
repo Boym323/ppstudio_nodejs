@@ -101,14 +101,19 @@ test.describe("produkční plánovač FullCalendaru", () => {
       const auto = controls.getByRole("button", { name: "AUTO", exact: true });
       const off = controls.getByRole("button", { name: "OFF", exact: true });
       await expect(auto).toHaveAttribute("aria-pressed", "true");
-      await page.route("**/admin/volne-terminy?*", async (route) => {
-        if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+      let interceptedActions = 0;
+      await page.route("**/*", async (route) => {
+        const request = route.request();
+        const pathname = new URL(request.url()).pathname;
+        if (pathname === "/admin/volne-terminy" && request.method() === "POST" && request.headers()["next-action"]) {
+          interceptedActions += 1;
           if (committed) await route.fetch();
           await route.abort("failed");
         } else await route.continue();
       });
       await off.click();
-      await expect(page.getByText("Změnu režimu oběda se nepodařilo ověřit.", { exact: false })).toBeVisible();
+      await expect.poll(() => interceptedActions).toBeGreaterThan(0);
+      await expect(page.getByText("Změnu režimu oběda se nepodařilo ověřit. Obnovte aktuální stav ze serveru.", { exact: true })).toBeVisible();
       await expect(committed ? off : auto).toHaveAttribute("aria-pressed", "true");
       await expect(off).toBeEnabled();
       await expect(page.getByRole("button", { name: "Přidat termín" })).toBeEnabled();
