@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Změněno
+
+- Aktualizace knihoven pro ověřování tokenů, vykreslování e-mailů a časové výpočty opravují chyby; aktualizované nástroje Next.js a Tailwind CSS zahrnují opravy kompatibility a zpracování stylů.
+
 ### Opraveno
 
 - Načtení QR kódu voucheru připraveného k aktivaci přihlášeným správcem již nevytváří nadbytečný záznam o neúspěšném veřejném ověření.
