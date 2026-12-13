@@ -39,12 +39,13 @@ service-aware fragmentation/orphan evaluation
         ↓
 selectSuggestedSlots
         ↓
-max. 6 nejlepších kvalitativních tříd
+prázdný den: první 3 chronologické + kvalitativní doplnění
+obsazený den: nejlepší kvalitativní třída
         ↓
 chronologické zobrazení doporučení
 ```
 
-Ranking mění pouze recommendation subset: slabší kandidáti se nedoplňují jen kvůli dosažení šesti, maximum je 6 a UI doporučení zobrazuje chronologicky. Date-first invariant zůstává.
+Ranking mění pouze recommendation subset: v prázdném dni zůstávají první tři chronologické návrhy a další vybírá skóre; v obsazeném dni se zachovává dosavadní výběr nejlepší kvalitativní třídy. Výběr se zobrazí chronologicky, maximum zůstává 6 a date-first invariant platí. Mobilní limit je 4 a desktopový 6; proto se na mobilu optimalizuje čtvrtá karta, zatímco první tři zůstávají stabilní. Všechny validní kandidáty zůstávají dostupné v kalendáři.
 
 `orphanMinutes` se počítá přes `calculateOrphanMinutes(...)` a service-aware DP jako minuty, které po maximálním zaplnění volných fragmentů skutečně rezervovatelnými službami zůstávají nevyužitelné. Hodnotí se skutečné `durationMinutes + cleanupBlockMinutes`, s cleanupem zaokrouhleným přes shared helper. Priority jsou: `fragmentCount`, `orphanMinutes`, `largestFreeBlockMinutes`, adjacency / availability edge a stabilní tie-break.
 

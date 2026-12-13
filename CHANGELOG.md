@@ -12,6 +12,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Doporučení v dosud prázdném pracovním dni zachovávají první tři chronologické časy a zbývající místa vybírají podle využitelnosti rozvrhu; úplná rezervovatelná nabídka kalendáře zůstává stejná.
 - Automatický oběd v doporučených termínech a plánovači zohledňuje využitelnost volného času podle délek služeb a úklidu.
 - Veřejná rezervace po úspěšném vytvoření vrátí potvrzení i při chybě úklidu dočasného omezení počtu pokusů.
 - Plánovač po výpadku spojení při změně režimu oběda umožní obnovit uložený stav a zachovává čekající změny dostupnosti.
