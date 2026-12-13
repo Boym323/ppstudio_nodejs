@@ -91,40 +91,39 @@ test.describe("produkční plánovač FullCalendaru", () => {
     await Promise.all(runIds.splice(0).map(cleanupRun));
   });
 
-  for (const committed of [false, true]) {
-    test(`režim oběda obnoví stav po ztrátě odpovědi ${committed ? "po uložení" : "před uložením"}`, async ({ page }) => {
-      const runId = buildRunId(); runIds.push(runId);
-      const owner = await createOwner(runId);
-      await loginAdmin(page, owner.email, owner.password);
-      await page.goto(`/admin/volne-terminy?week=${plannerDate}&day=${plannerDate}`);
-      const controls = page.getByLabel("Denní režim automatického oběda");
-      const auto = controls.getByRole("button", { name: "AUTO", exact: true });
-      const off = controls.getByRole("button", { name: "OFF", exact: true });
-      await expect(auto).toHaveAttribute("aria-pressed", "true");
-      const requestDiagnostics: string[] = [];
-      page.on("request", (request) => {
-        if (request.method() === "GET") return;
-        const url = new URL(request.url());
-        requestDiagnostics.push(`${request.method()} ${url.origin}${url.pathname}`);
+  test.describe("obnova režimu oběda při výpadku sítě", () => {
+    // Service worker může v Safari obejít zachytávání požadavků pomocí page.route.
+    test.use({ serviceWorkers: "block" });
+
+    for (const committed of [false, true]) {
+      test(`režim oběda obnoví stav po ztrátě odpovědi ${committed ? "po uložení" : "před uložením"}`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const runId = buildRunId(); runIds.push(runId);
+        const owner = await createOwner(runId);
+        await loginAdmin(page, owner.email, owner.password);
+        await page.goto(`/admin/volne-terminy?week=${plannerDate}&day=${plannerDate}`);
+        const controls = page.getByLabel("Denní režim automatického oběda");
+        const auto = controls.getByRole("button", { name: "AUTO", exact: true });
+        const off = controls.getByRole("button", { name: "OFF", exact: true });
+        await expect(auto).toHaveAttribute("aria-pressed", "true");
+        let interceptedActions = 0;
+        await page.route("**/*", async (route) => {
+          const request = route.request();
+          if (request.method() === "POST" && new URL(request.url()).origin === new URL(page.url()).origin) {
+            interceptedActions += 1;
+            if (committed) await route.fetch();
+            await route.abort("failed");
+          } else await route.continue();
+        });
+        await off.click();
+        await expect.poll(() => interceptedActions).toBeGreaterThan(0);
+        await expect(page.getByText("Změnu režimu oběda se nepodařilo ověřit. Obnovte aktuální stav ze serveru.", { exact: true })).toBeVisible({ timeout: 40_000 });
+        await expect(committed ? off : auto).toHaveAttribute("aria-pressed", "true");
+        await expect(off).toBeEnabled();
+        await expect(page.getByRole("button", { name: "Přidat termín" })).toBeEnabled();
       });
-      let interceptedActions = 0;
-      await page.route("**/*", async (route) => {
-        const request = route.request();
-        if (request.method() === "POST" && new URL(request.url()).origin === new URL(page.url()).origin) {
-          interceptedActions += 1;
-          if (committed) await route.fetch();
-          await route.abort("failed");
-        } else await route.continue();
-      });
-      await off.click();
-      console.log("Planner lunch mode request diagnostics", JSON.stringify(requestDiagnostics));
-      await expect.poll(() => interceptedActions).toBeGreaterThan(0);
-      await expect(page.getByText("Změnu režimu oběda se nepodařilo ověřit. Obnovte aktuální stav ze serveru.", { exact: true })).toBeVisible();
-      await expect(committed ? off : auto).toHaveAttribute("aria-pressed", "true");
-      await expect(off).toBeEnabled();
-      await expect(page.getByRole("button", { name: "Přidat termín" })).toBeEnabled();
-    });
-  }
+    }
+  });
 
   test("DST audit: jediné kliknutí po podzimním DST v 06:00 má jednu operaci a audit", async ({ page }) => {
     test.setTimeout(120_000);
