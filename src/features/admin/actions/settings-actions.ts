@@ -28,8 +28,7 @@ import {
 import { sendDirectOwnerPushover } from "@/lib/notifications/pushover";
 import { updateSiteSettingsWithAudit } from "@/features/admin/lib/site-settings-audit";
 import { isPublicMediaAsset } from "@/features/media/lib/public-media-asset";
-import { isValidDateKey } from "@/features/admin/lib/admin-slots/time";
-import { persistAutoLunchDayMode } from "@/features/admin/lib/admin-auto-lunch";
+import { autoLunchOperationSchema, getCurrentPlannerDbUser, persistAutoLunchDayMode } from "@/features/admin/lib/admin-auto-lunch";
 import { runSerializableTransaction } from "@/lib/serializable-transaction";
 import { getVoucherTemplateById } from "@/features/vouchers/lib/voucher-template-repository";
 
@@ -69,12 +68,6 @@ function revalidateSettingsPaths() {
   }
 }
 
-const autoLunchDayModeSchema = z.object({
-  area: z.enum(["owner", "salon"]),
-  dateKey: z.string().refine(isValidDateKey, "Zadejte platné lokální datum."),
-  mode: z.enum(["AUTO", "OFF"]),
-});
-
 function revalidateCalendarFeedAdminPaths() {
   revalidatePath("/admin/nastaveni");
   revalidatePath("/admin");
@@ -108,24 +101,6 @@ async function getCurrentOwnerDbUser() {
     },
     select: {
       id: true,
-    },
-  });
-
-  return dbUser;
-}
-
-async function getCurrentPlannerDbUser(area: AdminArea) {
-  const session = await requireAdminSectionAccess(area, "volne-terminy");
-  const dbUser = await prisma.adminUser.findFirst({
-    where: {
-      email: {
-        equals: session.email.trim(),
-        mode: "insensitive",
-      },
-    },
-    select: {
-      id: true,
-      role: true,
     },
   });
 
@@ -352,8 +327,11 @@ export async function updateVoucherSettingsAction(
 }
 
 /** Denní režim patří k provozní správě dostupnosti; OFF je uložený override, AUTO jej odstraní. */
-export async function updateAutoLunchDayModeAction(input: { area: AdminArea; dateKey: string; mode: "AUTO" | "OFF" }) {
-  const parsed = autoLunchDayModeSchema.safeParse(input);
+export async function updateAutoLunchDayModeAction(input: { area: AdminArea; dateKey: string; mode: "AUTO" | "OFF"; operationId: string; expectedRevision: string | null }) {
+  const parsed = autoLunchOperationSchema.extend({
+    mode: z.enum(["AUTO", "OFF"]),
+    expectedRevision: z.string().max(64).nullable(),
+  }).safeParse(input);
   if (!parsed.success) return { ok: false, message: "Zadejte platné lokální datum a režim oběda." };
 
   const actor = await getCurrentPlannerDbUser(parsed.data.area);
@@ -364,7 +342,8 @@ export async function updateAutoLunchDayModeAction(input: { area: AdminArea; dat
     actor,
   }));
 
-  if (changed) revalidateSettingsPaths();
+  if (changed === "stale") return { ok: false, stale: true, message: "Režim oběda se mezitím změnil. Načítám aktuální stav." };
+  if (changed === true) revalidateSettingsPaths();
   return { ok: true, mode: parsed.data.mode };
 }
 

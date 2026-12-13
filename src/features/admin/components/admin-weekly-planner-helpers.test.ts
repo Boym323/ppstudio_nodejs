@@ -31,7 +31,7 @@ function createPlannerDay(): PlannerDay {
     lockedBlocks: [],
     inactiveBlocks: [],
     bookings: [],
-    autoLunch: { mode: "AUTO", startsAt: null, endsAt: null, warning: false },
+    autoLunch: { mode: "AUTO", revision: null, startsAt: null, endsAt: null, warning: false },
     intervals: [],
     cells: {
       available: Array.from({ length: 28 }, () => false),
@@ -117,6 +117,7 @@ test("hydratovaný týden nahradí starý derived automatický oběd novým serv
   const staleDay = createPlannerDay();
   staleDay.autoLunch = {
     mode: "AUTO",
+    revision: null,
     startsAt: "2026-07-07T10:00:00.000Z",
     endsAt: "2026-07-07T10:45:00.000Z",
     warning: false,
@@ -124,6 +125,7 @@ test("hydratovaný týden nahradí starý derived automatický oběd novým serv
   const serverDay = createPlannerDay();
   serverDay.autoLunch = {
     mode: "AUTO",
+    revision: null,
     startsAt: "2026-07-07T11:15:00.000Z",
     endsAt: "2026-07-07T12:00:00.000Z",
     warning: false,

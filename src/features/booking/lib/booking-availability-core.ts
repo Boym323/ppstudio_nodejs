@@ -6,10 +6,7 @@ import {
 
 import { prisma } from "@/lib/prisma";
 
-import {
-  MAX_SERVICE_CLEANUP_MINUTES,
-  roundUpToQuarterHour,
-} from "./booking-cleanup";
+import { roundUpToQuarterHour } from "./booking-cleanup";
 import { loadAutoLunchPolicySnapshot } from "./booking-auto-lunch-policy";
 import {
   getNextCalendarDate,
@@ -71,9 +68,6 @@ export async function getBookingAvailabilityCatalog({
   availabilitySlotStatus,
   serviceWhere,
 }: BookingAvailabilityCatalogOptions): Promise<BookingAvailabilityCatalog> {
-  const bookingConflictWindowEnd = new Date(
-    bookingWindowEnd.getTime() + MAX_SERVICE_CLEANUP_MINUTES * 60 * 1000,
-  );
   const optimizationStartLocalDate = getPragueLocalDate(bookingWindowStart);
   const optimizationEndLocalDate = getPragueLocalDate(bookingWindowEnd);
   const optimizationRangeStart = resolvePragueLocalDateTime(optimizationStartLocalDate, "00:00");
@@ -82,7 +76,7 @@ export async function getBookingAvailabilityCatalog({
     ? resolvePragueLocalDateTime(optimizationRangeEndLocalDate, "00:00")
     : null;
 
-  const [services, blockingSlots, slots, scheduleOptimizationSlots, bookings, optimizationBookings, cleanupAggregate, rescheduledBooking] = await Promise.all([
+  const [services, slots, scheduleOptimizationSlots, optimizationBookings, cleanupAggregate, rescheduledBooking] = await Promise.all([
     includeServices
       ? prisma.service.findMany({
           where: serviceWhere,
@@ -100,15 +94,6 @@ export async function getBookingAvailabilityCatalog({
           },
         })
       : Promise.resolve([]),
-    prisma.availabilitySlot.findMany({
-      where: {
-        status: AvailabilitySlotStatus.DRAFT,
-        startsAt: { lt: bookingConflictWindowEnd },
-        endsAt: { gt: bookingWindowStart },
-        ...(excludeBookingId ? { NOT: { bookings: { some: { id: excludeBookingId } } } } : {}),
-      },
-      select: { startsAt: true, endsAt: true },
-    }),
     prisma.availabilitySlot.findMany({
       where: {
         status: availabilitySlotStatus,
@@ -137,18 +122,6 @@ export async function getBookingAvailabilityCatalog({
           select: { startsAt: true, endsAt: true },
         })
       : Promise.resolve([]),
-    prisma.booking.findMany({
-      where: {
-        id: excludeBookingId ? { not: excludeBookingId } : undefined,
-        status: { in: [...ACTIVE_BOOKING_STATUSES] },
-        scheduledStartsAt: { lt: bookingConflictWindowEnd },
-        OR: [
-          { blockedUntil: { gt: bookingWindowStart } },
-          { blockedUntil: null, scheduledEndsAt: { gt: bookingWindowStart } },
-        ],
-      },
-      select: { scheduledStartsAt: true, scheduledEndsAt: true, blockedUntil: true },
-    }),
     optimizationRangeStart && optimizationRangeEnd
       ? prisma.booking.findMany({
           where: {
@@ -176,6 +149,36 @@ export async function getBookingAvailabilityCatalog({
     roundUpToQuarterHour(cleanupAggregate._max.cleanupMinutes ?? 0),
     rescheduledBooking?.cleanupBlockMinutes ?? 0,
   );
+  // The horizon limits starts. The service can use the entire loaded slot,
+  // and its cleanup can extend beyond the slot.
+  const latestSlotEnd = slots.reduce(
+    (latest, slot) => Math.max(latest, slot.endsAt.getTime()),
+    bookingWindowStart.getTime(),
+  );
+  const bookingConflictWindowEnd = new Date(latestSlotEnd + bookingLookaheadMinutes * 60 * 1000);
+  const [blockingSlots, bookings] = slots.length === 0 ? [[], []] : await Promise.all([
+    prisma.availabilitySlot.findMany({
+      where: {
+        status: AvailabilitySlotStatus.DRAFT,
+        startsAt: { lt: bookingConflictWindowEnd },
+        endsAt: { gt: bookingWindowStart },
+        ...(excludeBookingId ? { NOT: { bookings: { some: { id: excludeBookingId } } } } : {}),
+      },
+      select: { startsAt: true, endsAt: true },
+    }),
+    prisma.booking.findMany({
+      where: {
+        id: excludeBookingId ? { not: excludeBookingId } : undefined,
+        status: { in: [...ACTIVE_BOOKING_STATUSES] },
+        scheduledStartsAt: { lt: bookingConflictWindowEnd },
+        OR: [
+          { blockedUntil: { gt: bookingWindowStart } },
+          { blockedUntil: null, scheduledEndsAt: { gt: bookingWindowStart } },
+        ],
+      },
+      select: { scheduledStartsAt: true, scheduledEndsAt: true, blockedUntil: true },
+    }),
+  ]);
   const bookedIntervals = optimizationBookings.map((booking) => ({
     startsAt: booking.scheduledStartsAt.toISOString(),
     endsAt: (booking.blockedUntil ?? booking.scheduledEndsAt).toISOString(),

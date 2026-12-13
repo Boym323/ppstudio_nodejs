@@ -66,6 +66,9 @@ async function cleanupRun(runId: string) {
     where: { email: { contains: runId } },
     select: { id: true },
   });
+  await prisma.availabilityOperation.deleteMany({
+    where: { OR: users.map(({ id }) => ({ operationId: { startsWith: `auto-lunch:${id}:` } })) },
+  });
   await prisma.autoLunchDayOverride.deleteMany({ where: { updatedByUserId: { in: users.map((user) => user.id) } } });
   await prisma.availabilitySlot.deleteMany({ where: { createdByUserId: { in: users.map((user) => user.id) } } });
   await prisma.adminUser.deleteMany({ where: { id: { in: users.map((user) => user.id) } } });
@@ -109,7 +112,7 @@ test.describe("produkční plánovač FullCalendaru", () => {
         let interceptedActions = 0;
         await page.route("**/*", async (route) => {
           const request = route.request();
-          if (request.method() === "POST" && new URL(request.url()).origin === new URL(page.url()).origin) {
+          if (request.method() === "POST" && request.headers()["next-action"]) {
             interceptedActions += 1;
             if (committed) await route.fetch();
             await route.abort("failed");
@@ -124,53 +127,71 @@ test.describe("produkční plánovač FullCalendaru", () => {
       });
     }
 
-    test("režim oběda lze obnovit, když odpověď na uloženou změnu stále nepřišla", async ({ page }) => {
-      test.setTimeout(90_000);
-      const runId = buildRunId();
-      runIds.push(runId);
-      const owner = await createOwner(runId);
-      await loginAdmin(page, owner.email, owner.password);
-      const lunchDate = "2027-03-23";
-      await page.clock.install();
-      await page.goto(`/admin/volne-terminy?week=${plannerDate}&day=${plannerDate}`);
-      await expectStyledPlanner(page);
-      const controls = page.getByLabel("Denní režim automatického oběda");
-      const dateSelect = controls.getByLabel("Oběd pro den");
-      const auto = controls.getByRole("button", { name: "AUTO", exact: true });
-      const off = controls.getByRole("button", { name: "OFF", exact: true });
-      await dateSelect.selectOption(lunchDate);
-      await expect(auto).toHaveAttribute("aria-pressed", "true");
-
-      const heldResponse = Promise.withResolvers<void>();
-      let actionResponseStatus: number | undefined;
-      await page.route("**/*", async (route) => {
-        const request = route.request();
-        if (request.method() !== "POST" || new URL(request.url()).origin !== new URL(page.url()).origin) {
-          await route.continue();
-          return;
-        }
-        const response = await route.fetch();
-        actionResponseStatus = response.status();
-        await heldResponse.promise;
-        await route.abort("failed").catch(() => undefined);
-      });
-
-      try {
-        await off.click();
-        await expect.poll(() => actionResponseStatus).toBe(200);
-        await page.clock.fastForward(31_000);
-        const recover = controls.getByRole("button", { name: "Obnovit režim oběda" });
-        await expect(recover).toBeVisible();
-        await expect(page.getByRole("button", { name: "Přidat termín" })).toBeDisabled();
-        await recover.click();
+    for (const committed of [false, true]) {
+      test(`režim oběda lze obnovit při čekání ${committed ? "na odpověď po uložení" : "před databázovým zápisem"}`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const runId = buildRunId();
+        runIds.push(runId);
+        const owner = await createOwner(runId);
+        await loginAdmin(page, owner.email, owner.password);
+        const lunchDate = "2027-03-23";
+        await page.clock.install();
+        await page.goto(`/admin/volne-terminy?week=${plannerDate}&day=${plannerDate}`);
+        await expectStyledPlanner(page);
+        const controls = page.getByLabel("Denní režim automatického oběda");
+        const dateSelect = controls.getByLabel("Oběd pro den");
+        const auto = controls.getByRole("button", { name: "AUTO", exact: true });
+        const off = controls.getByRole("button", { name: "OFF", exact: true });
+        await dateSelect.selectOption(lunchDate);
         await expect(dateSelect).toHaveValue(lunchDate);
-        await expect(off).toHaveAttribute("aria-pressed", "true");
-        await expect(off).toBeEnabled();
-        await expect(page.getByRole("button", { name: "Přidat termín" })).toBeEnabled();
-      } finally {
-        heldResponse.resolve();
-      }
-    });
+        await expect(auto).toHaveAttribute("aria-pressed", "true");
+
+        const releaseAction = Promise.withResolvers<void>();
+        const heldResponse = Promise.withResolvers<void>();
+        let interceptedAction = false;
+        let actionResponseStatus: number | undefined;
+        await page.route("**/api/admin/planner/lunch-recovery", async (route) => {
+          const recovery = await route.fetch();
+          if (!committed) {
+            // Let the original action reach the server after recovery has fenced it.
+            releaseAction.resolve();
+            await expect.poll(() => actionResponseStatus).toBe(200);
+          }
+          await route.fulfill({ response: recovery });
+        });
+        await page.route("**/*", async (route) => {
+          const request = route.request();
+          if (request.method() !== "POST" || !request.headers()["next-action"]) {
+            await route.fallback();
+            return;
+          }
+          interceptedAction = true;
+          if (!committed) await releaseAction.promise;
+          const response = await route.fetch();
+          actionResponseStatus = response.status();
+          await heldResponse.promise;
+          await route.abort("failed").catch(() => undefined);
+        });
+
+        try {
+          await off.click();
+          await expect.poll(() => committed ? actionResponseStatus === 200 : interceptedAction).toBe(true);
+          await page.clock.fastForward(31_000);
+          const recover = controls.getByRole("button", { name: "Obnovit režim oběda" });
+          await expect(recover).toBeVisible();
+          await expect(page.getByRole("button", { name: "Přidat termín" })).toBeDisabled();
+          await recover.click();
+          await expect(page).toHaveURL(new RegExp(`[?&]day=${lunchDate}(?:&|$)`));
+          await expect(dateSelect).toHaveValue(lunchDate);
+          await expect(committed ? off : auto).toHaveAttribute("aria-pressed", "true");
+          await expect(off).toBeEnabled();
+          await expect(page.getByRole("button", { name: "Přidat termín" })).toBeEnabled();
+        } finally {
+          releaseAction.resolve();
+          heldResponse.resolve();
+        }
+      });
+    }
   });
 
   test("DST audit: jediné kliknutí po podzimním DST v 06:00 má jednu operaci a audit", async ({ page }) => {

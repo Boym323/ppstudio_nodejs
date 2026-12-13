@@ -102,7 +102,7 @@ Hlavní sdílené soubory: [`booking-availability-policy.ts`](../src/features/bo
 
 - [`booking-schedule-optimization.ts`](../src/features/booking/lib/booking-schedule-optimization.ts) odvozuje **45minutový oběd**, starty **11:00–13:00 po 15 minutách**, při nejméně **5 hodinách pracovního dne** z publikované dostupnosti a již obsazených bloků, v `Europe/Prague`. Kandidát oběda musí být pokryt publikovanou dostupností.
 - Globální vypínač je `SiteSettings.autoLunchEnabled`; denní `AUTO/OFF` zapisuje [`updateAutoLunchDayModeAction`](../src/features/admin/actions/settings-actions.ts) přes [`admin-auto-lunch.ts`](../src/features/admin/lib/admin-auto-lunch.ts). Neexistující řádek `AutoLunchDayOverride` znamená `AUTO`.
-- Pokud změna režimu do 30 sekund nevrátí odpověď, **Obnovit režim oběda** znovu načte plánovač pro vybraný den. Úpravy dostupnosti čekají na načtení uloženého stavu.
+- Pokud změna režimu do 30 sekund nevrátí odpověď, **Obnovit režim oběda** zruší požadavek, který ještě nezahájil zápis, nebo počká na dokončení jeho transakce. Potom znovu načte plánovač pro vybraný den. Po dobu obnovy jsou úpravy dostupnosti pozastavené. Změnu ze zastaralého zobrazení plánovač odmítne a načte aktuální stav.
 - Oběd je **vypočítaný read-only event**, nikoliv `AvailabilitySlot` či `Booking`. Přidání rezervace může přesunout jeho nejlepší polohu. Veřejný výběr nesmí zrušit poslední proveditelný oběd v den s aktivní policy; stejná ochrana je i v doménovém zápisu.
 - Detaily [`SCHEDULE_OPTIMIZATION_MIGRATION.md`](SCHEDULE_OPTIMIZATION_MIGRATION.md). Tuto dokumentaci ber jako doplnění aktuální implementace, historické fáze migrace nejsou aktuální návod k editaci.
 

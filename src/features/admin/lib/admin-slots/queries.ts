@@ -5,6 +5,7 @@ import {
 } from "@/generated/prisma/browser";
 
 import { type AdminArea } from "@/config/navigation";
+import { AUTO_LUNCH_AUDIT_SOURCE } from "../admin-auto-lunch";
 import { prisma } from "@/lib/prisma";
 import { loadAutoLunchPolicySnapshot } from "@/features/booking/lib/booking-auto-lunch-policy";
 import { roundUpToQuarterHour } from "@/features/booking/lib/booking-cleanup";
@@ -156,7 +157,17 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
         serviceNameSnapshot: true,
       },
     }),
-    loadAutoLunchPolicySnapshot(prisma, dateKeys),
+    (async () => {
+      // Read the revision first so a concurrent write can only make it stale.
+      const revisions = await prisma.availabilityAuditEvent.findMany({
+        where: { dateKey: { in: dateKeys }, source: AUTO_LUNCH_AUDIT_SOURCE },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        distinct: ["dateKey"],
+        select: { dateKey: true, id: true },
+      });
+      const policy = await loadAutoLunchPolicySnapshot(prisma, dateKeys);
+      return { ...policy, revisions: new Map(revisions.map(({ dateKey, id }) => [dateKey, id])) };
+    })(),
     prisma.service.findMany({
       where: { isActive: true, isPubliclyBookable: true, category: { is: { isActive: true } } },
       select: { durationMinutes: true, cleanupMinutes: true },
@@ -598,6 +609,7 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
       bookings: dayBookings,
       autoLunch: {
         mode: dayLunchMode,
+        revision: autoLunchPolicy.revisions.get(dateKey) ?? null,
         startsAt: lunch ? new Date(lunch.startsAt).toISOString() : null,
         endsAt: lunch ? new Date(lunch.endsAt).toISOString() : null,
         warning: eligibleWithoutCandidate && !lunch,

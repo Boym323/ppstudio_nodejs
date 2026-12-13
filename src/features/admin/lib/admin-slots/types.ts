@@ -55,6 +55,7 @@ export type PlannerDay = {
   bookings: PlannerBooking[];
   autoLunch: {
     mode: "AUTO" | "OFF";
+    revision: string | null;
     startsAt: string | null;
     endsAt: string | null;
     warning: boolean;

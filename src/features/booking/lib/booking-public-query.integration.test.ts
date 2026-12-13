@@ -184,6 +184,60 @@ dbTest("katalog zohlední sousední DRAFT a změnu jeho stavu", async () => {
   }
 });
 
+dbTest("katalog načte DRAFT i aktivní rezervaci za horizontem až do konce slotu s úklidem", async () => {
+  const { prisma, getBookingAvailabilityCatalog } = await loadModules();
+  const localDate = await findIsolatedPublicQueryLocalDate(prisma);
+  const suffix = randomUUID().slice(0, 8);
+  const category = await prisma.serviceCategory.create({ data: {
+    name: `Horizon ${suffix}`, slug: `horizon-${suffix}`, isActive: true,
+  } });
+  const service = await prisma.service.create({ data: {
+    categoryId: category.id, name: `Horizon ${suffix}`, slug: `horizon-${suffix}`,
+    durationMinutes: 180, cleanupMinutes: 30, isActive: true, isPubliclyBookable: true,
+  } });
+  const client = await prisma.client.create({ data: {
+    fullName: "Testovací klientka", email: `horizon-${suffix}@example.com`,
+  } });
+  const [published, draft] = await prisma.availabilitySlot.createManyAndReturn({ data: [
+    { startsAt: at(localDate, "09:00"), endsAt: at(localDate, "13:00"), status: AvailabilitySlotStatus.PUBLISHED },
+    { startsAt: at(localDate, "13:00"), endsAt: at(localDate, "14:00"), status: AvailabilitySlotStatus.DRAFT },
+  ] });
+  const booking = await prisma.booking.create({ data: {
+    clientId: client.id, slotId: published.id, serviceId: service.id, status: "CONFIRMED",
+    clientNameSnapshot: client.fullName, clientEmailSnapshot: `horizon-${suffix}@example.com`, clientPhoneSnapshot: "+420777123456",
+    serviceNameSnapshot: service.name, serviceDurationMinutes: 30,
+    scheduledStartsAt: at(localDate, "12:30"), scheduledEndsAt: at(localDate, "13:00"),
+  } });
+  try {
+    const getSlot = async () => {
+      const catalog = await getBookingAvailabilityCatalog({
+        includeServices: true, bookingWindowStart: at(localDate, "09:00"), bookingWindowEnd: at(localDate, "10:00"),
+        availabilitySlotStatus: AvailabilitySlotStatus.PUBLISHED, serviceWhere: { id: service.id },
+      });
+      const slot = catalog.slots.find((item) => item.id === published.id);
+      assert.ok(slot);
+      return slot;
+    };
+    const atHorizon = (slot: Awaited<ReturnType<typeof getSlot>>) =>
+      buildSlotTimeOptions(slot, 180, 30).some((option) => option.startsAt === at(localDate, "10:00").toISOString() && !option.isDisabled);
+
+    const blocked = await getSlot();
+    assert.equal(blocked.bookedIntervals[0]?.startsAt, at(localDate, "12:30").toISOString());
+    assert.equal(blocked.internalBlockedIntervals?.[0]?.startsAt, at(localDate, "13:00").toISOString());
+    assert.equal(atHorizon(blocked), false);
+    await prisma.booking.update({ where: { id: booking.id }, data: { status: "CANCELLED" } });
+    assert.equal(atHorizon(await getSlot()), false);
+    await prisma.availabilitySlot.update({ where: { id: draft.id }, data: { status: AvailabilitySlotStatus.ARCHIVED } });
+    assert.equal(atHorizon(await getSlot()), true);
+  } finally {
+    await prisma.booking.delete({ where: { id: booking.id } });
+    await prisma.availabilitySlot.deleteMany({ where: { id: { in: [published.id, draft.id] } } });
+    await prisma.client.delete({ where: { id: client.id } });
+    await prisma.service.delete({ where: { id: service.id } });
+    await prisma.serviceCategory.delete({ where: { id: category.id } });
+  }
+});
+
 dbTest("getPublicBookingCatalog exposes only active publicly bookable services", async () => {
   const { prisma, getPublicBookingCatalog } = await loadModules();
   const suffix = randomUUID().slice(0, 8);

@@ -15,8 +15,9 @@ test("denní AUTO/OFF používá oprávnění volných termínů pro OWNER i SAL
     source.indexOf("export async function updateEmailSettingsAction"),
   );
 
-  assert.match(source, /area: z\.enum\(\["owner", "salon"\]\)/);
-  assert.match(source, /getCurrentPlannerDbUser\(area: AdminArea\)[\s\S]*requireAdminSectionAccess\(area, "volne-terminy"\)/);
+  const mutationSource = await readFile(new URL("../lib/admin-auto-lunch.ts", import.meta.url), "utf8");
+  assert.match(mutationSource, /area: z\.enum\(\["owner", "salon"\]\)/);
+  assert.match(mutationSource, /getCurrentPlannerDbUser\(area: AdminArea\)[\s\S]*requireAdminSectionAccess\(area, "volne-terminy"\)/);
   assert.match(action, /getCurrentPlannerDbUser\(parsed\.data\.area\)/);
   assert.doesNotMatch(action, /getCurrentOwnerDbUser/);
   assert.match(action, /persistAutoLunchDayMode\(tx, \{[\s\S]*actor,/);
@@ -40,7 +41,7 @@ test("AUTO a OFF porovnávají a zapisují override atomicky v serializovatelné
 
   assert.match(action, /runSerializableTransaction\(\(tx\) => persistAutoLunchDayMode\(tx, \{/);
   const mutationSource = await readFile(new URL("../lib/admin-auto-lunch.ts", import.meta.url), "utf8");
-  assert.match(mutationSource, /if \(\(input\.mode === "OFF"\) === Boolean\(previous\)\) \{[\s\S]*return false/);
+  assert.match(mutationSource, /if \(\(input\.mode === "OFF"\) === Boolean\(previous\)\) return false/);
   assert.match(mutationSource, /export async function persistAutoLunchDayMode[\s\S]*tx\.autoLunchDayOverride\.findUnique/);
   assert.match(mutationSource, /persistAutoLunchDayMode[\s\S]*autoLunchDayOverride\.upsert\(/);
   assert.match(mutationSource, /persistAutoLunchDayMode[\s\S]*tx\.autoLunchDayOverride\.delete\(\{ where: \{ dateKey: input\.dateKey \} \}\)/);

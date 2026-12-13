@@ -237,7 +237,7 @@ test("updateSalonSettingsAction odmítne neplatná kontaktní pole", async () =>
 test("updateAutoLunchDayModeAction odmítne neplatné pražské datum před autorizací", async () => {
   const { updateAutoLunchDayModeAction } = await import("@/features/admin/actions/settings-actions");
 
-  const result = await updateAutoLunchDayModeAction({ area: "salon", dateKey: "2026-02-30", mode: "OFF" });
+  const result = await updateAutoLunchDayModeAction({ area: "salon", dateKey: "2026-02-30", mode: "OFF", operationId: "123e4567-e89b-42d3-a456-426614174000", expectedRevision: null });
 
   assert.deepEqual(result, { ok: false, message: "Zadejte platné lokální datum a režim oběda." });
 });
