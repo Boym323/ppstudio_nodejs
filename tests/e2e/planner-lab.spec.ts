@@ -104,7 +104,7 @@ test.describe("produkční plánovač FullCalendaru", () => {
       let interceptedActions = 0;
       await page.route("**/*", async (route) => {
         const request = route.request();
-        if (request.method() === "POST" && request.headers()["next-action"]) {
+        if (request.method() === "POST" && new URL(request.url()).origin === new URL(page.url()).origin) {
           interceptedActions += 1;
           if (committed) await route.fetch();
           await route.abort("failed");
