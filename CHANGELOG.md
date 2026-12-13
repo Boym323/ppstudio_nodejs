@@ -12,6 +12,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Veřejná rezervace po úspěšném vytvoření vrátí potvrzení i při chybě úklidu dočasného omezení počtu pokusů.
 - Plánovač po výpadku spojení při změně režimu oběda umožní obnovit uložený stav a zachovává čekající změny dostupnosti.
 
 - Administrace po uložení ruční rezervace správně potvrzuje její vytvoření i při chybě doručení e-mailu nebo následného obnovení dat a upozorní na neověřený stav e-mailu.

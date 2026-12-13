@@ -1,6 +1,6 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import test, { describe } from "node:test";
 
 import {
@@ -333,6 +333,62 @@ async function createVoucher(
 }
 
 describe("public booking intended voucher", () => {
+  dbTest("release failure after public booking commit preserves success and prevents a duplicate", async (t) => {
+    const rateLimit = await import("@/lib/security/atomic-rate-limit");
+    const failure = new Error("synthetic release failure");
+    let releaseCalls = 0;
+    t.mock.module("@/lib/security/atomic-rate-limit", { namedExports: {
+      ...rateLimit,
+      releaseAtomicRateLimitReservation: async (id?: string) => {
+        releaseCalls += 1;
+        if (releaseCalls === 1) throw failure;
+        return rateLimit.releaseAtomicRateLimitReservation(id);
+      },
+    } });
+    t.mock.module("next/headers", { namedExports: {
+      headers: async () => new Headers(),
+      cookies: async () => ({ get: () => undefined }),
+    } });
+    const { createPublicBookingAction } = await import("@/features/booking/actions/create-public-booking");
+    await withSeed(async (seed) => {
+      const { prisma } = await loadModules();
+      const slot = await createSlot(seed);
+      const input = buildBookingInput(seed, slot);
+      const emailHash = createHash("sha256").update(`${process.env.ADMIN_SESSION_SECRET}:${input.email}`).digest("hex");
+      const form = new FormData();
+      for (const [key, value] of Object.entries(input)) {
+        if (typeof value === "string") form.set(key, value);
+      }
+      const errorLog = t.mock.method(console, "error", () => {});
+      try {
+        const result = await createPublicBookingAction({ status: "idle" }, form);
+        const bookings = await prisma.booking.findMany({ where: { serviceId: seed.serviceId } });
+        seed.createdBookingIds.push(...bookings.map((booking) => booking.id));
+        assert.equal(result.status, "success", `${result.errorCode}: ${result.formError}`);
+        assert.equal(bookings.length, 1);
+        assert.equal(result.confirmation?.bookingId, bookings[0]?.id);
+        assert.equal(releaseCalls, 1);
+        assert.ok(errorLog.mock.calls.some((call) => call.arguments[1] === failure));
+        const logs = await prisma.bookingSubmissionLog.findMany({ where: { emailHash } });
+        assert.deepEqual(logs.map((log) => log.outcome), ["SUCCESS"]);
+        assert.equal(await prisma.emailLog.count({ where: { bookingId: bookings[0]!.id, type: EmailLogType.BOOKING_RECEIVED } }), 1);
+        const reservation = await prisma.rateLimitReservation.findFirstOrThrow({ where: { fingerprint: emailHash } });
+        assert.ok(reservation.expiresAt.getTime() > Date.now());
+        assert.ok(reservation.expiresAt.getTime() <= Date.now() + 10 * 60 * 1000);
+
+        const repeated = await createPublicBookingAction({ status: "idle" }, form);
+        assert.equal(repeated.status, "error");
+        assert.equal(await prisma.booking.count({ where: { serviceId: seed.serviceId } }), 1);
+      } finally {
+        errorLog.mock.restore();
+        const bookings = await prisma.booking.findMany({ where: { serviceId: seed.serviceId }, select: { id: true } });
+        seed.createdBookingIds.push(...bookings.map((booking) => booking.id));
+        await prisma.bookingSubmissionLog.deleteMany({ where: { emailHash } });
+        await prisma.rateLimitReservation.deleteMany({ where: { fingerprint: emailHash } });
+      }
+    });
+  });
+
   dbTest("creates public booking without voucher", async () => {
     await withSeed(async (seed) => {
       const { prisma, createPublicBooking } = await loadModules();

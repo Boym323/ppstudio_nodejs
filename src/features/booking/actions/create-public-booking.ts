@@ -294,7 +294,11 @@ export async function createPublicBookingAction(
       },
     });
 
-    await releaseAtomicRateLimitReservation(emailRateLimit.reservationId);
+    try {
+      await releaseAtomicRateLimitReservation(emailRateLimit.reservationId);
+    } catch (error) {
+      console.error("Failed to release public booking email rate limit reservation after booking creation", error);
+    }
 
     return {
       status: "success",
