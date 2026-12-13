@@ -335,6 +335,7 @@ export function measureFragmentation(input: FragmentationInput): FragmentationMe
 function compare(left: LunchCandidate, leftMetrics: FragmentationMetrics, right: LunchCandidate, rightMetrics: FragmentationMetrics, center: number) {
   return [
     leftMetrics.fragmentCount - rightMetrics.fragmentCount,
+    leftMetrics.orphanMinutes - rightMetrics.orphanMinutes,
     rightMetrics.largestFreeBlockMinutes - leftMetrics.largestFreeBlockMinutes,
     rightMetrics.bookingAdjacencyMinutes - leftMetrics.bookingAdjacencyMinutes,
     rightMetrics.availabilityEdgeMinutes - leftMetrics.availabilityEdgeMinutes,
@@ -370,11 +371,13 @@ function chronologicalSuggestedSlots<T extends SuggestedSlotCandidate>(candidate
   });
 }
 
-export function findBestAutoLunch(input: { active: boolean; availability: ScheduleInterval[]; lunchCandidates: LunchCandidate[]; bookedBlocks?: BookingBlock[] }) {
+export function findBestAutoLunch(input: { active: boolean; availability: ScheduleInterval[]; lunchCandidates: LunchCandidate[]; bookedBlocks?: BookingBlock[]; serviceBlockOptions?: readonly ServiceBookingBlockOption[] }, maxUtilization?: MaxInternalUtilization) {
   if (!input.active) return null;
   const availability = normalized(input.availability);
   const bookedBlocks = normalized(input.bookedBlocks ?? []);
   const free = subtractNormalized(availability, bookedBlocks);
+  const options = validServiceOptions(input.serviceBlockOptions);
+  const utilization = maxUtilization ?? (options ? createMaxInternalUtilization(options) : undefined);
   const candidates = input.lunchCandidates.filter((candidate) => covered(candidate, free));
   const center = candidates.length ? (candidates[0].startsAt + candidates.at(-1)!.startsAt) / 2 : 0;
   let best: LunchCandidate | null = null;
@@ -385,7 +388,8 @@ export function findBestAutoLunch(input: { active: boolean; availability: Schedu
       freeIntervals: subtractNormalized(availability, booked),
       availability,
       bookingBlocks: booked,
-    });
+      serviceBlockOptions: options ?? undefined,
+    }, utilization);
     if (!best || !bestMetrics || compare(candidate, metrics, best, bestMetrics, center) < 0) {
       best = candidate;
       bestMetrics = metrics;
@@ -449,7 +453,8 @@ function rankSuggestedSlotsWithQuality<T extends SuggestedSlotCandidate>(input: 
           availability,
           lunchCandidates,
           bookedBlocks: [...bookedBlocks, hypotheticalBlock],
-        });
+          serviceBlockOptions: orphanOptions ?? undefined,
+        }, maxUtilization);
         if (active && !lunch) return null;
         const resultBlocks = [...bookedBlocks, hypotheticalBlock, ...(lunch ? [lunch] : [])];
         const metrics = measureFragmentationWithUtilization({

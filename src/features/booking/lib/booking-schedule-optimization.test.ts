@@ -114,6 +114,20 @@ test("optimizer fills an exact gap and tie-breaks deterministically", () => {
   assert.deepEqual(findBestAutoLunch({ active: true, availability, lunchCandidates: candidates }), findBestAutoLunch({ active: true, availability, lunchCandidates: candidates }));
 });
 
+test("lunch choice accounts for bookable service blocks and cleanup", () => {
+  const date = "2026-01-15";
+  const availability = fullDay(date);
+  const input = {
+    active: true,
+    availability,
+    lunchCandidates: generateLunchCandidates({ localDate: date, availability }),
+    bookedBlocks: [interval(date, "09:00", "10:45")],
+  };
+  assert.deepEqual(findBestAutoLunch(input), interval(date, "11:00", "11:45"));
+  assert.deepEqual(findBestAutoLunch({ ...input, serviceBlockOptions: [{ durationMinutes: 30, cleanupBlockMinutes: 0 }] }), interval(date, "11:15", "12:00"));
+  assert.deepEqual(findBestAutoLunch({ ...input, serviceBlockOptions: [{ durationMinutes: 30, cleanupBlockMinutes: 15 }] }), interval(date, "11:00", "11:45"));
+});
+
 test("placement at an availability edge preserves one long free block over a middle split", () => {
   const date = "2026-01-15";
   const availability = fullDay(date);

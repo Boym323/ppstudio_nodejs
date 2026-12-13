@@ -1,11 +1,13 @@
 import {
   AvailabilitySlotStatus,
+  AvailabilitySlotServiceRestrictionMode,
   BookingStatus,
 } from "@/generated/prisma/browser";
 
 import { type AdminArea } from "@/config/navigation";
 import { prisma } from "@/lib/prisma";
 import { loadAutoLunchPolicySnapshot } from "@/features/booking/lib/booking-auto-lunch-policy";
+import { roundUpToQuarterHour } from "@/features/booking/lib/booking-cleanup";
 import { findBestAutoLunch, generateLunchCandidates, shouldApplyAutoLunch } from "@/features/booking/lib/booking-schedule-optimization";
 
 import {
@@ -87,7 +89,7 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
   const todayKey = formatDateKey(now);
   const dateKeys = Array.from({ length: 7 }, (_, index) => formatDateKey(addDays(weekStart, index)));
 
-  const [slots, bookings, autoLunchPolicy] = await Promise.all([
+  const [slots, bookings, autoLunchPolicy, services] = await Promise.all([
     prisma.availabilitySlot.findMany({
       where: {
         startsAt: {
@@ -155,6 +157,10 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
       },
     }),
     loadAutoLunchPolicySnapshot(prisma, dateKeys),
+    prisma.service.findMany({
+      where: { isActive: true, isPubliclyBookable: true, category: { is: { isActive: true } } },
+      select: { durationMinutes: true, cleanupMinutes: true },
+    }),
   ]);
 
   const days: PlannerDay[] = [];
@@ -243,6 +249,9 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
       active: lunchActive,
       availability: rawAvailability,
       lunchCandidates,
+      serviceBlockOptions: daySlots.every((slot) => slot.status !== AvailabilitySlotStatus.PUBLISHED || slot.serviceRestrictionMode === AvailabilitySlotServiceRestrictionMode.ANY)
+        ? services.map((service) => ({ durationMinutes: service.durationMinutes, cleanupBlockMinutes: roundUpToQuarterHour(service.cleanupMinutes) }))
+        : undefined,
       bookedBlocks: dayBookingRows.map((booking) => ({
         startsAt: booking.scheduledStartsAt.getTime(),
         endsAt: (booking.blockedUntil ?? booking.scheduledEndsAt).getTime(),
