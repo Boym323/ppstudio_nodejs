@@ -11,8 +11,8 @@ V provozu se může stát, že klientka zadá překlep v e-mailu nebo telefonu. 
 - Server action `updateClientContactAction` validuje e-mail a telefon, vyžaduje admin oprávnění pro aktuální oblast a odmítne duplicitní `Client.email`.
 - CRM akce vyžaduje aktuální revizi profilu a zamkne řádek klientky; ruční rezervace existující profil také zamkne a ověří revizi z formuláře. Souběžná změna proto buď uloží rezervaci podle načteného profilu, nebo se zastaralý formulář bezpečně odmítne.
 - Úprava zapisuje `Client.email` a `Client.phone`.
-- Stejná transakce propíše kontakt do aktivních rezervací klientky ve stavech `PENDING` a `CONFIRMED`.
-- Dosud neclaimnuté čekající e-mail logy k těmto aktivním rezervacím se přesměrují na nový `recipientEmail`. Claimnuté požadavky si zachovají zmrazeného příjemce; odeslané zprávy ani historii se zpětně nemění.
+- Stejná transakce propíše opravené pole do aktivních rezervací klientky ve stavech `PENDING` a `CONFIRMED` pouze tehdy, pokud jejich snapshot stále odpovídá předchozí hodnotě hlavního kontaktu; odlišný jednorázový kontakt rezervace zachová.
+- Dosud neclaimnuté a dosud nezkoušené čekající e-mail logy k těmto aktivním rezervacím lze přesměrovat na nový `recipientEmail`. Zmrazený nebo dříve zkoušený požadavek se neaktualizuje ani nepoužije v nové komunikační generaci; bezpečný nový požadavek vzniká samostatně. Odeslané zprávy ani historii se zpětně nemění.
 - Každý propis kontaktu do aktivní rezervace vytváří auditní záznam v `BookingStatusHistory` (`reason: Kontakt klientky upraven`) s metadaty původního a nového kontaktu.
 
 ## Alternativy

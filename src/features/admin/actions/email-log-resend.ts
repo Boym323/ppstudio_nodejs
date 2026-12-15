@@ -250,12 +250,19 @@ async function reconcilePendingClientTokenEmailLogs(
       type: true,
       templateKey: true,
       payload: true,
+      deliverySnapshot: true,
+      deliveryFirstAttemptAt: true,
+      attemptCount: true,
     },
   });
 
   const canonicalPayload = buildCanonicalClientBookingEmailPayload(booking, tokenPayload);
   for (const emailLog of pendingLogs) {
-    const isCurrent = emailLog.communicationGeneration === previousGeneration
+    const canRewrite = emailLog.deliverySnapshot === null
+      && emailLog.deliveryFirstAttemptAt === null
+      && emailLog.attemptCount === 0;
+    const isCurrent = canRewrite
+      && emailLog.communicationGeneration === previousGeneration
       && evaluateBookingEmailPreflight({
         type: emailLog.type,
         audience: EmailAudience.CLIENT,
@@ -304,6 +311,7 @@ async function reconcilePendingClientTokenEmailLogs(
         nextAttemptAt: now,
         errorMessage: "Neaktuální tokenový klientský e-mail byl nahrazen novou komunikační generací.",
         payload: scrubSensitiveEmailPayload(emailLog.payload),
+        deliverySnapshot: Prisma.DbNull,
       },
     });
   }

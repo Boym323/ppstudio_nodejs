@@ -240,11 +240,18 @@ export async function enqueueBookingReminder24hForBooking(
       recipientEmail: true,
       processingStartedAt: true,
       payload: true,
+      deliverySnapshot: true,
+      deliveryFirstAttemptAt: true,
+      attemptCount: true,
     },
   });
 
   const currentPendingReminder = pendingReminders.find((reminder) => (
-    isCurrentReminderPayload(reminder.payload, booking, reminder.recipientEmail)
+    reminder.processingStartedAt === null
+    && reminder.deliverySnapshot === null
+    && reminder.deliveryFirstAttemptAt === null
+    && reminder.attemptCount === 0
+    && isCurrentReminderPayload(reminder.payload, booking, reminder.recipientEmail)
   ));
 
   if (
@@ -343,7 +350,7 @@ export async function enqueueBookingReminder24hForBooking(
     errorMessage: null,
   };
 
-  if (options.existingPendingReminderId) {
+  if (options.existingPendingReminderId && currentPendingReminder?.id === options.existingPendingReminderId) {
     await tx.emailLog.update({
       where: { id: options.existingPendingReminderId },
       data: emailLogData,
