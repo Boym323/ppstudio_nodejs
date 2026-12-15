@@ -686,6 +686,8 @@ model BookingPayment {
 model Voucher {
   id                      String              @id @default(cuid())
   code                    String              @unique
+  createRequestKey        String?             @unique
+  createRequestFingerprint String?
   type                    VoucherType
   templateKey             String              @default("classic-v1")
   templateId              String?
@@ -740,6 +742,8 @@ model Voucher {
 model VoucherPrintBatch {
   id                String                  @id @default(cuid())
   batchNumber       String                  @unique
+  createRequestKey  String?                 @unique
+  createRequestFingerprint String?
   templateKey       String
   templateId        String?
   quantity          Int

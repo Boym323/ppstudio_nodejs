@@ -68,6 +68,7 @@ const updateVoucherOperationalDetailsSchema = z.object({
   validUntil: optionalVoucherValidityDate("end"),
   internalNote: optionalText(2000, "Interní poznámka je příliš dlouhá."),
 });
+const voucherCreateRequestKeySchema = z.string().uuid("Neplatný identifikátor vytvoření voucheru.");
 
 const cancelVoucherSchema = z.object({
   area: z.enum(["owner", "salon"]),
@@ -105,6 +106,8 @@ function getVoucherManagementFormError(error: unknown) {
       return "Voucher se kvůli souběžné změně nepodařilo vytvořit. Zkuste to prosím znovu.";
     case voucherManagementErrorCodes.operationFailed:
       return "Voucher se teď nepodařilo vytvořit. Zkuste to prosím znovu.";
+    case voucherManagementErrorCodes.idempotencyConflict:
+      return "Tento požadavek na voucher už byl použit s jinými parametry. Obnovte formulář a zkuste to znovu.";
   }
 }
 
@@ -127,6 +130,7 @@ export async function createAdminVoucherAction(
     recipientName: readFormString(formData, "recipientName"),
     message: readFormString(formData, "message"),
     internalNote: readFormString(formData, "internalNote"),
+    createRequestKey: readFormString(formData, "createRequestKey"),
   });
 
   if (!parsed.success) {
@@ -150,6 +154,8 @@ export async function createAdminVoucherAction(
       },
     };
   }
+  const requestKey = voucherCreateRequestKeySchema.safeParse(readFormString(formData, "createRequestKey"));
+  if (!requestKey.success) return { status: "error", formError: "Formulář se nepodařilo bezpečně odeslat. Obnovte stránku a zkuste to znovu." };
 
   const template = await getVoucherTemplateByKey(parsed.data.templateKey);
   if (!template || template.status !== "PUBLISHED" || !isVoucherTemplateAllowedForType(template, parsed.data.type) || !isVoucherTemplateCurrentForIssuance(template)) {
@@ -188,7 +194,7 @@ export async function createAdminVoucherAction(
   let voucherId = "";
 
   try {
-    const voucher = await createVoucher(parsed.data, actorUserId);
+    const voucher = await createVoucher(parsed.data, actorUserId, requestKey.data);
     voucherId = voucher.id;
   } catch (error) {
     const formError = getVoucherManagementFormError(error);

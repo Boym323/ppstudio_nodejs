@@ -6,6 +6,7 @@ import {
   VoucherStockItemStatus,
   VoucherType,
 } from "@/generated/prisma/client";
+import { createHash } from "node:crypto";
 
 import { allocateVoucherCodes, normalizeVoucherCode } from "@/features/vouchers/lib/voucher-code";
 import { STRICT_VOUCHER_RENDER_POLICY } from "@/features/vouchers/lib/voucher-render-policy";
@@ -56,6 +57,7 @@ export const voucherStockOperationErrorCodes = {
   operationFailed: "OPERATION_FAILED",
   voidReasonRequired: "VOID_REASON_REQUIRED",
   itemNotReceived: "ITEM_NOT_RECEIVED",
+  idempotencyConflict: "IDEMPOTENCY_CONFLICT",
 } as const;
 
 export class VoucherStockOperationError extends Error {
@@ -72,6 +74,7 @@ type VoucherStockBatchCreateInput = {
   templateKey: string;
   quantity: number;
   createdByUserId: string;
+  createRequestKey?: string;
   now?: Date;
 };
 
@@ -112,10 +115,24 @@ export async function createVoucherPrintBatch(input: VoucherStockBatchCreateInpu
   }
 
   const now = input.now ?? new Date();
+  const requestFingerprint = input.createRequestKey ? createHash("sha256").update(JSON.stringify([
+    input.createdByUserId,
+    input.templateKey.trim(),
+    quantity,
+  ])).digest("hex") : null;
 
   for (let attempt = 0; attempt < MAX_BATCH_TRANSACTION_ATTEMPTS; attempt += 1) {
     try {
       return await runSerializableTransaction(async (tx) => {
+        if (input.createRequestKey) {
+          const existing = await tx.voucherPrintBatch.findUnique({ where: { createRequestKey: input.createRequestKey } });
+          if (existing) {
+            if (existing.createRequestFingerprint !== requestFingerprint) {
+              throw new VoucherStockOperationError(voucherStockOperationErrorCodes.idempotencyConflict, "Voucher batch request key was reused with different parameters.");
+            }
+            return existing;
+          }
+        }
         const template = await tx.voucherTemplate.findUnique({ where: { key: input.templateKey } });
         if (!template) {
           throw new VoucherStockOperationError(
@@ -140,6 +157,8 @@ export async function createVoucherPrintBatch(input: VoucherStockBatchCreateInpu
         const batch = await tx.voucherPrintBatch.create({
           data: {
             batchNumber,
+            createRequestKey: input.createRequestKey,
+            createRequestFingerprint: requestFingerprint,
             templateKey: template.key,
             templateId: template.id,
             quantity,
@@ -165,6 +184,13 @@ export async function createVoucherPrintBatch(input: VoucherStockBatchCreateInpu
         return batch;
       }, { maxRetries: 0 });
     } catch (error) {
+      if (input.createRequestKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const existing = await prisma.voucherPrintBatch.findUnique({ where: { createRequestKey: input.createRequestKey } });
+        if (existing) {
+          if (existing.createRequestFingerprint === requestFingerprint) return existing;
+          throw new VoucherStockOperationError(voucherStockOperationErrorCodes.idempotencyConflict, "Voucher batch request key was reused with different parameters.");
+        }
+      }
       if (isInteractiveTransactionTimeout(error)) {
         console.warn("Voucher print batch transaction timed out", {
           operation: "createVoucherPrintBatch",

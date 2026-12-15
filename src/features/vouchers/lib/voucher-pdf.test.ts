@@ -709,6 +709,8 @@ function buildBaseVoucherFixture() {
   return {
     id: "voucher-test",
     code: "PP-2026-A7K9X2",
+    createRequestKey: null,
+    createRequestFingerprint: null,
     type: VoucherType.VALUE as VoucherType,
     templateKey: "classic-v1",
     templateId: null as string | null,

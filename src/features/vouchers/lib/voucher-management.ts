@@ -1,4 +1,5 @@
 import { Prisma, VoucherStatus, VoucherType } from "@/generated/prisma/client";
+import { createHash } from "node:crypto";
 
 import { allocateVoucherCode } from "@/features/vouchers/lib/voucher-code";
 import { redeemVoucherForBooking } from "@/features/vouchers/lib/voucher-redemption";
@@ -18,6 +19,7 @@ import {
   runSerializableTransaction,
   waitForTransientRetry,
 } from "@/lib/serializable-transaction";
+import { prisma } from "@/lib/prisma";
 
 const MAX_CREATE_TRANSACTION_ATTEMPTS = 8;
 
@@ -28,6 +30,7 @@ export const voucherManagementErrorCodes = {
   servicePriceMissing: "SERVICE_PRICE_MISSING",
   transientConflict: "TRANSIENT_CONFLICT",
   operationFailed: "OPERATION_FAILED",
+  idempotencyConflict: "IDEMPOTENCY_CONFLICT",
 } as const;
 
 export class VoucherManagementError extends Error {
@@ -44,6 +47,22 @@ function nullableText(value: string | undefined) {
   return value?.trim() ? value.trim() : null;
 }
 
+function voucherCreateFingerprint(parsed: ReturnType<typeof createVoucherSchema.parse>, actorUserId: string | null) {
+  return createHash("sha256").update(JSON.stringify([
+    actorUserId,
+    parsed.type,
+    parsed.templateKey,
+    parsed.type === VoucherType.VALUE ? parsed.originalValueCzk : parsed.serviceId,
+    parsed.validFrom?.toISOString() ?? null,
+    parsed.validUntil?.toISOString() ?? null,
+    nullableText(parsed.purchaserName),
+    nullableText(parsed.purchaserEmail),
+    nullableText(parsed.recipientName),
+    nullableText(parsed.message),
+    nullableText(parsed.internalNote),
+  ])).digest("hex");
+}
+
 function isUniqueCodeCollision(error: unknown) {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -57,14 +76,24 @@ function isInteractiveTransactionTimeout(error: unknown) {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2028";
 }
 
-export async function createVoucher(input: CreateVoucherInput, createdByUserId: string | null) {
+export async function createVoucher(input: CreateVoucherInput, createdByUserId: string | null, idempotencyKey?: string) {
   const parsed = createVoucherSchema.parse(input);
+  const requestFingerprint = idempotencyKey ? voucherCreateFingerprint(parsed, createdByUserId) : null;
 
   const now = new Date();
 
   for (let attempt = 0; attempt < MAX_CREATE_TRANSACTION_ATTEMPTS; attempt += 1) {
     try {
       return await runSerializableTransaction(async (tx) => {
+        if (idempotencyKey) {
+          const existing = await tx.voucher.findUnique({ where: { createRequestKey: idempotencyKey } });
+          if (existing) {
+            if (existing.createRequestFingerprint !== requestFingerprint) {
+              throw new VoucherManagementError(voucherManagementErrorCodes.idempotencyConflict, "Voucher request key was reused with different parameters.");
+            }
+            return existing;
+          }
+        }
         const template = await tx.voucherTemplate.findUnique({ where: { key: parsed.templateKey } });
         if (!template || template.status !== "PUBLISHED" || !template.allowedTypes.includes(parsed.type) || template.validationPolicy !== CURRENT_VOUCHER_TEMPLATE_VALIDATION_POLICY) {
           throw new VoucherManagementError(
@@ -79,6 +108,8 @@ export async function createVoucher(input: CreateVoucherInput, createdByUserId: 
           return tx.voucher.create({
             data: {
               code,
+              createRequestKey: idempotencyKey,
+              createRequestFingerprint: requestFingerprint,
               type: VoucherType.VALUE,
               templateKey: parsed.templateKey,
               templateId: template.id,
@@ -139,6 +170,8 @@ export async function createVoucher(input: CreateVoucherInput, createdByUserId: 
         return tx.voucher.create({
           data: {
             code,
+            createRequestKey: idempotencyKey,
+            createRequestFingerprint: requestFingerprint,
             type: VoucherType.SERVICE,
             templateKey: parsed.templateKey,
             templateId: template.id,
@@ -163,6 +196,13 @@ export async function createVoucher(input: CreateVoucherInput, createdByUserId: 
         });
       }, { maxRetries: 0 });
     } catch (error) {
+      if (idempotencyKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const existing = await prisma.voucher.findUnique({ where: { createRequestKey: idempotencyKey } });
+        if (existing) {
+          if (existing.createRequestFingerprint === requestFingerprint) return existing;
+          throw new VoucherManagementError(voucherManagementErrorCodes.idempotencyConflict, "Voucher request key was reused with different parameters.");
+        }
+      }
       if (isInteractiveTransactionTimeout(error)) {
         console.warn("Voucher creation transaction timed out", {
           operation: "createVoucher",

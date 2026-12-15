@@ -76,6 +76,34 @@ test("createVoucher po P2034 zachová retry a po transient konfliktu uspěje", a
   assert.equal(attempts, 2);
 });
 
+test("createVoucher vrací původní výsledek pro stejný klíč a odmítne změněné parametry", async (t) => {
+  const { prisma, management } = await loadManagementTestContext(t);
+  const createRequestKey = "2d8ecbd3-6146-4b79-9897-132d6af31972";
+  let stored: Record<string, unknown> | null = null;
+  const tx = successfulTransaction() as unknown as {
+    voucher: {
+      findUnique: () => Promise<Record<string, unknown> | null>;
+      create: (args: { data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
+    };
+  };
+  tx.voucher.findUnique = async () => stored;
+  tx.voucher.create = async ({ data }) => {
+    stored = { id: "voucher-idempotent", ...data };
+    return stored;
+  };
+  mockTransaction(t, prisma, async (operation) => operation(tx as unknown as Prisma.TransactionClient));
+
+  const first = await management.createVoucher(valueVoucherInput(), "actor-id", createRequestKey);
+  const retry = await management.createVoucher(valueVoucherInput(), "actor-id", createRequestKey);
+  assert.equal(first.id, retry.id);
+
+  await assert.rejects(
+    () => management.createVoucher({ ...valueVoucherInput(), originalValueCzk: 1700 }, "actor-id", createRequestKey),
+    (error: unknown) => error instanceof management.VoucherManagementError
+      && error.code === management.voucherManagementErrorCodes.idempotencyConflict,
+  );
+});
+
 test("createVoucher nereaguje retry na neočekávanou Prisma chybu", async (t) => {
   const { prisma, management } = await loadManagementTestContext(t);
   const unexpected = prismaError("P2002");

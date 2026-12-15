@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { VoucherPrintBatchStatus, VoucherStockItemStatus, VoucherType } from "@/generated/prisma/browser";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { type AdminArea } from "@/config/navigation";
 import { VOUCHER_VALUE_MAX_CZK } from "@/features/vouchers/lib/voucher-value-limits";
@@ -141,11 +141,14 @@ export function AdminVoucherStockPage({ data }: { data: AdminVoucherStockPageDat
 export function AdminVoucherStockCreatePage({ data }: { data: AdminVoucherStockCreatePageData }) {
   const [state, formAction, pending] = useActionState(createVoucherPrintBatchAction, initialCreateVoucherPrintBatchState);
   const [quantity, setQuantity] = useState("50");
+  const [createRequestKey, setCreateRequestKey] = useState("");
+  useEffect(() => setCreateRequestKey((current) => current || crypto.randomUUID()), []);
 
   return (
     <AdminPageShell eyebrow="Předtištěné vouchery" title="Nová tisková série" description="Vytvořte sérii unikátních kódů pro copycentrum. Hodnota, služba a platnost se doplní až při prodeji." compact>
       <AdminPanel title="Parametry série" description="Každý kus dostane vlastní kód a QR, ale před tiskem zůstane bez hodnoty a platnosti." compact denseHeader>
         <form action={formAction} className="max-w-2xl space-y-5">
+          <input type="hidden" name="createRequestKey" value={createRequestKey} />
           {state.formError ? <ErrorBox>{state.formError}</ErrorBox> : null}
           <label className="block">
             <span className="text-xs uppercase tracking-[0.2em] text-white/50">Vzhled</span>

@@ -38,6 +38,11 @@ export function AdminVoucherForm({ data }: AdminVoucherFormProps) {
   const [validFrom, setValidFrom] = useState(data.initialValues.validFrom ?? "");
   const [validUntil, setValidUntil] = useState(data.initialValues.validUntil ?? "");
   const [purchaserName, setPurchaserName] = useState("");
+  const [createRequestKey, setCreateRequestKey] = useState("");
+
+  useEffect(() => {
+    setCreateRequestKey((current) => current || crypto.randomUUID());
+  }, []);
 
   const availableTemplates = useMemo(
     () => data.templates.filter((template) => template.allowedTypes.includes(type)),
@@ -75,6 +80,7 @@ export function AdminVoucherForm({ data }: AdminVoucherFormProps) {
       <input type="hidden" name="area" value={data.area} />
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="templateKey" value={selectedTemplateKey} />
+      <input type="hidden" name="createRequestKey" value={createRequestKey} />
 
       {serverState.status === "error" && serverState.formError ? (
         <div className="rounded-[1.25rem] border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-50">

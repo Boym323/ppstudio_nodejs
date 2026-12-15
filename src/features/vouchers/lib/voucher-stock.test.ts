@@ -130,6 +130,33 @@ test("batch create po P2034 retry uspěje v jedné bounded smyčce", async (t) =
   assert.equal(attempts, 3);
 });
 
+test("batch create vrací původní sérii pro stejný klíč a odmítne změněné parametry", async (t) => {
+  const { prisma, stock } = await loadStockTestContext(t);
+  const createRequestKey = "2d8ecbd3-6146-4b79-9897-132d6af31972";
+  let stored: Record<string, unknown> | null = null;
+  const tx = createBatchTransaction() as unknown as {
+    voucherPrintBatch: {
+      findUnique: () => Promise<Record<string, unknown> | null>;
+      create: (args: { data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
+    };
+  };
+  tx.voucherPrintBatch.findUnique = async () => stored;
+  tx.voucherPrintBatch.create = async ({ data }) => {
+    stored = { id: "batch-idempotent", ...data };
+    return stored;
+  };
+  mockTransaction(t, prisma, async (operation) => operation(tx as unknown as Prisma.TransactionClient));
+
+  const first = await stock.createVoucherPrintBatch({ templateKey: "classic-v1", quantity: 2, createdByUserId: "actor-id", createRequestKey });
+  const retry = await stock.createVoucherPrintBatch({ templateKey: "classic-v1", quantity: 2, createdByUserId: "actor-id", createRequestKey });
+  assert.equal(first.id, retry.id);
+  await assert.rejects(
+    () => stock.createVoucherPrintBatch({ templateKey: "classic-v1", quantity: 3, createdByUserId: "actor-id", createRequestKey }),
+    (error: unknown) => error instanceof stock.VoucherStockOperationError
+      && error.code === stock.voucherStockOperationErrorCodes.idempotencyConflict,
+  );
+});
+
 test("batch create po vyčerpání P2034 vrátí controlled TRANSIENT_CONFLICT", async (t) => {
   skipRetryDelay(t);
   t.mock.method(console, "warn", () => undefined);

@@ -63,6 +63,7 @@ const voucherStockDomainMessages: Record<VoucherStockOperationErrorCode, string>
   [voucherStockOperationErrorCodes.operationFailed]: "Operaci se nepodařilo dokončit. Zkuste ji prosím znovu.",
   [voucherStockOperationErrorCodes.voidReasonRequired]: "Důvod znehodnocení je povinný.",
   [voucherStockOperationErrorCodes.itemNotReceived]: "Položku lze znehodnotit až po převzetí série.",
+  [voucherStockOperationErrorCodes.idempotencyConflict]: "Tento požadavek na sérii už byl použit s jinými parametry. Obnovte formulář a zkuste to znovu.",
 };
 
 function domainErrorMessage(error: unknown) {
@@ -101,6 +102,7 @@ function voucherStockMutationErrorState(
 const createBatchSchema = z.object({
   templateKey: z.string().trim().min(1, "Vyberte vzhled voucheru.").max(128),
   quantity: z.coerce.number().int("Počet musí být celé číslo.").min(1, "Počet musí být alespoň 1.").max(500, "Maximum je 500 kusů."),
+  createRequestKey: z.string().uuid("Neplatný identifikátor vytvoření série."),
 });
 
 export async function createVoucherPrintBatchAction(
@@ -111,6 +113,7 @@ export async function createVoucherPrintBatchAction(
   const parsed = createBatchSchema.safeParse({
     templateKey: readFormString(formData, "templateKey"),
     quantity: readFormString(formData, "quantity"),
+    createRequestKey: readFormString(formData, "createRequestKey"),
   });
 
   if (!parsed.success) {
@@ -131,6 +134,7 @@ export async function createVoucherPrintBatchAction(
       templateKey: parsed.data.templateKey,
       quantity: parsed.data.quantity,
       createdByUserId: session.sub,
+      createRequestKey: parsed.data.createRequestKey,
     });
   } catch (error) {
     const message = domainErrorMessage(error);
