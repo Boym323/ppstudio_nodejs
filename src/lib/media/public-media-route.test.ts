@@ -74,6 +74,7 @@ test('public media route serves new images storage paths without MediaType mappi
 
     assert.equal(response.status, 200);
     assert.equal(await response.text(), 'jpg');
+    assert.equal(response.headers.get('cache-control'), 'private, no-store, max-age=0');
     assert.equal(findFirstCalls.length, 1);
   });
 });
@@ -97,6 +98,7 @@ test('public media route keeps unpublished assets inaccessible', async () => {
     const query = findFirstCalls[0] as { where?: { isPublished?: boolean; deletionRequestedAt?: null } };
 
     assert.equal(response.status, 404);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(query.where?.isPublished, true);
     assert.equal(query.where?.deletionRequestedAt, null);
   } finally {

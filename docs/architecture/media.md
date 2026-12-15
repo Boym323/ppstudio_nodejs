@@ -19,6 +19,8 @@ Stručný kontext aktuální implementace Media Library.
   alias `/media/[kind]/[[...path]]`.
 - Veřejný handler vydá pouze asset s `PUBLIC`, `isPublished: true` a
   `deletionRequestedAt: null`; stejná podmínka platí pro originál i varianty.
+- Veřejné odpovědi médií jsou `private, no-store, max-age=0`, chybové odpovědi
+  `no-store`. Již uložené historické kopie nelze tímto zpětně odvolat.
 - Unpublished asset nemá veřejnou URL. Autorizovaný admin jej může previewovat
   přes `/api/admin/media/[area]/[assetId]/preview`.
 - Admin preview vyžaduje přístup k media sekci a používá `owner` nebo `salon`.
@@ -84,6 +86,13 @@ Stručný kontext aktuální implementace Media Library.
 - Unpublish použitého média vyžaduje UX confirmation, protože může zmizet z webu.
 - Mazání provede DB commit nejdříve a filesystem cleanup až následně.
 - Neúspěšný filesystem cleanup po DB smazání nevrací databázovou změnu.
+
+## Audit úložiště
+
+- `scripts/media-audit.ts` kontroluje reference originálů a variant `MediaAsset`
+  i privátních master/preview souborů všech `VoucherTemplate`. Obsahové hashe
+  počítá sekvenčně. Kandidáty pouze vypisuje, nemaže je; audit je nutné
+  provádět mimo probíhající změny úložiště.
 
 ## Main files
 

@@ -11,7 +11,7 @@ export async function GET(
 ) {
   const { kind, path = [] } = await context.params;
   if (!publicMediaStorageRoots.has(kind) || path.length === 0) {
-    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404 });
+    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const storagePath = [kind, ...path].join('/');
@@ -19,19 +19,19 @@ export async function GET(
   try {
     assertSafeStoragePath(storagePath);
   } catch {
-    return NextResponse.json({ message: 'Neplatná cesta k médiu.' }, { status: 400 });
+    return NextResponse.json({ message: 'Neplatná cesta k médiu.' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const asset = await getPublicMediaAssetByPath(storagePath);
 
   if (!asset) {
-    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404 });
+    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const variant = resolveAssetVariant(asset, storagePath);
 
   if (!variant) {
-    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404 });
+    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 
   try {
@@ -40,13 +40,13 @@ export async function GET(
     return new NextResponse(Uint8Array.from(file), {
       headers: {
         'Content-Type': variant.mimeType,
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'private, no-store, max-age=0',
         'Content-Length': String(variant.size),
         'Content-Disposition': `inline; filename="${variant.storagePath.split('/').pop() ?? asset.fileName}"`,
         'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch {
-    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404 });
+    return NextResponse.json({ message: 'Soubor nebyl nalezen.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 }

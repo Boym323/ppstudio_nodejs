@@ -16,6 +16,8 @@ Formát je inspirovaný Keep a Changelog.
 
 - Servisní importy a opravy vyžadují výslovné potvrzení cílové DB, mazání testovacích rezervací kontroluje finanční vazby a náhledy e-mailů ve výchozím stavu nic neodesílají.
 
+- Veřejná média nepoužívají dlouhodobou HTTP cache; audit úložiště zahrnuje i privátní soubory šablon voucherů a hashuje soubory postupně.
+
 ## [3.45.0] - 2026-12-13
 
 ### Změněno
