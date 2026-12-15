@@ -3053,6 +3053,8 @@ dbTest("oznámení změny služby lze znovu odeslat s novými odkazy i po redakc
   const messages: import("@/lib/email/provider").EmailDeliveryMessage[] = [];
   let failDelivery = false;
   t.mock.module("@/lib/email/provider", { exports: {
+    getConfiguredEmailTransport: () => "smtp",
+    resolveEmailEnvelope: async () => ({ from: "PP Studio <studio@example.com>", replyTo: null }),
     sendEmail: async (message: import("@/lib/email/provider").EmailDeliveryMessage) => {
       messages.push(message);
       if (failDelivery) throw new Error("fake service-change transport failure");
