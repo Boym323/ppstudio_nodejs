@@ -1211,8 +1211,9 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
 
     await barrier.entered;
     const resend = await createResendEmailLog({ emailLog: sourceForResend });
-    const [reconciledReminder, currentBooking, revokedTokens, activeTokens] = await Promise.all([
+    const [reconciledReminder, replacementReminder, currentBooking, revokedTokens, activeTokens] = await Promise.all([
       prisma.emailLog.findUniqueOrThrow({ where: { id: reminder.id } }),
+      prisma.emailLog.findUniqueOrThrow({ where: { id: resend!.id } }),
       prisma.booking.findUniqueOrThrow({
         where: { id: fixture.bookingId },
         select: { communicationGeneration: true, reminder24hSentAt: true },
@@ -1224,15 +1225,16 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
         where: { bookingId: fixture.bookingId, revokedAt: null },
       }),
     ]);
-    const reconciledPayload = reconciledReminder.payload as Record<string, unknown>;
-
     assert.ok(resend);
-    assert.equal(reconciledReminder.status, EmailLogStatus.PENDING);
+    assert.equal(reconciledReminder.status, EmailLogStatus.SENT);
+    assert.equal(reconciledReminder.provider, "system-skip");
+    assert.equal(reconciledReminder.deliverySnapshot, null);
+    assert.equal(replacementReminder.status, EmailLogStatus.PENDING);
     assert.equal(reconciledReminder.processingStartedAt, null);
     assert.equal(reconciledReminder.processingToken, null);
-    assert.equal(reconciledReminder.communicationGeneration, 9);
-    assert.notEqual(reconciledPayload.manageReservationUrl, oldManageUrl);
-    assert.notEqual(reconciledPayload.cancellationUrl, oldCancellationUrl);
+    assert.equal(replacementReminder.communicationGeneration, 9);
+    assert.notEqual((replacementReminder.payload as Record<string, unknown>).manageReservationUrl, oldManageUrl);
+    assert.notEqual((replacementReminder.payload as Record<string, unknown>).cancellationUrl, oldCancellationUrl);
     assert.equal(currentBooking.communicationGeneration, 9);
     assert.equal(currentBooking.reminder24hSentAt, null);
     assert.equal(revokedTokens, oldTokens.length);
@@ -1243,16 +1245,16 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
     const afterOldWorker = await prisma.emailLog.findUniqueOrThrow({ where: { id: reminder.id } });
     assert.equal(oldResult.status, "skipped");
     assert.deepEqual(providerCalls, []);
-    assert.equal(afterOldWorker.status, EmailLogStatus.PENDING);
+    assert.equal(afterOldWorker.status, EmailLogStatus.SENT);
     assert.equal(afterOldWorker.processingToken, null);
 
-    const currentProcessingToken = await claimEmailLogForImmediateDelivery(reminder.id);
+    const currentProcessingToken = await claimEmailLogForImmediateDelivery(resend!.id);
     assert.ok(currentProcessingToken);
-    const currentResult = await deliverEmailLog(reminder.id, currentProcessingToken, {
+    const currentResult = await deliverEmailLog(resend!.id, currentProcessingToken, {
       sendEmail: async () => ({ provider: "log", messageId: `new-reminder-${seed}` }),
     });
     const [sentReminder, sentBooking] = await Promise.all([
-      prisma.emailLog.findUniqueOrThrow({ where: { id: reminder.id } }),
+      prisma.emailLog.findUniqueOrThrow({ where: { id: resend!.id } }),
       prisma.booking.findUniqueOrThrow({
         where: { id: fixture.bookingId },
         select: { reminder24hSentAt: true },
@@ -1306,20 +1308,22 @@ dbTest("tokenizovaný resend u běžného CLIENT logu ruší claim a zachová no
     const oldProcessingToken = await claimEmailLogForImmediateDelivery(pendingConfirmation.id);
     assert.ok(oldProcessingToken);
 
-    await createResendEmailLog({ emailLog: sourceForResend });
+    const resend = await createResendEmailLog({ emailLog: sourceForResend });
+    assert.ok(resend);
     const reconciled = await prisma.emailLog.findUniqueOrThrow({ where: { id: pendingConfirmation.id } });
-    assert.equal(reconciled.status, EmailLogStatus.PENDING);
+    assert.equal(reconciled.status, EmailLogStatus.SENT);
+    assert.equal(reconciled.provider, "system-skip");
     assert.equal(reconciled.processingStartedAt, null);
     assert.equal(reconciled.processingToken, null);
 
-    const replacementProcessingToken = await claimEmailLogForImmediateDelivery(pendingConfirmation.id);
+    const replacementProcessingToken = await claimEmailLogForImmediateDelivery(resend.id);
     assert.ok(replacementProcessingToken);
-    const result = await deliverEmailLog(pendingConfirmation.id, replacementProcessingToken, {
+    const result = await deliverEmailLog(resend.id, replacementProcessingToken, {
       sendEmail: async () => ({ provider: "log", messageId: `new-confirmation-${seed}` }),
     });
     assert.equal(result.status, "sent");
     assert.equal(
-      (await prisma.emailLog.findUniqueOrThrow({ where: { id: pendingConfirmation.id } })).status,
+      (await prisma.emailLog.findUniqueOrThrow({ where: { id: resend.id } })).status,
       EmailLogStatus.SENT,
     );
   } finally {
