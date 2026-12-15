@@ -126,8 +126,8 @@ function findShownFontNames(content: string) {
 
 function checkUsedFonts(pdf: PDFDocument, pages: ReturnType<PDFDocument["getPages"]>) {
   const errors: string[] = [];
-  const used = new Map<string, { font: PDFDict; name: string }>();
-  const visitedForms = new Set<string>();
+  const used = new Map<PDFDict | string, { font: PDFDict; name: string }>();
+  const visitedForms = new Set<PDFStream | string>();
 
   const inspectResources = (resources: PDFDict | undefined, content: PDFStream | PDFArray | undefined, path: string) => {
     if (!resources || !content) return;
@@ -135,14 +135,13 @@ function checkUsedFonts(pdf: PDFDocument, pages: ReturnType<PDFDocument["getPage
     const fontNames = findShownFontNames(text);
     const fontResources = resources.lookupMaybe(PDFName.of("Font"), PDFDict);
     for (const name of fontNames) {
-      const key = `${path}:${name}`;
-      if (used.has(key)) continue;
       const font = fontResources?.lookupMaybe(PDFName.of(name), PDFDict);
       if (!font) {
         errors.push(`Použitý font ${name} v ${path} nemá odpovídající slovník prostředků.`);
         continue;
       }
-      used.set(key, { font, name });
+      const identity = pdf.context.getObjectRef(font)?.toString() ?? font;
+      if (!used.has(identity)) used.set(identity, { font, name });
     }
 
     const invokedXObjects = [...text.matchAll(/\/([A-Za-z0-9_.+:-]+)\s+Do\b/g)].map((match) => match[1]);
@@ -150,11 +149,12 @@ function checkUsedFonts(pdf: PDFDocument, pages: ReturnType<PDFDocument["getPage
     for (const name of invokedXObjects) {
       const xObject = xObjects?.lookupMaybe(PDFName.of(name), PDFStream);
       if (!xObject || xObject.dict.lookupMaybe(PDFName.of("Subtype"), PDFName)?.asString() !== "/Form") continue;
-      const identity = `${xObject.dict.get(PDFName.of("Length"))?.toString() ?? ""}:${xObject.getContents().byteLength}:${name}`;
+      const identity = pdf.context.getObjectRef(xObject)?.toString() ?? xObject;
       if (visitedForms.has(identity)) continue;
       visitedForms.add(identity);
       const childResources = xObject.dict.lookupMaybe(PDFName.of("Resources"), PDFDict) ?? resources;
-      inspectResources(childResources, xObject, `${path}/form`);
+      const objectId = typeof identity === "string" ? identity : `objekt-${visitedForms.size}`;
+      inspectResources(childResources, xObject, `${path}/form ${objectId}`);
     }
   };
 

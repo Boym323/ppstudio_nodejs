@@ -128,6 +128,30 @@ test("preflight masteru odmítne chybějící OutputIntent", async () => {
   assert.match(result.errors.join(" "), /XMP/);
 });
 
+test("preflight kontroluje různé PDF formuláře se stejným lokálním názvem fontu", async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([mm(VOUCHER_PRINT_GEOMETRY.widthMm), mm(VOUCHER_PRINT_GEOMETRY.heightMm)]);
+  page.setTrimBox(mm(3), mm(3), mm(210), mm(99));
+  page.setBleedBox(0, 0, mm(216), mm(105));
+  const glyph = pdf.context.register(pdf.context.stream(Buffer.from("0 0 m 1 1 l S")));
+  const validFont = pdf.context.register(pdf.context.obj({
+    Type: "Font", Subtype: "Type3", BaseFont: "ValidType3",
+    CharProcs: { A: glyph }, Encoding: { Type: "Encoding", Differences: [0, "A"] },
+  }));
+  const invalidFont = pdf.context.register(pdf.context.obj({ Type: "Font", Subtype: "Type3", BaseFont: "InvalidType3" }));
+  const form = (fontRef: typeof validFont) => pdf.context.register(pdf.context.stream(
+    Buffer.from("BT /F1 12 Tf (X) Tj ET"),
+    { Type: "XObject", Subtype: "Form", BBox: [0, 0, 20, 20], Resources: { Font: { F1: fontRef } } },
+  ));
+  const resources = pdf.context.register(pdf.context.obj({ XObject: { FormA: form(validFont), FormB: form(invalidFont) } }));
+  page.node.set(PDFName.of("Resources"), resources);
+  const pageContent = pdf.context.register(pdf.context.stream(Buffer.from("/FormA Do /FormB Do")));
+  page.node.addContentStream(pageContent);
+
+  const result = await preflightVoucherTemplateMaster(Buffer.from(await pdf.save()));
+  assert.match(result.errors.join(" "), /Použitý Type3 font F1 nemá vložené glyph programy/);
+});
+
 test("preflight odmítne OutputIntent bez DestOutputProfile", async () => {
   const pdf = await PDFDocument.create();
   const page = pdf.addPage([mm(VOUCHER_PRINT_GEOMETRY.widthMm), mm(VOUCHER_PRINT_GEOMETRY.heightMm)]);
