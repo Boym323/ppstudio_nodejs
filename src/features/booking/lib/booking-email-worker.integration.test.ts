@@ -509,81 +509,98 @@ dbTest("heartbeat workeru je jeden přepisovaný záznam s deterministickým ča
   }
 });
 
-dbTest("voucher e-mail se před providerem přeskočí po souběžném stornu poukazu", async () => {
+dbTest("voucher e-mail se před providerem přeskočí po stornu, expiraci i vyčerpání poukazu", async (t) => {
+  const startAt = new Date("2030-01-01T10:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: startAt });
   const { prisma, deliverEmailLog } = await loadModules();
   const seed = randomUUID().slice(0, 8);
   const actor = await prisma.adminUser.create({
     data: { email: `voucher-delivery-${seed}@example.test`, name: "Synthetic owner", role: AdminRole.OWNER },
   });
-  const voucher = await prisma.voucher.create({
-    data: {
-      code: `VCH-TEST-${seed}`,
-      type: VoucherType.VALUE,
-      status: VoucherStatus.ACTIVE,
-      originalValueCzk: 1500,
-      remainingValueCzk: 1500,
-      validFrom: new Date("2026-01-01T00:00:00.000Z"),
-      validUntil: new Date("2027-12-31T23:59:59.000Z"),
-    },
-  });
-  const emailLog = await prisma.emailLog.create({
-    data: {
-      type: EmailLogType.VOUCHER_SENT,
-      recipientEmail: `voucher-${seed}@example.test`,
-      subject: "Dárkový poukaz",
-      templateKey: "voucher-sent-v1",
-      payload: { voucherId: voucher.id },
-      deliverySnapshot: {
-        version: 1,
-        to: `voucher-${seed}@example.test`,
-        subject: "Dárkový poukaz",
-        html: "<p>Syntetický voucher</p>",
-        text: "Syntetický voucher",
-        from: "PP Studio <studio@example.test>",
-        replyTo: null,
-        attachments: [{ filename: "voucher.pdf", contentBase64: "JVBERg==", contentType: "application/pdf" }],
-      },
-      deliveryTransport: "log",
-    },
-  });
+  const voucherIds: string[] = [];
+  const emailLogIds: string[] = [];
   let providerCalls = 0;
 
   try {
-    const claim = await prisma.emailLog.updateMany({
-      where: { id: emailLog.id, status: EmailLogStatus.PENDING },
-      data: { processingToken: randomUUID(), processingStartedAt: new Date(), attemptCount: 1 },
-    });
-    assert.equal(claim.count, 1);
-    const processingToken = (await prisma.emailLog.findUniqueOrThrow({ where: { id: emailLog.id } })).processingToken!;
-    const result = await deliverEmailLog(emailLog.id, processingToken, {
-      beforeProviderSend: async () => {
-        const { cancelVoucherOperationally } = await import("@/features/vouchers/lib/voucher-operations");
-        await cancelVoucherOperationally({
-          voucherId: voucher.id,
-          cancelReason: "Syntetický regresní test",
-          actorUserId: actor.id,
-          now: new Date("2026-12-15T12:00:00.000Z"),
-        });
-      },
-      sendEmail: async () => {
-        providerCalls += 1;
-        return { provider: "log" };
-      },
-    });
-    const stored = await prisma.emailLog.findUniqueOrThrow({
-      where: { id: emailLog.id },
-      select: { status: true, provider: true, deliverySnapshot: true },
-    });
+    for (const invalidation of ["cancelled", "expired", "redeemed"] as const) {
+      t.mock.timers.setTime(startAt.getTime());
+      const voucher = await prisma.voucher.create({
+        data: {
+          code: `VCH-${invalidation.toUpperCase()}-${seed}`,
+          type: VoucherType.VALUE,
+          status: VoucherStatus.ACTIVE,
+          originalValueCzk: 1500,
+          remainingValueCzk: 1500,
+          validFrom: new Date("2029-01-01T00:00:00.000Z"),
+          validUntil: new Date("2030-01-01T22:59:59.999Z"),
+        },
+      });
+      voucherIds.push(voucher.id);
+      const recipientEmail = `voucher-${invalidation}-${seed}@example.test`;
+      const emailLog = await prisma.emailLog.create({
+        data: {
+          type: EmailLogType.VOUCHER_SENT,
+          recipientEmail,
+          subject: "Dárkový poukaz",
+          templateKey: "voucher-sent-v1",
+          payload: { voucherId: voucher.id },
+          deliverySnapshot: {
+            version: 1,
+            to: recipientEmail,
+            subject: "Dárkový poukaz",
+            html: "<p>Syntetický voucher</p>",
+            text: "Syntetický voucher",
+            from: "PP Studio <studio@example.test>",
+            replyTo: null,
+            attachments: [{ filename: "voucher.pdf", contentBase64: "JVBERg==", contentType: "application/pdf" }],
+          },
+          deliveryTransport: "log",
+        },
+      });
+      emailLogIds.push(emailLog.id);
+      const claim = await prisma.emailLog.updateMany({
+        where: { id: emailLog.id, status: EmailLogStatus.PENDING },
+        data: { processingToken: randomUUID(), processingStartedAt: new Date(), attemptCount: 1 },
+      });
+      assert.equal(claim.count, 1);
+      const processingToken = (await prisma.emailLog.findUniqueOrThrow({ where: { id: emailLog.id } })).processingToken!;
+      const result = await deliverEmailLog(emailLog.id, processingToken, {
+        beforeProviderSend: async () => {
+          if (invalidation === "cancelled") {
+            const { cancelVoucherOperationally } = await import("@/features/vouchers/lib/voucher-operations");
+            await cancelVoucherOperationally({
+              voucherId: voucher.id,
+              cancelReason: "Syntetický regresní test",
+              actorUserId: actor.id,
+              now: new Date(),
+            });
+          } else if (invalidation === "expired") {
+            t.mock.timers.setTime(new Date("2030-01-02T10:00:00.000Z").getTime());
+          } else {
+            await prisma.voucher.update({ where: { id: voucher.id }, data: { status: VoucherStatus.REDEEMED, remainingValueCzk: 0 } });
+          }
+        },
+        sendEmail: async () => {
+          providerCalls += 1;
+          return { provider: "log" };
+        },
+      });
+      const stored = await prisma.emailLog.findUniqueOrThrow({
+        where: { id: emailLog.id },
+        select: { status: true, provider: true, deliverySnapshot: true },
+      });
 
-    assert.equal(result.status, "skipped");
+      assert.equal(result.status, "skipped", invalidation);
+      assert.equal(stored.status, EmailLogStatus.SENT, invalidation);
+      assert.equal(stored.provider, "system-skip", invalidation);
+      assert.equal(stored.deliverySnapshot, null, invalidation);
+    }
+
     assert.equal(providerCalls, 0);
-    assert.equal(stored.status, EmailLogStatus.SENT);
-    assert.equal(stored.provider, "system-skip");
-    assert.equal(stored.deliverySnapshot, null);
   } finally {
-    await prisma.emailLog.delete({ where: { id: emailLog.id } });
-    await prisma.voucherChangeLog.deleteMany({ where: { voucherId: voucher.id } });
-    await prisma.voucher.delete({ where: { id: voucher.id } });
+    await prisma.emailLog.deleteMany({ where: { id: { in: emailLogIds } } });
+    await prisma.voucherChangeLog.deleteMany({ where: { voucherId: { in: voucherIds } } });
+    await prisma.voucher.deleteMany({ where: { id: { in: voucherIds } } });
     await prisma.adminUser.delete({ where: { id: actor.id } });
   }
 });
