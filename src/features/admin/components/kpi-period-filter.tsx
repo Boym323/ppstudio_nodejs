@@ -14,6 +14,20 @@ const quickPeriods: Array<{ period: Exclude<KpiPeriod, "custom">; label: string 
   { period: "this_year", label: "Tento rok" },
 ];
 
+export function getKpiPeriodFormError(from: string, to: string) {
+  const fromTime = Date.parse(`${from}T00:00:00Z`);
+  const toTime = Date.parse(`${to}T00:00:00Z`);
+  const dayCount = (toTime - fromTime) / 86_400_000 + 1;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)
+    || !Number.isFinite(fromTime) || !Number.isFinite(toTime)
+    || new Date(fromTime).toISOString().slice(0, 10) !== from
+    || new Date(toTime).toISOString().slice(0, 10) !== to
+    || from > to || from < KPI_MIN_DATE || to > KPI_MAX_DATE || dayCount > KPI_MAX_RANGE_DAYS) {
+    return `Vyberte platná data ${KPI_MIN_DATE} až ${KPI_MAX_DATE}; období může mít nejvýše ${KPI_MAX_RANGE_DAYS} dní.`;
+  }
+  return null;
+}
+
 export function KpiPeriodFilter({
   path,
   activePeriod,
@@ -64,12 +78,10 @@ export function KpiPeriodFilter({
             const values = new FormData(event.currentTarget);
             const from = String(values.get("dateFrom") ?? "");
             const to = String(values.get("dateTo") ?? "");
-            const fromTime = Date.parse(`${from}T00:00:00Z`);
-            const toTime = Date.parse(`${to}T00:00:00Z`);
-            const dayCount = (toTime - fromTime) / 86_400_000 + 1;
-            if (!from || !to || from > to || from < KPI_MIN_DATE || to > KPI_MAX_DATE || dayCount > KPI_MAX_RANGE_DAYS) {
+            const validationError = getKpiPeriodFormError(from, to);
+            if (validationError) {
               event.preventDefault();
-              setError(`Vyberte platná data ${KPI_MIN_DATE} až ${KPI_MAX_DATE}; období může mít nejvýše ${KPI_MAX_RANGE_DAYS} dní.`);
+              setError(validationError);
             }
           }}
         >

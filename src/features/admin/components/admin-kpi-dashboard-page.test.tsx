@@ -18,9 +18,10 @@ process.env.ADMIN_STAFF_PASSWORD ??= "salon-password";
 
 let AdminKpiDashboardPage: typeof import("./admin-kpi-dashboard-page")["AdminKpiDashboardPage"];
 let KpiPeriodFilter: typeof import("./kpi-period-filter")["KpiPeriodFilter"];
+let getKpiPeriodFormError: typeof import("./kpi-period-filter")["getKpiPeriodFormError"];
 before(async () => {
   ({ AdminKpiDashboardPage } = await import("./admin-kpi-dashboard-page"));
-  ({ KpiPeriodFilter } = await import("./kpi-period-filter"));
+  ({ KpiPeriodFilter, getKpiPeriodFormError } = await import("./kpi-period-filter"));
 });
 
 function metric(value: number, previousValue = 0): KpiMetric {
@@ -67,6 +68,9 @@ test("vlastní období UI omezuje podporované datumy a počet dní", () => {
   assert.match(html, /max="2099-12-31"/);
   assert.match(html, /name="dateFrom"/);
   assert.match(html, /name="dateTo"/);
+  assert.equal(getKpiPeriodFormError("2024-01-01", "2024-12-31"), null);
+  assert.match(getKpiPeriodFormError("2024-01-01", "2025-01-01") ?? "", /366 dní/);
+  assert.match(getKpiPeriodFormError("2026-02-30", "2026-03-01") ?? "", /platná data/);
 });
 
 test("obsazenost ukazuje hodiny a desetinné procentní body bez hodnocení lepší či horší", () => {
