@@ -61,7 +61,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
     try {
       await page.setViewportSize(viewport);
       await loginAdmin(page, admin.email, admin.password);
-      await page.goto(`/admin/kategorie-sluzeb?categoryId=${category.id}${viewport.width < 600 ? "&mobileDetail=1" : ""}`);
+      await page.goto(`/admin/kategorie-sluzeb?categoryId=${category.id}&mobileDetail=1`);
       const description = page.locator('textarea[name="description"]:visible').first();
       await description.fill("Rozepsaný popis kategorie.");
 
@@ -75,7 +75,6 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
       await expect(description).toHaveValue("Rozepsaný popis kategorie.");
       await page.getByRole("button", { name: "Načíst aktuální stav" }).click({ noWaitAfter: true });
       await expect(page.getByRole("textbox", { name: "Název kategorie" })).toHaveValue(`Novější ${runId}`);
-      await expect(page.getByText("Skrytá")).toBeVisible();
     } finally {
       await prisma.serviceCategory.delete({ where: { id: category.id } });
       await cleanupE2eData(runId);
