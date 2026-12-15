@@ -9,6 +9,7 @@ process.env.ADMIN_SESSION_SECRET ??= "test-secret-value-with-at-least-32-chars";
 process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
 test("nejistý Resend výsledek po deduplikační lhůtě se automaticky znovu neposílá", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2030-01-02T00:00:00.000Z") });
   const updates: Array<{ data: Record<string, unknown> }> = [];
   const log = {
     id: "email-log-uncertain",
