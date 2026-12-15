@@ -57,3 +57,45 @@ dbTest('použitý asset nelze smazat a neúspěšný replace zachová původní 
     await rm(storageRoot, { recursive: true, force: true });
   }
 });
+
+dbTest('souběžná změna publikace a metadat přežije přípravu náhrady média', async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-replace-race-'));
+  process.env.MEDIA_STORAGE_ROOT = storageRoot;
+  const [{ prisma }, { localMediaStorage }, { createMedia, replaceMediaAsset, updateMedia }] = await Promise.all([
+    import('@/lib/prisma'),
+    import('@/lib/media/local-media-storage'),
+    import('./media-library'),
+  ]);
+  const image = (size: number, color: string) => sharp({ create: { width: size, height: size, channels: 3, background: color } }).png().toBuffer();
+  const originalBytes = await image(2, '#ffffff');
+  const asset = await createMedia({ file: new File([originalBytes], 'original.png', { type: 'image/png' }), title: 'Původní', altText: 'Původní popis', isPublished: true });
+  const originalWrite = localMediaStorage.writeFile;
+  let releasePreparation!: () => void;
+  let markPreparationStarted!: () => void;
+  const preparationStarted = new Promise<void>((resolve) => { markPreparationStarted = resolve; });
+  const resumePreparation = new Promise<void>((resolve) => { releasePreparation = resolve; });
+  localMediaStorage.writeFile = async (file) => { markPreparationStarted(); await resumePreparation; await originalWrite(file); };
+
+  try {
+    const replacementBytes = await image(4, '#000000');
+    const replacement = replaceMediaAsset(asset.id, { file: new File([replacementBytes], 'replacement.png', { type: 'image/png' }) });
+    await preparationStarted;
+    await updateMedia(asset.id, { title: 'Aktuální titulek', altText: 'Aktuální popis', isPublished: false });
+    releasePreparation();
+    const result = await replacement;
+    const stored = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: asset.id } });
+
+    assert.equal(result.id, asset.id);
+    assert.equal(stored.title, 'Aktuální titulek');
+    assert.equal(stored.altText, 'Aktuální popis');
+    assert.equal(stored.isPublished, false);
+    assert.notEqual(stored.storagePath, asset.storagePath);
+    assert.equal(await localMediaStorage.fileExists(stored.visibility, stored.storagePath), true);
+    assert.equal(await localMediaStorage.fileExists(asset.visibility, asset.storagePath), false);
+  } finally {
+    releasePreparation();
+    localMediaStorage.writeFile = originalWrite;
+    await prisma.mediaAsset.deleteMany({ where: { id: asset.id } });
+    await rm(storageRoot, { recursive: true, force: true });
+  }
+});

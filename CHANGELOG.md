@@ -23,6 +23,10 @@ Formát je inspirovaný Keep a Changelog.
 
 - Diagnostika nekonzistentních voucherů nevypisuje jejich kódy; stránka ověření voucheru má hlavičky proti ukládání do cache, indexaci a předávání refereru.
 
+### Opraveno
+
+- Souběžná náhrada média mění pouze obsahové soubory; novější publikace a metadata zůstávají zachované a úklid vychází z cesty uzamčené při atomickém přepnutí.
+
 ## [3.45.0] - 2026-12-13
 
 ### Změněno

@@ -215,32 +215,64 @@ export async function removeMediaAsset(id: string) {
 }
 
 export async function replaceMediaAsset(id: string, input: MediaUploadInput) {
-  const currentAsset = await getMediaAssetById(id);
-  if (!currentAsset) {
-    throw new Error('MEDIA_ASSET_NOT_FOUND');
-  }
-
   // Nové soubory se nejprve kompletně připraví mimo aktuální záznam. Selhání
   // uploadu nebo DB update proto nemůže odebrat dosavadní funkční asset.
   const prepared = await prepareAndWriteMediaUpload(input);
 
-  let asset;
+  let replaced: { asset: NonNullable<Awaited<ReturnType<typeof getMediaAssetById>>>; previous: NonNullable<Awaited<ReturnType<typeof getMediaAssetById>>> };
   try {
-    asset = await updateMediaAsset(id, mediaAssetData(input, prepared));
+    replaced = await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "MediaAsset"
+        WHERE "id" = ${id} AND "deletionRequestedAt" IS NULL
+        FOR UPDATE
+      `;
+      if (locked.length === 0) throw new Error('MEDIA_ASSET_NOT_FOUND');
+
+      const previous = await tx.mediaAsset.findUniqueOrThrow({ where: { id } });
+      const data = mediaAssetData(input, prepared);
+      const asset = await tx.mediaAsset.update({
+        where: { id },
+        data: {
+          originalFilename: data.originalFilename,
+          fileName: data.fileName,
+          mimeType: data.mimeType,
+          extension: data.extension,
+          size: data.size,
+          width: data.width,
+          height: data.height,
+          storagePath: data.storagePath,
+          url: data.url,
+          optimizedStoragePath: data.optimizedStoragePath,
+          optimizedUrl: data.optimizedUrl,
+          optimizedMimeType: data.optimizedMimeType,
+          optimizedWidth: data.optimizedWidth,
+          optimizedHeight: data.optimizedHeight,
+          optimizedSize: data.optimizedSize,
+          thumbnailStoragePath: data.thumbnailStoragePath,
+          thumbnailUrl: data.thumbnailUrl,
+          thumbnailMimeType: data.thumbnailMimeType,
+          thumbnailWidth: data.thumbnailWidth,
+          thumbnailHeight: data.thumbnailHeight,
+          thumbnailSize: data.thumbnailSize,
+        },
+      });
+      return { asset, previous };
+    });
   } catch (error) {
     await removePreparedMediaFiles(prepared);
     throw error;
   }
 
-  // Po úspěšném přepnutí DB je nový asset funkční. Neúspěšný úklid starých
-  // souborů proto ponechává pouze orphan kandidáta pro read-only audit.
+  // Cesta, která se uvolnila, se určí až pod stejným zámkem jako přepnutí.
+  // Při souběhu tak starší operace nikdy neuklidí právě aktivní varianty.
   try {
-    await removeStoredAssetFiles(currentAsset);
+    await removeStoredAssetFiles(replaced.previous);
   } catch {
     // Záměrně bez rollbacku: rollback by mohl znefunkčnit právě nahrazený asset.
   }
 
-  return withPublicUrl(asset);
+  return withPublicUrl(replaced.asset);
 }
 
 async function removeStoredAssetFiles(asset: NonNullable<Awaited<ReturnType<typeof getMediaAssetById>>>) {

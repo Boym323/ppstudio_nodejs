@@ -86,6 +86,7 @@ Stručný kontext aktuální implementace Media Library.
 - Unpublish použitého média vyžaduje UX confirmation, protože může zmizet z webu.
 - Mazání provede DB commit nejdříve a filesystem cleanup až následně.
 - Neúspěšný filesystem cleanup po DB smazání nevrací databázovou změnu.
+- Náhrada nejprve připraví nové soubory a následně pod řádkovým zámkem přepne pouze cesty a metadata obsahu; publikace, titulek, alt text i identita a vazby assetu zůstanou zachované. Staré varianty uklízí až podle záznamu načteného při přepnutí.
 
 ## Audit úložiště
 
