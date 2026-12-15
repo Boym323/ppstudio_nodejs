@@ -980,6 +980,9 @@ model EmailLog {
   subject                        String
   templateKey                    String
   payload                        Json?
+  deliverySnapshot               Json?
+  deliveryTransport              String?
+  deliveryFirstAttemptAt         DateTime?
   provider                       String?
   providerMessageId              String?
   trackingLastEvent              String?

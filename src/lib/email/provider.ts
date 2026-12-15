@@ -21,9 +21,31 @@ export type EmailDeliveryMessage = {
     content: string | Buffer;
     contentType: string;
   }>;
+  /** Odesílatel a reply-to jsou součástí zmrazeného požadavku outboxu. */
+  from?: string;
+  replyTo?: string;
+  transport?: "log" | "smtp" | "resend";
   /** Stabilní identita jednoho outbox jobu pro bezpečné opakování odeslání. */
   idempotencyKey?: string;
 };
+
+export type EmailTransportKind = "log" | "smtp" | "resend";
+
+export function getConfiguredEmailTransport(): EmailTransportKind {
+  return env.EMAIL_DELIVERY_MODE === "log" ? "log" : env.EMAIL_TRANSPORT;
+}
+
+export async function resolveEmailEnvelope() {
+  const emailBranding = await getEmailBrandingSettings();
+  const requestedSenderEmail = emailBranding.senderEmail || env.SMTP_FROM_EMAIL || "info@ppstudio.cz";
+  const fromEmail = getSafeEnvelopeFromEmail(requestedSenderEmail);
+  const fromName = sanitizeEmailHeaderValue(emailBranding.senderName, "E-mail sender name");
+  return {
+    from: `${fromName} <${fromEmail}>`,
+    replyTo: env.SMTP_REPLY_TO ?? requestedSenderEmail ?? env.SMTP_FROM_EMAIL ?? null,
+    senderEmailOverridden: fromEmail !== requestedSenderEmail,
+  };
+}
 
 export type EmailDeliveryResult = {
   provider: "log" | "smtp" | "resend";
@@ -103,11 +125,7 @@ async function sendViaResend(message: EmailDeliveryMessage): Promise<EmailDelive
     throw new Error("RESEND_API_KEY chybí. Nelze odeslat e-mail přes Resend API.");
   }
 
-  const emailBranding = await getEmailBrandingSettings();
-  const requestedSenderEmail = emailBranding.senderEmail || env.SMTP_FROM_EMAIL || "info@ppstudio.cz";
-  const fromEmail = getSafeEnvelopeFromEmail(requestedSenderEmail);
-  const fromName = sanitizeEmailHeaderValue(emailBranding.senderName, "E-mail sender name");
-  const from = `${fromName} <${fromEmail}>`;
+  const envelope = message.from ? null : await resolveEmailEnvelope();
   const to = message.to.trim();
 
   const response = await fetch("https://api.resend.com/emails", {
@@ -119,12 +137,12 @@ async function sendViaResend(message: EmailDeliveryMessage): Promise<EmailDelive
       ...(message.idempotencyKey ? { "Idempotency-Key": message.idempotencyKey } : {}),
     },
     body: JSON.stringify({
-      from,
+      from: message.from ?? envelope!.from,
       to: [to],
       subject: sanitizeEmailHeaderValue(message.subject, "E-mail subject"),
       text: message.text,
       html: message.html,
-      reply_to: env.SMTP_REPLY_TO ?? requestedSenderEmail ?? env.SMTP_FROM_EMAIL ?? undefined,
+      reply_to: message.replyTo ?? envelope?.replyTo ?? undefined,
       attachments:
         message.attachments?.map((attachment) => ({
           filename: attachment.filename,
@@ -153,8 +171,9 @@ async function sendViaResend(message: EmailDeliveryMessage): Promise<EmailDelive
 
 export async function sendEmail(message: EmailDeliveryMessage): Promise<EmailDeliveryResult> {
   const subject = sanitizeEmailHeaderValue(message.subject, "E-mail subject");
+  const transport = message.transport ?? getConfiguredEmailTransport();
 
-  if (env.EMAIL_DELIVERY_MODE === "log") {
+  if (transport === "log") {
     const messageId = `log-${Date.now()}`;
     const subjectLog = anonymizeEmailSubject(subject);
 
@@ -171,7 +190,7 @@ export async function sendEmail(message: EmailDeliveryMessage): Promise<EmailDel
     };
   }
 
-  if (env.EMAIL_TRANSPORT === "resend") {
+  if (transport === "resend") {
     return sendViaResend({
       ...message,
       subject,
@@ -179,27 +198,19 @@ export async function sendEmail(message: EmailDeliveryMessage): Promise<EmailDel
   }
 
   const transporter = getTransporter();
-  const emailBranding = await getEmailBrandingSettings();
-  const requestedSenderEmail = emailBranding.senderEmail || env.SMTP_FROM_EMAIL || "info@ppstudio.cz";
-  const fromEmail = getSafeEnvelopeFromEmail(requestedSenderEmail);
-  const fromName = sanitizeEmailHeaderValue(emailBranding.senderName, "E-mail sender name");
-
-  if (fromEmail !== requestedSenderEmail) {
+  const envelope = message.from ? null : await resolveEmailEnvelope();
+  if (envelope?.senderEmailOverridden) {
     console.warn("Sender email overridden by SMTP safety policy", {
-      requestedSenderEmail,
-      fromEmail,
+      from: envelope.from,
     });
   }
 
   let info;
   try {
     info = await transporter.sendMail({
-      from: {
-        name: fromName,
-        address: fromEmail,
-      },
+      from: message.from ?? envelope!.from,
       to: message.to,
-      replyTo: env.SMTP_REPLY_TO ?? requestedSenderEmail ?? env.SMTP_FROM_EMAIL,
+      replyTo: message.replyTo ?? envelope?.replyTo ?? undefined,
       subject,
       text: message.text,
       html: message.html,

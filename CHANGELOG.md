@@ -30,6 +30,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Opakovaný pokus e-mailu používá uložený obsah včetně odesílatele a příloh; po nejistém ACK se zpráva neposílá znovu mimo bezpečné deduplikační okno Resend ani přes SMTP bez idempotence.
 - Snapshot provozního nastavení se obnovuje z databáze pod řádkovým zámkem a nese monotónní revizi; souběžný ani opožděný proces nepřepíše novější obsah. Výpadek souborového úložiště nevrací úspěšný DB commit a další čtení obnoví snapshot. Změny rezervací se při použití fallback pravidel bezpečně odmítnou.
 - Administrace odmítá uložit zastaralé změny služeb, kategorií, CRM, voucherů a kolidujících nastavení; formuláře zachovají rozepsané údaje a nabídnou načtení aktuálního stavu. Veřejná rezervovatelnost služby se ověřuje jednotně při každé změně.
 - Předtiskový preflight ověřuje použité fonty a mapování glyfů a dekóduje QR na každé stránce pro kontrolu kódu a cílové URL; PDF.js načítá fontová data z instalovaných závislostí i v produkčním buildu. Strukturální výsledek nepředstavuje certifikaci PDF/X-4 ani fyzického tisku.

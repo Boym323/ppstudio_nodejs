@@ -26,6 +26,9 @@ type DeliveryLog = {
   audience: EmailAudience;
   bookingId: string | null;
   communicationGeneration: number;
+  deliverySnapshot: unknown;
+  deliveryTransport: "log" | "smtp" | "resend" | null;
+  deliveryFirstAttemptAt: Date | null;
 };
 
 function createLog(overrides: Partial<DeliveryLog> = {}): DeliveryLog {
@@ -43,6 +46,9 @@ function createLog(overrides: Partial<DeliveryLog> = {}): DeliveryLog {
     audience: EmailAudience.ADMIN,
     bookingId: null,
     communicationGeneration: 0,
+    deliverySnapshot: null,
+    deliveryTransport: null,
+    deliveryFirstAttemptAt: null,
     ...overrides,
   };
 }
@@ -87,7 +93,11 @@ function setupMocks(
     },
   });
   t.mock.module("@/lib/email/provider", {
-    exports: { sendEmail: async () => ({ provider: "log", messageId: null }) },
+    exports: {
+      sendEmail: async () => ({ provider: "log", messageId: null }),
+      getConfiguredEmailTransport: () => "log",
+      resolveEmailEnvelope: async () => ({ from: "PP Studio <studio@example.com>", replyTo: "studio@example.com" }),
+    },
   });
   t.mock.module("@/lib/email/retry", {
     exports: {

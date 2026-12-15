@@ -1944,14 +1944,14 @@ dbTest("claim takeover po provider ACK nesmí starým workerem zapsat reminder m
     payload: buildBookingEmailPayload(fixture),
   });
   const barrier = createBarrier();
-  const idempotencyKeys: string[] = [];
+  const providerRequests: unknown[] = [];
 
   try {
     const tokenA = await claimEmailLogForImmediateDelivery(emailLog.id);
     assert.ok(tokenA);
     const firstDelivery = deliverEmailLog(emailLog.id, tokenA, {
       sendEmail: async (input) => {
-        idempotencyKeys.push(input.idempotencyKey ?? "");
+        providerRequests.push(input);
         return { provider: "resend", messageId: "provider-accepted-before-takeover" };
       },
       beforeDeliveryFinalization: barrier.wait,
@@ -1967,6 +1967,10 @@ dbTest("claim takeover po provider ACK nesmí starým workerem zapsat reminder m
     const tokenB = await claimEmailLogForImmediateDelivery(emailLog.id);
     assert.ok(tokenB);
     assert.notEqual(tokenB, tokenA);
+    await prisma.emailLog.update({
+      where: { id: emailLog.id },
+      data: { subject: "Změněný runtime předmět" },
+    });
     const takeoverResult = await deliverEmailLog(emailLog.id, tokenB, {
       sendEmail: async () => {
         throw new Error("Provider nesmí být při cizím aktivním lease zavolán.");
@@ -1998,15 +2002,14 @@ dbTest("claim takeover po provider ACK nesmí starým workerem zapsat reminder m
     assert.ok(recoveryToken);
     const recoveryResult = await deliverEmailLog(emailLog.id, recoveryToken, {
       sendEmail: async (input) => {
-        idempotencyKeys.push(input.idempotencyKey ?? "");
+        providerRequests.push(input);
         return { provider: "resend", messageId: "provider-accepted-before-takeover" };
       },
     });
     assert.deepEqual(recoveryResult, { status: "sent" });
-    assert.deepEqual(idempotencyKeys, [
-      `email-log/${emailLog.id}`,
-      `email-log/${emailLog.id}`,
-    ]);
+    assert.equal(providerRequests.length, 2);
+    assert.deepEqual(providerRequests[0], providerRequests[1]);
+    assert.equal((providerRequests[0] as { idempotencyKey: string }).idempotencyKey, `email-log/${emailLog.id}`);
 
     const recovered = await Promise.all([
       prisma.booking.findUniqueOrThrow({

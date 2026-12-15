@@ -7,9 +7,19 @@ import {
 } from "@/features/booking/lib/booking-reminders";
 import { evaluateBookingEmailPreflight } from "@/lib/email/booking-preflight";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email/provider";
+import {
+  getConfiguredEmailTransport,
+  resolveEmailEnvelope,
+  sendEmail,
+  type EmailTransportKind,
+} from "@/lib/email/provider";
 import { getEmailDeliveryRetryDelayMs, getMaxEmailDeliveryAttempts } from "@/lib/email/retry";
 import { renderEmailTemplate } from "@/lib/email/templates";
+import {
+  createEmailDeliverySnapshot,
+  parseEmailDeliverySnapshot,
+  toEmailDeliveryMessage,
+} from "@/lib/email/delivery-snapshot";
 import { sendOwnerEmailFailurePushover } from "@/lib/notifications/pushover-core";
 import { reconcileUnmatchedResendWebhookEvents } from "@/lib/email/resend-webhooks";
 import { scrubSensitiveEmailPayload } from "@/lib/email/payload-security";
@@ -318,6 +328,7 @@ async function markEmailLogSystemSkipped(
       nextAttemptAt: new Date(),
       errorMessage: reason,
       payload: scrubSensitiveEmailPayload(payload),
+      deliverySnapshot: Prisma.DbNull,
     },
   });
 }
@@ -396,6 +407,9 @@ export async function deliverEmailLog(
       audience: true,
       bookingId: true,
       communicationGeneration: true,
+      deliverySnapshot: true,
+      deliveryTransport: true,
+      deliveryFirstAttemptAt: true,
     },
   });
 
@@ -454,13 +468,63 @@ export async function deliverEmailLog(
   }
 
   let clientDeliveryLeaseAcquired = false;
+  let transportCallStarted = false;
+  let deliveryTransport = (emailLog.deliveryTransport ?? getConfiguredEmailTransport()) as EmailTransportKind;
+  let deliverySnapshot = parseEmailDeliverySnapshot(emailLog.deliverySnapshot);
 
   try {
-    const rendered = await renderEmailTemplate(
-      emailLog.templateKey,
-      emailLog.subject,
-      emailLog.payload,
+    if (emailLog.deliverySnapshot && !deliverySnapshot) {
+      throw new Error("Uložený snapshot e-mailu nemá podporovanou verzi; automatické odeslání je zastaveno.");
+    }
+    if (emailLog.deliveryTransport && !["log", "smtp", "resend"].includes(emailLog.deliveryTransport)) {
+      throw new Error("Uložený transport e-mailu není podporován; automatické odeslání je zastaveno.");
+    }
+    const retryWindowExpired = emailLog.deliveryFirstAttemptAt !== null && (
+      deliveryTransport === "smtp"
+      || (deliveryTransport === "resend"
+        && Date.now() - emailLog.deliveryFirstAttemptAt.getTime() >= 23 * 60 * 60 * 1000)
     );
+    if (retryWindowExpired) {
+      const errorMessage = deliveryTransport === "smtp"
+        ? "Výsledek SMTP odeslání je nejistý; automatické opakování je zastaveno. Ručně ověřte doručení."
+        : "Výsledek Resend odeslání je nejistý a bezpečné 24hodinové deduplikační okno již uplynulo; automatické opakování je zastaveno.";
+      const stopped = await prisma.emailLog.updateMany({
+        where: { id: emailLog.id, status: EmailLogStatus.PENDING, processingToken },
+        data: {
+          status: EmailLogStatus.FAILED,
+          processingStartedAt: null,
+          processingToken: null,
+          errorMessage,
+          payload: scrubSensitiveEmailPayload(emailLog.payload),
+          deliverySnapshot: Prisma.DbNull,
+        },
+      });
+      if (stopped.count === 1) {
+        await sendOwnerEmailFailurePushover({
+          emailLogId: emailLog.id,
+          bookingId: emailLog.bookingId,
+          emailType: emailLog.type,
+          isReminder: emailLog.type === EmailLogType.BOOKING_REMINDER,
+          failureKind: "transport",
+        });
+        return { status: "failed", errorMessage };
+      }
+      return { status: "skipped", errorMessage: "Claim e-mailu mezitím převzal jiný worker." };
+    }
+    if (!deliverySnapshot) {
+      const rendered = await renderEmailTemplate(
+        emailLog.templateKey,
+        emailLog.subject,
+        emailLog.payload,
+      );
+      const envelope = await resolveEmailEnvelope();
+      deliverySnapshot = createEmailDeliverySnapshot({
+        to: emailLog.recipientEmail,
+        rendered,
+        from: envelope.from,
+        replyTo: envelope.replyTo,
+      });
+    }
 
     if (usesClientBookingDeliveryFence(emailLog) && emailLog.bookingId) {
       await dependencies.beforeDeliveryAuthorization?.();
@@ -505,15 +569,43 @@ export async function deliverEmailLog(
       }
 
       clientDeliveryLeaseAcquired = true;
-      await dependencies.beforeProviderSend?.();
     }
 
+    // This conditional renewal is the final fencing point for every audience.
+    // A worker whose claim was taken over while rendering cannot start a send.
+    await dependencies.beforeProviderSend?.();
+    const sendAuthorizedAt = new Date();
+    const authorized = await prisma.emailLog.updateMany({
+      where: {
+        id: emailLog.id,
+        status: EmailLogStatus.PENDING,
+        processingToken,
+      },
+      data: {
+        processingStartedAt: sendAuthorizedAt,
+        ...(emailLog.deliverySnapshot ? {} : {
+          deliverySnapshot: deliverySnapshot as unknown as Prisma.InputJsonValue,
+          deliveryTransport,
+          deliveryFirstAttemptAt: emailLog.deliveryFirstAttemptAt ?? sendAuthorizedAt,
+        }),
+      },
+    });
+    if (authorized.count !== 1) {
+      return { status: "skipped", errorMessage: "Claim e-mailu mezitím převzal jiný worker." };
+    }
+    // Existing snapshots from the transitional schema get their first-attempt
+    // time exactly once. Concurrent retries cannot replace the frozen request.
+    if (!emailLog.deliverySnapshot && emailLog.deliveryFirstAttemptAt) {
+      await prisma.emailLog.updateMany({
+        where: { id: emailLog.id, status: EmailLogStatus.PENDING, processingToken, deliveryFirstAttemptAt: null },
+        data: { deliveryFirstAttemptAt: emailLog.deliveryFirstAttemptAt },
+      });
+    }
+
+    transportCallStarted = true;
     const delivery = await (dependencies.sendEmail ?? sendEmail)({
-      to: emailLog.recipientEmail,
-      subject: rendered.subject,
-      text: rendered.text,
-      html: rendered.html,
-      attachments: rendered.attachments,
+      ...toEmailDeliveryMessage(deliverySnapshot),
+      transport: deliveryTransport,
       idempotencyKey: `email-log/${emailLog.id}`,
     });
     await dependencies.beforeDeliveryFinalization?.();
@@ -631,6 +723,7 @@ export async function deliverEmailLog(
           nextAttemptAt: completedAt,
           errorMessage: null,
           payload: scrubSensitiveEmailPayload(emailLog.payload),
+          deliverySnapshot: Prisma.DbNull,
         },
       });
 
@@ -688,11 +781,22 @@ export async function deliverEmailLog(
   } catch (error) {
     const errorMessage = getErrorMessage(error).slice(0, 1000);
     const attemptCount = emailLog.attemptCount;
-    const shouldRetry = attemptCount < getMaxEmailDeliveryAttempts();
+    const firstAttemptAt = emailLog.deliveryFirstAttemptAt ?? new Date();
+    const resendRetryWindowOpen = Date.now() - firstAttemptAt.getTime() < 23 * 60 * 60 * 1000;
+    const uncertainTransportResult = transportCallStarted && deliveryTransport === "smtp";
+    const expiredResendDedupeWindow = transportCallStarted && deliveryTransport === "resend" && !resendRetryWindowOpen;
+    const shouldRetry = attemptCount < getMaxEmailDeliveryAttempts()
+      && !uncertainTransportResult
+      && !expiredResendDedupeWindow;
     const nextAttemptAt = shouldRetry
       ? new Date(Date.now() + getEmailDeliveryRetryDelayMs(attemptCount))
       : null;
 
+    const storedErrorMessage = uncertainTransportResult
+      ? `Výsledek SMTP odeslání je nejistý; automatické opakování je zastaveno. Ručně ověřte doručení. (${errorMessage})`
+      : expiredResendDedupeWindow
+        ? `Výsledek Resend odeslání je nejistý a bezpečné 24hodinové deduplikační okno již uplynulo; automatické opakování je zastaveno. (${errorMessage})`
+        : errorMessage;
     const released = await prisma.emailLog.updateMany({
       where: {
         id: emailLog.id,
@@ -704,8 +808,9 @@ export async function deliverEmailLog(
         nextAttemptAt: nextAttemptAt ?? undefined,
         processingStartedAt: null,
         processingToken: null,
-        errorMessage,
+        errorMessage: storedErrorMessage,
         payload: shouldRetry ? undefined : scrubSensitiveEmailPayload(emailLog.payload),
+        deliverySnapshot: shouldRetry ? undefined : Prisma.DbNull,
       },
     });
 
@@ -733,7 +838,7 @@ export async function deliverEmailLog(
 
     return {
       status: "failed",
-      errorMessage,
+      errorMessage: storedErrorMessage,
     };
   } finally {
     if (clientDeliveryLeaseAcquired && emailLog.bookingId) {
