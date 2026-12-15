@@ -1610,6 +1610,55 @@ dbTest("migrace historických FAILED logů rediguje známá bearer pole a zachov
   }
 });
 
+dbTest("doručovací migrace rediguje bearer URL při odstavení nejednoznačného pending pokusu", async () => {
+  const seed = randomUUID();
+  const { prisma } = await loadModules();
+  const migrationSql = await readFile(
+    "prisma/migrations/20261215150000_email_delivery_snapshot/migration.sql",
+    "utf8",
+  );
+  const updateStatement = migrationSql.match(/UPDATE "EmailLog"[\s\S]*?;\s*(?=COMMIT;)/)?.[0];
+  assert.ok(updateStatement, "Migrace musí obsahovat izolovatelný update historických pending pokusů.");
+  const rollbackMarker = "delivery-snapshot-migration-test-rollback";
+  const observed: Array<{ status: EmailLogStatus; payload: unknown }> = [];
+
+  await assert.rejects(prisma.$transaction(async (tx) => {
+    const emailLog = await tx.emailLog.create({
+      data: {
+        type: EmailLogType.BOOKING_RECEIVED,
+        status: EmailLogStatus.PENDING,
+        attemptCount: 2,
+        recipientEmail: `migration-pending-${seed}@example.test`,
+        subject: "Nejednoznačný historický pokus",
+        templateKey: "migration-test",
+        payload: {
+          manageReservationUrl: `https://example.test/manage/${seed}`,
+          cancellationUrl: `https://example.test/cancel/${seed}`,
+          approveUrl: `https://example.test/approve/${seed}`,
+          rejectUrl: `https://example.test/reject/${seed}`,
+          customAuditValue: "zachovat",
+        },
+      },
+    });
+    await tx.$executeRawUnsafe(updateStatement);
+    const stored = await tx.emailLog.findUniqueOrThrow({
+      where: { id: emailLog.id },
+      select: { status: true, payload: true },
+    });
+    observed.push({ status: stored.status, payload: stored.payload });
+    throw new Error(rollbackMarker);
+  }), { message: rollbackMarker });
+
+  assert.equal(observed[0]?.status, EmailLogStatus.FAILED);
+  assert.deepEqual(observed[0]?.payload, {
+    manageReservationUrl: "[REDACTED]",
+    cancellationUrl: "[REDACTED]",
+    approveUrl: "[REDACTED]",
+    rejectUrl: "[REDACTED]",
+    customAuditValue: "zachovat",
+  });
+});
+
 dbTest("migrace communicationGeneration selektivně zachová jen prokazatelně aktuální legacy log", async () => {
   const seed = randomUUID().slice(0, 8);
   const { prisma } = await loadModules();
