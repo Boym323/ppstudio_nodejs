@@ -10,10 +10,13 @@ export type AnalyticsDashboardData = {
   bookingGoalAvailable?: boolean;
   bookingEventsAvailable?: boolean;
   bookingPageviewsAvailable?: boolean;
+  visitsAvailable?: boolean;
+  sourcesAvailable?: boolean;
+  sourceDetailsAvailable?: boolean;
   periodLabel: string;
   visits: number;
   conversions: number;
-  conversionRate: number;
+  conversionRate: number | null;
   topSource: string;
   sources: {
     label: string;
@@ -34,9 +37,9 @@ export type AnalyticsDashboardData = {
     fieldFocus: number;
     fieldInputStarted: number;
     fieldError: number;
-    focusRate: number;
-    inputRate: number;
-    errorRate: number;
+    focusRate: number | null;
+    inputRate: number | null;
+    errorRate: number | null;
   };
 };
 
@@ -78,11 +81,14 @@ export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDash
   return (
     Number.isFinite(candidate.visits) &&
     Number.isFinite(candidate.conversions) &&
-    Number.isFinite(candidate.conversionRate) &&
+    (candidate.conversionRate === null || Number.isFinite(candidate.conversionRate)) &&
     Number.isFinite(candidate.bookingPageviews) &&
     (candidate.bookingPageviewsAvailable === undefined || typeof candidate.bookingPageviewsAvailable === "boolean") &&
     (candidate.bookingGoalAvailable === undefined || typeof candidate.bookingGoalAvailable === "boolean") &&
     (candidate.bookingEventsAvailable === undefined || typeof candidate.bookingEventsAvailable === "boolean") &&
+    (candidate.visitsAvailable === undefined || typeof candidate.visitsAvailable === "boolean") &&
+    (candidate.sourcesAvailable === undefined || typeof candidate.sourcesAvailable === "boolean") &&
+    (candidate.sourceDetailsAvailable === undefined || typeof candidate.sourceDetailsAvailable === "boolean") &&
     ["ok", "partial", "disabled", "blocked", "error"].includes(String(candidate.reportingStatus)) &&
     (candidate.reportingMessage === undefined || typeof candidate.reportingMessage === "string") &&
     typeof candidate.periodLabel === "string" &&
@@ -107,9 +113,9 @@ export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDash
     Number.isFinite(contactStepQualityCandidate.fieldFocus) &&
     Number.isFinite(contactStepQualityCandidate.fieldInputStarted) &&
     Number.isFinite(contactStepQualityCandidate.fieldError) &&
-    Number.isFinite(contactStepQualityCandidate.focusRate) &&
-    Number.isFinite(contactStepQualityCandidate.inputRate) &&
-    Number.isFinite(contactStepQualityCandidate.errorRate)
+    (contactStepQualityCandidate.focusRate === null || Number.isFinite(contactStepQualityCandidate.focusRate)) &&
+    (contactStepQualityCandidate.inputRate === null || Number.isFinite(contactStepQualityCandidate.inputRate)) &&
+    (contactStepQualityCandidate.errorRate === null || Number.isFinite(contactStepQualityCandidate.errorRate))
   );
 }
 
@@ -119,6 +125,20 @@ function formatNumber(value: number) {
 
 function formatPercent(value: number) {
   return `${percentFormatter.format(value)} %`;
+}
+
+export function getAnalyticsMetricDisplay(value: number, available = true) {
+  return available ? formatNumber(value) : "Nedostupné";
+}
+
+export function getAnalyticsRateDisplay(value: number | null) {
+  return value === null ? "Nedostupné" : formatPercent(value);
+}
+
+export function hasAvailableAnalyticsData(data: AnalyticsDashboardData) {
+  return data.visitsAvailable === true || data.bookingGoalAvailable === true
+    || data.bookingEventsAvailable === true || data.bookingPageviewsAvailable === true
+    || data.sourcesAvailable === true;
 }
 
 function AnalyticsRow({
@@ -261,21 +281,21 @@ export function AnalyticsWidget({
       ) : null}
 
       {enabled && state.status === "ready" ? (
-        state.data.reportingStatus !== "ok" && state.data.reportingStatus !== "partial" ? (
+        state.data.reportingStatus !== "ok" && state.data.reportingStatus !== "partial" && !hasAvailableAnalyticsData(state.data) ? (
           <div className="mt-3 rounded-lg border border-amber-300/18 bg-amber-400/10 px-3 py-3 text-sm text-amber-50">
             {state.data.reportingMessage || "Matomo reporting není teď dostupný."}
           </div>
         ) : (
           <div className="mt-3 space-y-3">
-            {state.data.reportingStatus === "partial" ? (
+            {state.data.reportingStatus !== "ok" ? (
               <div className="rounded-lg border border-amber-300/18 bg-amber-400/10 px-3 py-3 text-sm text-amber-50">
                 {state.data.reportingMessage || "Některé údaje o rezervacích mohou být neúplné."}
               </div>
             ) : null}
             <div className="grid grid-cols-3 gap-2">
-              <AnalyticsMetric label="návštěv" value={formatNumber(state.data.visits)} />
-              <AnalyticsMetric label="konverze cíle" value={state.data.bookingGoalAvailable === false ? "Nedostupné" : formatNumber(state.data.conversions)} />
-              <AnalyticsMetric label="míra" value={state.data.bookingGoalAvailable === false ? "Nedostupné" : formatPercent(state.data.conversionRate)} />
+              <AnalyticsMetric label="návštěv" value={getAnalyticsMetricDisplay(state.data.visits, state.data.visitsAvailable !== false)} />
+              <AnalyticsMetric label="konverze cíle" value={getAnalyticsMetricDisplay(state.data.conversions, state.data.bookingGoalAvailable !== false)} />
+              <AnalyticsMetric label="míra" value={getAnalyticsRateDisplay(state.data.bookingGoalAvailable === false || state.data.visitsAvailable === false ? null : state.data.conversionRate)} />
             </div>
 
             <details className="group rounded-lg border border-white/8 bg-black/16 px-3 py-2">
@@ -286,11 +306,11 @@ export function AnalyticsWidget({
                 <p className="text-sm text-white/72">
                   Nejsilnější zdroj návštěv:{" "}
                   <span className="font-medium text-white">
-                    {state.data.topSource.trim().length > 0 ? state.data.topSource : "—"}
+                    {state.data.sourcesAvailable === false ? "Nedostupné" : state.data.topSource.trim().length > 0 ? state.data.topSource : "—"}
                   </span>
                 </p>
-
-                <SourcesList sources={state.data.sources} />
+                {state.data.sourceDetailsAvailable === false ? <p className="text-xs text-amber-100/80">Zobrazen je pouze dostupný souhrn zdrojů; jejich detailní pořadí není úplné.</p> : null}
+                {state.data.sourcesAvailable === false ? <p className="rounded-[1rem] border border-dashed border-white/12 bg-black/18 px-4 py-4 text-sm text-white/56">Data o zdrojích návštěvnosti nejsou dostupná.</p> : <SourcesList sources={state.data.sources} />}
 
                 <div className="space-y-2">
                   <p className="text-sm font-medium text-white">Rezervační analytika</p>
@@ -330,9 +350,9 @@ export function AnalyticsWidget({
                       <AnalyticsMetric label="chyba pole" value={formatNumber(state.data.contactStepQuality.fieldError)} />
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <AnalyticsMetric label="fokus %" value={formatPercent(state.data.contactStepQuality.focusRate)} />
-                      <AnalyticsMetric label="vyplnění %" value={formatPercent(state.data.contactStepQuality.inputRate)} />
-                      <AnalyticsMetric label="chyba %" value={formatPercent(state.data.contactStepQuality.errorRate)} />
+                      <AnalyticsMetric label="fokus %" value={getAnalyticsRateDisplay(state.data.contactStepQuality.focusRate)} />
+                      <AnalyticsMetric label="vyplnění %" value={getAnalyticsRateDisplay(state.data.contactStepQuality.inputRate)} />
+                      <AnalyticsMetric label="chyba %" value={getAnalyticsRateDisplay(state.data.contactStepQuality.errorRate)} />
                     </div>
                   </div>
                 )}

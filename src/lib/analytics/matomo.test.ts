@@ -30,6 +30,7 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     assert.equal(url.searchParams.has("token_auth"), false);
     assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "token");
     assert.equal(init?.method, "POST");
+    assert.equal(init?.cache, "no-store");
     const method = url.searchParams.get("method");
 
     if (method === "VisitsSummary.get") {
@@ -169,7 +170,7 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   assert.equal(withoutGoal.reportingStatus, "partial");
   assert.equal(withoutGoal.bookingGoalAvailable, false);
   assert.equal(withoutGoal.conversions, 0);
-  assert.equal(withoutGoal.conversionRate, 0);
+  assert.equal(withoutGoal.conversionRate, null);
   assert.match(withoutGoal.reportingMessage ?? "", /počet konverzí rezervačního cíle ani konverzní míru/);
   assert.equal(withoutGoal.bookingPageviews, analytics.bookingPageviews);
   assert.deepEqual(withoutGoal.bookingActivity, analytics.bookingActivity);
@@ -243,4 +244,91 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
   });
   assert.equal(dashboard.sources.reduce((sum, row) => sum + row.visits, 0), 14);
   assert.equal(dashboard.sources.reduce((sum, row) => sum + row.conversions, 0), 4);
+});
+
+test("platné nuly zůstávají dostupné a výpadek detailu zachová souhrn referrerů", async () => {
+  global.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input.toString());
+    const method = url.searchParams.get("method");
+    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ nb_visits: 0 });
+    if (method === "VisitsSummary.get") return Response.json({ nb_visits: 0 });
+    if (method === "Goals.get") return Response.json({ nb_conversions: 0, conversion_rate: 0, revenue: 0 });
+    if (method === "Actions.getPageUrls") return Response.json([]);
+    if (method === "Referrers.getReferrerType") return Response.json([{ label: "Campaigns", nb_visits: 7, nb_conversions: 0 }]);
+    if (method === "Referrers.getCampaigns") return new Response("upstream failure", { status: 503 });
+    return Response.json([]);
+  }) as typeof fetch;
+
+  const { getDashboardAnalytics } = await import("./matomo");
+  const data = await getDashboardAnalytics();
+  assert.equal(data.visitsAvailable, true);
+  assert.equal(data.visits, 0);
+  assert.equal(data.reportingStatus, "partial");
+  assert.equal(data.sourceDetailsAvailable, false);
+  assert.equal(data.sourcesAvailable, true);
+  assert.deepEqual(data.sources, [{ label: "Kampaně – neurčeno", visits: 7, conversions: 0 }]);
+  assert.equal(data.conversionRate, null);
+});
+
+test("neplatná a chybějící návštěvnost není zobrazena jako nula a health ověřuje payload", async () => {
+  global.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input.toString());
+    const method = url.searchParams.get("method");
+    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ nb_visits: 0 });
+    if (method === "VisitsSummary.get") return Response.json({ nb_visits: "not-a-number" });
+    if (method === "Goals.get") return Response.json({ nb_conversions: 2, conversion_rate: 25, revenue: 0 });
+    if (method === "Actions.getPageUrls") return Response.json([]);
+    if (method === "Referrers.getReferrerType") return Response.json([]);
+    return Response.json([]);
+  }) as typeof fetch;
+  const { getDashboardAnalytics, getMatomoReportingHealth } = await import("./matomo");
+  const data = await getDashboardAnalytics();
+  assert.equal(data.visitsAvailable, false);
+  assert.equal(data.reportingStatus, "partial");
+  assert.equal(data.visits, 0);
+  assert.equal(data.conversionRate, null);
+  assert.deepEqual(await getMatomoReportingHealth(), { status: "error", message: "Matomo reporting vrátil chybu. Zkontroluj konfiguraci nebo oprávnění API tokenu." });
+});
+
+test("Matomo request timeout aborts the request and reporting resolves with an error contract", async () => {
+  let aborted = false;
+  global.fetch = ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve) => {
+    init?.signal?.addEventListener("abort", () => { aborted = true; resolve(new Response("timeout", { status: 504 })); }, { once: true });
+  })) as typeof fetch;
+  const { getDashboardAnalytics } = await import("./matomo");
+  const startedAt = Date.now();
+  const data = await getDashboardAnalytics();
+  assert.ok(Date.now() - startedAt < 4_000);
+  assert.equal(aborted, true);
+  assert.equal(data.reportingStatus, "error");
+  assert.match(data.reportingMessage ?? "", /nedostupný|časový limit/);
+});
+
+test("health Matoma označí HTTP autentizační chybu jako blocked", async () => {
+  global.fetch = (async () => new Response("unauthorized", { status: 401 })) as typeof fetch;
+  const { getMatomoReportingHealth } = await import("./matomo");
+  assert.deepEqual(await getMatomoReportingHealth(), {
+    status: "blocked",
+    message: "Matomo reporting je dočasně zablokovaný. Zkontroluj API token nebo lockout v Matomu.",
+  });
+});
+
+test("chybné JSON a nevalidní referrery jsou nedostupné a nevyrobí pořadí zdrojů", async () => {
+  global.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input.toString());
+    const method = url.searchParams.get("method");
+    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ value: 0 });
+    if (method === "VisitsSummary.get") return new Response("{broken", { status: 200 });
+    if (method === "Goals.get") return Response.json({ nb_conversions: 0, conversion_rate: 0, revenue: 0 });
+    if (method === "Actions.getPageUrls") return Response.json([]);
+    if (method === "Referrers.getReferrerType") return Response.json([{ label: "Search Engines", nb_visits: "NaN", nb_conversions: 0 }]);
+    return Response.json([]);
+  }) as typeof fetch;
+  const { getDashboardAnalytics } = await import("./matomo");
+  const data = await getDashboardAnalytics();
+  assert.equal(data.reportingStatus, "partial");
+  assert.equal(data.visitsAvailable, false);
+  assert.equal(data.sourcesAvailable, false);
+  assert.equal(data.topSource, "");
+  assert.deepEqual(data.sources, []);
 });
