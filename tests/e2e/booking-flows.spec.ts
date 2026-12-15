@@ -3,10 +3,12 @@ import {
   AdminRole,
   AvailabilitySlotServiceRestrictionMode,
   AvailabilitySlotStatus,
+  BookingActionTokenType,
   BookingActorType,
   BookingSource,
   BookingStatus,
 } from "@/generated/prisma/client";
+import { buildBookingActionToken, hashBookingActionToken } from "@/features/booking/lib/booking-action-tokens";
 
 import {
   cleanupE2eData,
@@ -1595,6 +1597,59 @@ test.describe("rezervační toky", () => {
     expect(booking.status).toBe(BookingStatus.CANCELLED);
     expect(booking.cancelledAt).toBeTruthy();
     expect(booking.statusHistory.some((item) => item.status === BookingStatus.CANCELLED)).toBe(true);
+  });
+
+  test("neplatné rezerv. tokeny nevracejí osobní údaje v HTML/RSC, platný provozní odkaz zachová read-only detail", async ({ page }) => {
+    const fixture = await createManagedBookingFixture(BookingStatus.PENDING);
+    fixtures.push(fixture);
+    const approve = buildBookingActionToken();
+    const reject = buildBookingActionToken();
+    await prisma.bookingActionToken.createMany({
+      data: [
+        { bookingId: fixture.bookingId!, type: BookingActionTokenType.APPROVE, tokenHash: approve.tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+        { bookingId: fixture.bookingId!, type: BookingActionTokenType.REJECT, tokenHash: reject.tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+      ],
+    });
+
+    async function expectPrivateTokenResponse(path: string) {
+      const response = await page.request.get(path);
+      expect(response.status()).toBe(200);
+      expect(response.headers()["cache-control"]).toContain("no-store");
+      expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+      expect(response.headers()["x-robots-tag"]).toContain("noindex");
+      const serializedResponse = await response.text();
+      expect(serializedResponse).not.toContain(fixture.clientName);
+      expect(serializedResponse).not.toContain(fixture.serviceName);
+      expect(serializedResponse).not.toContain(fixture.bookingId);
+    }
+
+    await expectPrivateTokenResponse("/rezervace/sprava/synthetic-unknown-token");
+    await expectPrivateTokenResponse("/rezervace/storno/synthetic-unknown-token");
+    const manageHash = hashBookingActionToken(fixture.manageToken!);
+    await prisma.bookingActionToken.update({ where: { tokenHash: manageHash }, data: { revokedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/sprava/${fixture.manageToken}`);
+
+    const cancelHash = hashBookingActionToken(fixture.cancelToken!);
+    await prisma.bookingActionToken.update({ where: { tokenHash: cancelHash }, data: { usedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/storno/${fixture.cancelToken}`);
+
+    await expectPrivateTokenResponse(`/rezervace/akce/reject/${approve.rawToken}`);
+    await prisma.bookingActionToken.update({ where: { tokenHash: approve.tokenHash }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+    await expectPrivateTokenResponse(`/rezervace/akce/approve/${approve.rawToken}`);
+    await prisma.bookingActionToken.update({ where: { tokenHash: reject.tokenHash }, data: { usedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/akce/reject/${reject.rawToken}`);
+    await prisma.bookingActionToken.update({ where: { tokenHash: reject.tokenHash }, data: { usedAt: null, revokedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/akce/reject/${reject.rawToken}`);
+
+    const liveToken = buildBookingActionToken();
+    await prisma.bookingActionToken.create({
+      data: { bookingId: fixture.bookingId!, type: BookingActionTokenType.APPROVE, tokenHash: liveToken.tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+    });
+    const validResponse = await page.request.get(`/rezervace/akce/approve/${liveToken.rawToken}`);
+    expect(validResponse.status()).toBe(200);
+    const validSerializedResponse = await validResponse.text();
+    expect(validSerializedResponse).toContain(fixture.clientName);
+    expect(validSerializedResponse).toContain(fixture.serviceName);
   });
 
   test("klient přesune rezervaci pomocí veřejného tokenu", async ({ page }) => {
