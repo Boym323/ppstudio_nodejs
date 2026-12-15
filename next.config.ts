@@ -42,6 +42,11 @@ const nextConfig: NextConfig = {
   },
   // PDF preview rendering needs the native Skia binding and PDF.js Node runtime.
   serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist"],
+  // Veřejná media URL jsou odvolatelná. Optimalizátor nesmí jejich obsah
+  // držet v diskové cache po odpublikování nebo smazání assetu.
+  images: {
+    minimumCacheTTL: 0,
+  },
   allowedDevOrigins: ["192.168.0.143", "ppstudio.cz", "www.ppstudio.cz","192.168.0.150"],
   deploymentId:
     process.env.NEXT_DEPLOYMENT_ID

@@ -21,6 +21,14 @@ Stručný kontext aktuální implementace Media Library.
   `deletionRequestedAt: null`; stejná podmínka platí pro originál i varianty.
 - Veřejné odpovědi médií jsou `private, no-store, max-age=0`, chybové odpovědi
   `no-store`. Již uložené historické kopie nelze tímto zpětně odvolat.
+- Next Image optimalizátor má `minimumCacheTTL: 0`; jeho soubory se při dalším
+  požadavku znovu ověří u originu a odpověď vyžaduje revalidaci. Reverse proxy
+  musí zachovat originální `no-store`; při vypnuté cache stojí každé veřejné
+  načtení jednu kontrolu assetu v databázi.
+- Předchozí originální URL mohla být vydaná s roční immutable cache. Již
+  uložené kopie mohou zůstat dostupné až do vypršení této původní roční lhůty;
+  stažené kopie nelze vzdáleně odvolat. Sdílenou starou cache Next Image lze
+  odstranit provozním zásahem, ale audit ani běžný release ji automaticky nemaže.
 - Unpublished asset nemá veřejnou URL. Autorizovaný admin jej může previewovat
   přes `/api/admin/media/[area]/[assetId]/preview`.
 - Admin preview vyžaduje přístup k media sekci a používá `owner` nebo `salon`.

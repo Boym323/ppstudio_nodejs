@@ -21,3 +21,9 @@ test('canonical and legacy public media routes share one GET handler', async () 
   assert.equal(canonicalRoute.GET, handler.GET);
   assert.equal(legacyRoute.GET, handler.GET);
 });
+
+test('Next Image optimalizátor znovu ověřuje odvolatelný obsah u originu', async () => {
+  const { default: config } = await import('../../../next.config');
+
+  assert.equal(config.images?.minimumCacheTTL, 0);
+});

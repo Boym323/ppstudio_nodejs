@@ -79,6 +79,53 @@ test('public media route serves new images storage paths without MediaType mappi
   });
 });
 
+test('public media responses cannot be reused after unpublish, even with conditional validators', async () => {
+  setTestEnv();
+  const [{ GET }, { prisma }, { localMediaStorage }] = await Promise.all([
+    import('./public-media-route'),
+    import('@/lib/prisma'),
+    import('@/lib/media/local-media-storage'),
+  ]);
+  const assetDelegate = prisma.mediaAsset as unknown as { findFirst: (...args: unknown[]) => unknown };
+  const storage = localMediaStorage as unknown as { readFile: (...args: unknown[]) => unknown };
+  const originalFindFirst = prisma.mediaAsset.findFirst;
+  const originalReadFile = localMediaStorage.readFile;
+  const path = 'images/2026/08/revocable.jpg';
+  let published = true;
+  let reads = 0;
+  const queries: unknown[] = [];
+  assetDelegate.findFirst = async (args) => { queries.push(args); return published ? { ...buildAsset(path), optimizedStoragePath: 'images/2026/08/revocable-optimized.jpg', thumbnailStoragePath: 'images/2026/08/revocable-thumbnail.jpg' } : null; };
+  storage.readFile = async () => { reads += 1; return Buffer.from('synthetic image'); };
+
+  try {
+    const request = (assetPath: string) => new Request(`https://example.com/media/public/${assetPath}`, {
+      headers: { 'if-none-match': '"previously-cached"', 'if-modified-since': 'Tue, 01 Jan 2030 00:00:00 GMT' },
+    });
+    for (const assetPath of [path, 'images/2026/08/revocable-optimized.jpg', 'images/2026/08/revocable-thumbnail.jpg']) {
+      const response = await GET(request(assetPath), mediaRequest('images', assetPath.split('/').slice(1)));
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'private, no-store, max-age=0');
+      assert.equal(response.headers.get('etag'), null);
+      assert.equal(response.headers.get('last-modified'), null);
+    }
+    published = false;
+    const afterUnpublish = await GET(request(path), mediaRequest('images', path.split('/').slice(1)));
+    assert.equal(afterUnpublish.status, 404);
+    assert.notEqual(afterUnpublish.status, 304);
+    assert.equal(afterUnpublish.headers.get('cache-control'), 'no-store');
+    assert.equal(reads, 3);
+    for (const args of queries) {
+      const query = args as { where?: { visibility?: string; isPublished?: boolean; deletionRequestedAt?: null } };
+      assert.equal(query.where?.visibility, 'PUBLIC');
+      assert.equal(query.where?.isPublished, true);
+      assert.equal(query.where?.deletionRequestedAt, null);
+    }
+  } finally {
+    assetDelegate.findFirst = originalFindFirst as unknown as (...args: unknown[]) => unknown;
+    storage.readFile = originalReadFile as unknown as (...args: unknown[]) => unknown;
+  }
+});
+
 test('public media route keeps unpublished assets inaccessible', async () => {
   setTestEnv();
   const [{ GET }, { prisma }] = await Promise.all([
