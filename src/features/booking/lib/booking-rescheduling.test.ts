@@ -199,11 +199,15 @@ async function createHarness(overrides: Partial<{
       },
     },
     emailLog: {
-      findMany: async () => (overrides.pendingReminderPayloads ?? []).map((payload) => ({
+      findMany: async () => (overrides.pendingReminderPayloads ?? []).map((payload, index) => ({
+        id: `pending-reminder-${index + 1}`,
         payload,
         communicationGeneration: 1,
         recipientEmail: "jana@example.com",
         processingStartedAt: null,
+        deliverySnapshot: null,
+        deliveryFirstAttemptAt: null,
+        attemptCount: 0,
       })),
       update: async (input: Record<string, unknown>) => {
         calls.emailLogUpdate.push(input);
