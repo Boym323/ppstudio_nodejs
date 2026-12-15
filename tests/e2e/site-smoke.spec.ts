@@ -214,7 +214,7 @@ test.describe("základní pokrytí administračního webu", () => {
     }
   });
 
-  test("KPI filtr přepíná rychlé a vlastní období bez nechtěného přepočtu", async ({ page }) => {
+test("KPI filtr odmítá neplatná a příliš dlouhá období a přijme běžný vlastní rozsah", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     const admin = await createAdminFixture(fixture.runId, AdminRole.OWNER);
     fixtures.push(fixture);
@@ -234,7 +234,14 @@ test.describe("základní pokrytí administračního webu", () => {
     await page.getByLabel("Od", { exact: true }).fill("2026-07-20");
     await page.getByLabel("Do", { exact: true }).fill("2026-07-10");
     await page.getByRole("button", { name: "Použít vlastní období" }).click();
-    await expect(page.getByText("Datum „Od“ musí být před datem „Do“ nebo stejné.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("Vyberte platná data 2000-01-01 až 2099-12-31");
+    await expect(page).toHaveURL(/period=this_month/);
+
+    await page.getByLabel("Od", { exact: true }).fill("2024-01-01");
+    await page.getByLabel("Do", { exact: true }).fill("2025-01-01");
+    await page.getByRole("button", { name: "Použít vlastní období" }).click();
+    await expect(page.getByRole("alert")).toContainText("nejvýše 366 dní");
+    await expect(page).toHaveURL(/period=this_month/);
 
     await page.getByLabel("Od", { exact: true }).fill("2026-07-10");
     await page.getByLabel("Do", { exact: true }).fill("2026-07-19");
