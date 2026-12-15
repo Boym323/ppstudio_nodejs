@@ -49,7 +49,17 @@ async function main() {
       activeServiceVouchers: vouchersByService.get(service.id) ?? 0,
       futurePendingOrConfirmedBookings: bookingsByService.get(service.id) ?? 0,
     })),
-    serviceVoucherIntegrity: { valid: invalidServiceVouchers.length === 0, invalidVouchers: invalidServiceVouchers },
+    serviceVoucherIntegrity: {
+      valid: invalidServiceVouchers.length === 0,
+      invalidVouchers: invalidServiceVouchers.map((voucher) => ({
+        id: voucher.id,
+        status: voucher.status,
+        serviceId: voucher.serviceId,
+        serviceNameSnapshot: voucher.serviceNameSnapshot,
+        servicePriceSnapshotCzk: voucher.servicePriceSnapshotCzk,
+        serviceDurationSnapshot: voucher.serviceDurationSnapshot,
+      })),
+    },
   }, null, 2));
 }
 

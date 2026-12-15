@@ -24,9 +24,12 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   let segmentAvailable = true;
   let pageUrlsAvailable = true;
   let goalAvailable = true;
-  global.fetch = (async (input: RequestInfo | URL) => {
+  global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = typeof input === "string" ? input : input.toString();
     const url = new URL(rawUrl);
+    assert.equal(url.searchParams.has("token_auth"), false);
+    assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "token");
+    assert.equal(init?.method, "POST");
     const method = url.searchParams.get("method");
 
     if (method === "VisitsSummary.get") {

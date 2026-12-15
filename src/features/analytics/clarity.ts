@@ -1,5 +1,7 @@
 "use client";
 
+import { isSafeAnalyticsContext } from "./tracking-boundary";
+
 export function isClarityConfigured() {
   return (
     process.env.NEXT_PUBLIC_CLARITY_ENABLED === "true" &&
@@ -33,6 +35,7 @@ type ShouldInitializeClarityTrackingOptions = {
 export function shouldInitializeClarityTracking(
   pathname: string,
   options?: ShouldInitializeClarityTrackingOptions,
+  searchParams?: { forEach(callback: (value: string, key: string) => void): void } | null,
 ) {
-  return !options?.disabled && shouldInitializeClarity(pathname);
+  return !options?.disabled && shouldInitializeClarity(pathname) && isSafeAnalyticsContext(pathname, searchParams);
 }

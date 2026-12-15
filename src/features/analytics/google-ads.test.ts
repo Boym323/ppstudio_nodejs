@@ -33,6 +33,7 @@ test("shouldInitializeGoogleAdsTracking respects disabled flag and sensitive rou
   assert.equal(shouldInitializeGoogleAdsTracking("/", { disabled: false }), true);
   assert.equal(shouldInitializeGoogleAdsTracking("/", { disabled: true }), false);
   assert.equal(shouldInitializeGoogleAdsTracking("/rezervace/storno/token-123"), false);
+  assert.equal(shouldInitializeGoogleAdsTracking("/rezervace", {}, new URLSearchParams("voucher=SYNTHETIC-VOUCHER")), false);
 
   restoreEnv();
 });

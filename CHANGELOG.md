@@ -8,6 +8,9 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Zabezpečení
 
+- Při načtení stránky ověření voucheru, administrace nebo URL s voucherem, tokenem či kontaktními údaji se nespouštějí externí analytická SDK; Meta Pixel na takových URL blokuje i vlastní události.
+- Reportingové požadavky do Matoma posílají autentizační token v těle POST požadavku, nikoli v URL.
+
 - Integrační DB testy a příprava testovacích dat odmítají neizolovanou databázi a skutečný e-mailový transport; dílčí testy používají stejnou ochranu jako hlavní runner. Smoke test prvního nasazení voucherů používá vlastní dočasnou databázi a úložiště pro každý běh.
 
 - Neplatné, vypršené, použité nebo revokované rezervační odkazy již nepředávají údaje o rezervaci ani interní odkaz do administrace.

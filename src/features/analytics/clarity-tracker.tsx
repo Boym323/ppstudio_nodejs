@@ -1,7 +1,7 @@
 "use client";
 
 import Script from "next/script";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { isClarityConfigured, shouldInitializeClarityTracking } from "./clarity";
 
@@ -11,8 +11,9 @@ type ClarityTrackerProps = {
 
 export function ClarityTracker({ disabled = false }: ClarityTrackerProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const projectId = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID;
-  const shouldInitialize = isClarityConfigured() && shouldInitializeClarityTracking(pathname, { disabled });
+  const shouldInitialize = isClarityConfigured() && shouldInitializeClarityTracking(pathname, { disabled }, searchParams);
 
   if (!shouldInitialize || !projectId) {
     return null;

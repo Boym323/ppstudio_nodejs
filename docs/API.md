@@ -225,6 +225,7 @@ Odpověď:
 Poznámky:
 - při nedostupném Matomo reportingu endpoint vrací bezpečný fallback a HTTP `200`. Částečný report zachovává dostupná data.
 - endpoint nesmí vracet PII ani `token_auth`
+- Reporting API posílá `token_auth` pouze v těle serverového POST požadavku; URL obsahuje jen parametry reportu. Jednotlivé upstream požadavky se nesdílejí přes fetch cache, zatímco endpoint dashboardu zachovává vlastní `revalidate = 300`.
 - route má `revalidate = 300`
 
 Vysvětlení polí:

@@ -1,5 +1,7 @@
 "use client";
 
+import { isSafeAnalyticsContext } from "./tracking-boundary";
+
 export function isGoogleAdsConfigured() {
   return (
     process.env.NEXT_PUBLIC_GOOGLE_ADS_ENABLED === "true" &&
@@ -33,6 +35,7 @@ type ShouldInitializeGoogleAdsTrackingOptions = {
 export function shouldInitializeGoogleAdsTracking(
   pathname: string,
   options?: ShouldInitializeGoogleAdsTrackingOptions,
+  searchParams?: { forEach(callback: (value: string, key: string) => void): void } | null,
 ) {
-  return !options?.disabled && shouldInitializeGoogleAds(pathname);
+  return !options?.disabled && shouldInitializeGoogleAds(pathname) && isSafeAnalyticsContext(pathname, searchParams);
 }

@@ -77,6 +77,16 @@ test("shouldInitializeMatomoTracking keeps existing admin route protection", () 
   assert.equal(shouldTrackMatomoPath("/admin"), false);
 });
 
+test("analytika se nenačte na citlivých voucherových URL ani při SPA navigaci", () => {
+  setMatomoConfigured();
+  const voucherParams = new URLSearchParams("voucher=SYNTHETIC-VOUCHER");
+  const verificationParams = new URLSearchParams("code=SYNTHETIC-VOUCHER");
+
+  assert.equal(shouldInitializeMatomoTracking("/rezervace", {}, voucherParams), false);
+  assert.equal(shouldInitializeMatomoTracking("/vouchery/overeni", {}, verificationParams), false);
+  assert.equal(shouldInitializeMatomoTracking("/rezervace", {}, new URLSearchParams("source=voucher")), true);
+});
+
 test("claimMatomoPageview deduplicates one navigation but tracks a return from an untracked route", () => {
   setMockWindow({});
 

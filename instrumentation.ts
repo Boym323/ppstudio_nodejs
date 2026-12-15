@@ -80,6 +80,13 @@ function truncate(value: string, maxLength: number) {
   return value.length > maxLength ? `${value.slice(0, maxLength)}...` : value;
 }
 
+function sanitizeDiagnosticText(value: string) {
+  return value
+    .replace(/([?&](?:code|voucher|token|token_auth|email|e-mail|phone|telefon)=)[^&#\s]*/gi, "$1[redacted]")
+    .replace(/\bPP-\d{4}-[A-Z2-9]{6}\b/gi, "[voucher-redacted]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email-redacted]");
+}
+
 function sanitizeTokenPath(path: string) {
   const [rawPathname] = path.split("?");
 
@@ -267,15 +274,15 @@ function getErrorDetails(error: unknown) {
 
     return {
       name: error.name,
-      message: error.message,
+      message: sanitizeDiagnosticText(error.message),
       digest: errorWithDigest.digest,
-      stack: error.stack ? truncate(error.stack, 4000) : undefined,
+      stack: error.stack ? truncate(sanitizeDiagnosticText(error.stack), 4000) : undefined,
     };
   }
 
   return {
     name: "UnknownError",
-    message: typeof error === "string" ? error : "Unknown request error",
+    message: typeof error === "string" ? sanitizeDiagnosticText(error) : "Unknown request error",
     digest: undefined,
     stack: undefined,
   };

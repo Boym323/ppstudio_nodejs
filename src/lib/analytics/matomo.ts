@@ -54,7 +54,6 @@ export type DashboardAnalytics = {
   };
 };
 
-const MATOMO_REVALIDATE_SECONDS = 300;
 const BOOKING_GOAL_ID = "1";
 const BOOKING_EVENT_CATEGORY = "Rezervace";
 const DASHBOARD_ANALYTICS_PERIOD_LABEL = "Dnes";
@@ -160,7 +159,6 @@ function buildMatomoApiUrl(
     apiUrl.searchParams.set("period", "day");
     apiUrl.searchParams.set("date", "today");
     apiUrl.searchParams.set("format", "JSON");
-    apiUrl.searchParams.set("token_auth", config.authToken);
     for (const [key, value] of Object.entries(extraSearchParams ?? {})) {
       apiUrl.searchParams.set(key, value);
     }
@@ -249,14 +247,18 @@ async function fetchMatomoJsonRaw(
   extraSearchParams?: Record<string, string>,
 ) {
   const url = buildMatomoApiUrl(method, extraSearchParams);
+  const config = getMatomoConfig();
 
-  if (!url) {
+  if (!url || !config) {
     return null;
   }
 
   try {
     const response = await fetch(url, {
-      next: { revalidate: MATOMO_REVALIDATE_SECONDS },
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams({ token_auth: config.authToken }),
+      cache: "no-store",
     });
 
     if (!response.ok) {

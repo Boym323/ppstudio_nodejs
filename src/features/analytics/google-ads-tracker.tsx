@@ -22,7 +22,7 @@ export function GoogleAdsTracker({ disabled = false }: GoogleAdsTrackerProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tagId = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
-  const shouldInitialize = isGoogleAdsConfigured() && shouldInitializeGoogleAdsTracking(pathname, { disabled });
+  const shouldInitialize = isGoogleAdsConfigured() && shouldInitializeGoogleAdsTracking(pathname, { disabled }, searchParams);
   const trackedPathRef = useRef(buildSafeMatomoPath(pathname, searchParams));
 
   useEffect(() => {
