@@ -73,9 +73,9 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
       await page.getByRole("button", { name: "Uložit", exact: true }).click();
       await expect(page.getByText(/Kategorie byla mezitím změněna/)).toBeVisible();
       await expect(description).toHaveValue("Rozepsaný popis kategorie.");
-      await page.getByRole("button", { name: "Načíst aktuální stav" }).click();
+      await page.getByRole("button", { name: "Načíst aktuální stav" }).click({ noWaitAfter: true });
       await expect(page.getByRole("textbox", { name: "Název kategorie" })).toHaveValue(`Novější ${runId}`);
-      await expect(page.getByText("Neaktivní")).toBeVisible();
+      await expect(page.getByText("Skrytá")).toBeVisible();
     } finally {
       await prisma.serviceCategory.delete({ where: { id: category.id } });
       await cleanupE2eData(runId);
