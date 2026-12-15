@@ -184,38 +184,6 @@ dbTest("katalog zohlední sousední DRAFT a změnu jeho stavu", async () => {
   }
 });
 
-dbTest("katalog blokuje DRAFT překrývající samotnou službu", async () => {
-  const { prisma, getPublicBookingCatalog } = await loadModules();
-  const suffix = randomUUID().slice(0, 8);
-  const localDate = await findIsolatedPublicQueryLocalDate(prisma);
-  const category = await prisma.serviceCategory.create({ data: {
-    name: `Service overlap ${suffix}`, slug: `service-overlap-${suffix}`, isActive: true,
-  } });
-  const service = await prisma.service.create({ data: {
-    categoryId: category.id, name: `Service overlap ${suffix}`, slug: `service-overlap-${suffix}`,
-    durationMinutes: 60, cleanupMinutes: 0, isActive: true, isPubliclyBookable: true,
-  } });
-  const [published, draft] = await prisma.availabilitySlot.createManyAndReturn({ data: [
-    { startsAt: at(localDate, "09:00"), endsAt: at(localDate, "14:00"), status: AvailabilitySlotStatus.PUBLISHED },
-    { startsAt: at(localDate, "11:00"), endsAt: at(localDate, "11:30"), status: AvailabilitySlotStatus.DRAFT },
-  ] });
-  try {
-    const catalog = await getPublicBookingCatalog();
-    const slot = catalog.slots.find((item) => item.id === published.id);
-    assert.ok(slot);
-    const options = buildSlotTimeOptions(slot, 60, 0);
-    const disabled = (time: string) => options.find((option) => option.startsAt === at(localDate, time).toISOString())?.isDisabled;
-
-    assert.equal(disabled("10:00"), false, "rezervace končící na začátku DRAFT zůstává dostupná");
-    assert.equal(disabled("10:30"), true, "DRAFT překrývá dobu samotné služby");
-    assert.equal(disabled("11:30"), false, "rezervace začínající na konci DRAFT zůstává dostupná");
-  } finally {
-    await prisma.availabilitySlot.deleteMany({ where: { id: { in: [published.id, draft.id] } } });
-    await prisma.service.delete({ where: { id: service.id } });
-    await prisma.serviceCategory.delete({ where: { id: category.id } });
-  }
-});
-
 dbTest("katalog načte DRAFT i aktivní rezervaci za horizontem až do konce slotu s úklidem", async () => {
   const { prisma, getBookingAvailabilityCatalog } = await loadModules();
   const localDate = await findIsolatedPublicQueryLocalDate(prisma);

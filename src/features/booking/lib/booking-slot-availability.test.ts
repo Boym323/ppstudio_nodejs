@@ -118,7 +118,7 @@ describe("buildSlotTimeOptions", () => {
     const disabled = (time: string) => options.find((option) => option.startsAt === `2026-06-10T${time}:00.000Z`)?.isDisabled;
     assert.equal(disabled("09:30"), false);
     assert.equal(disabled("10:00"), true);
-    assert.equal(disabled("10:30"), true);
+    assert.equal(disabled("10:30"), true, "interní DRAFT překrývá dobu samotné služby");
     assert.equal(disabled("11:30"), false);
     assert.equal(buildSlotTimeOptions(slot, 60, 0).find((option) => option.startsAt === "2026-06-10T10:00:00.000Z")?.isDisabled, false);
   });

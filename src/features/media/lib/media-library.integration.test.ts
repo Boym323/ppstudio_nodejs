@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -14,10 +14,19 @@ process.env.ADMIN_OWNER_EMAIL ??= 'owner@example.com';
 process.env.EMAIL_DELIVERY_MODE ??= 'log';
 
 const dbTest = process.env.RUN_DB_INTEGRATION_TESTS === '1' ? test : test.skip;
+const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-library-suite-'));
+process.env.MEDIA_STORAGE_ROOT = storageRoot;
+
+async function resetStorageRoot() {
+  await rm(storageRoot, { recursive: true, force: true });
+  await mkdir(storageRoot, { recursive: true });
+}
+
+test.after(async () => {
+  await rm(storageRoot, { recursive: true, force: true });
+});
 
 dbTest('použitý asset nelze smazat a neúspěšný replace zachová původní ID', async () => {
-  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-library-'));
-  process.env.MEDIA_STORAGE_ROOT = storageRoot;
   const [{ prisma }, { ensureSiteSettings }, { createMedia, deleteMedia, replaceMediaAsset }] = await Promise.all([
     import('@/lib/prisma'),
     import('@/lib/site-settings'),
@@ -54,13 +63,11 @@ dbTest('použitý asset nelze smazat a neúspěšný replace zachová původní 
   } finally {
     await prisma.siteSettings.update({ where: { id: settings.id }, data: { voucherPdfLogoMediaId: null } });
     await prisma.mediaAsset.deleteMany({ where: { id: asset.id } });
-    await rm(storageRoot, { recursive: true, force: true });
+    await resetStorageRoot();
   }
 });
 
 dbTest('souběžná změna publikace a metadat přežije přípravu náhrady média', async () => {
-  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-replace-race-'));
-  process.env.MEDIA_STORAGE_ROOT = storageRoot;
   const [{ prisma }, { localMediaStorage }, { createMedia, replaceMediaAsset, updateMedia }] = await Promise.all([
     import('@/lib/prisma'),
     import('@/lib/media/local-media-storage'),
@@ -96,13 +103,11 @@ dbTest('souběžná změna publikace a metadat přežije přípravu náhrady mé
     releasePreparation();
     localMediaStorage.writeFile = originalWrite;
     await prisma.mediaAsset.deleteMany({ where: { id: asset.id } });
-    await rm(storageRoot, { recursive: true, force: true });
+    await resetStorageRoot();
   }
 });
 
 dbTest('nadlimitní obrázek je odmítnut před zápisem souboru nebo DB záznamu', async () => {
-  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-upload-limit-'));
-  process.env.MEDIA_STORAGE_ROOT = storageRoot;
   const [{ prisma }, { localMediaStorage }, { createMedia }] = await Promise.all([
     import('@/lib/prisma'),
     import('@/lib/media/local-media-storage'),
@@ -116,13 +121,11 @@ dbTest('nadlimitní obrázek je odmítnut před zápisem souboru nebo DB záznam
     assert.equal(await prisma.mediaAsset.count(), before);
     assert.deepEqual(await localMediaStorage.listFiles(), []);
   } finally {
-    await rm(storageRoot, { recursive: true, force: true });
+    await resetStorageRoot();
   }
 });
 
 dbTest('dvě souběžné náhrady ponechají pouze aktivní sadu souborů', async () => {
-  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-double-replace-'));
-  process.env.MEDIA_STORAGE_ROOT = storageRoot;
   const [{ prisma }, { localMediaStorage }, { createMedia, replaceMediaAsset }] = await Promise.all([
     import('@/lib/prisma'),
     import('@/lib/media/local-media-storage'),
@@ -157,13 +160,11 @@ dbTest('dvě souběžné náhrady ponechají pouze aktivní sadu souborů', asyn
     release();
     localMediaStorage.writeFile = originalWrite;
     await prisma.mediaAsset.deleteMany({ where: { id: original.id } });
-    await rm(storageRoot, { recursive: true, force: true });
+    await resetStorageRoot();
   }
 });
 
 dbTest('smazání vyhraje nad čekající náhradou a staged soubory se uklidí', async () => {
-  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-replace-delete-'));
-  process.env.MEDIA_STORAGE_ROOT = storageRoot;
   const [{ prisma }, { localMediaStorage }, { createMedia, deleteMedia, replaceMediaAsset }] = await Promise.all([
     import('@/lib/prisma'),
     import('@/lib/media/local-media-storage'),
@@ -191,13 +192,11 @@ dbTest('smazání vyhraje nad čekající náhradou a staged soubory se uklidí'
     release();
     localMediaStorage.writeFile = originalWrite;
     await prisma.mediaAsset.deleteMany({ where: { id: original.id } });
-    await rm(storageRoot, { recursive: true, force: true });
+    await resetStorageRoot();
   }
 });
 
 dbTest('selhání storage nebo DB zachová původní média a uklidí staged soubory', async () => {
-  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-replace-failures-'));
-  process.env.MEDIA_STORAGE_ROOT = storageRoot;
   const [{ prisma }, { localMediaStorage }, { createMedia, replaceMediaAsset }] = await Promise.all([
     import('@/lib/prisma'),
     import('@/lib/media/local-media-storage'),
@@ -250,6 +249,6 @@ dbTest('selhání storage nebo DB zachová původní média a uklidí staged sou
   } finally {
     localMediaStorage.writeFile = originalWrite;
     await prisma.mediaAsset.deleteMany({ where: { id: original.id } });
-    await rm(storageRoot, { recursive: true, force: true });
+    await resetStorageRoot();
   }
 });
