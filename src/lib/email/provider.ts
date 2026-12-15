@@ -173,6 +173,10 @@ export async function sendEmail(message: EmailDeliveryMessage): Promise<EmailDel
   const subject = sanitizeEmailHeaderValue(message.subject, "E-mail subject");
   const transport = message.transport ?? getConfiguredEmailTransport();
 
+  if (transport !== "log" && env.EMAIL_DELIVERY_MODE !== "background") {
+    throw new Error("Externí e-mailový transport je povolen pouze v režimu EMAIL_DELIVERY_MODE=background.");
+  }
+
   if (transport === "log") {
     const messageId = `log-${Date.now()}`;
     const subjectLog = anonymizeEmailSubject(subject);
