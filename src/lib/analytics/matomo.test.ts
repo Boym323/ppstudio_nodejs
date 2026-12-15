@@ -332,3 +332,26 @@ test("chybné JSON a nevalidní referrery jsou nedostupné a nevyrobí pořadí 
   assert.equal(data.topSource, "");
   assert.deepEqual(data.sources, []);
 });
+
+test("výpadek souhrnného reportu zdrojů zachová nezávislé návštěvy a konverze", async () => {
+  global.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input.toString());
+    const method = url.searchParams.get("method");
+    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ nb_visits: 0 });
+    if (method === "VisitsSummary.get") return Response.json({ nb_visits: 9 });
+    if (method === "Goals.get") return Response.json({ nb_conversions: 2, conversion_rate: 22.22, revenue: 0 });
+    if (method === "Actions.getPageUrls") return Response.json([]);
+    if (method === "Referrers.getReferrerType") return new Response("upstream failure", { status: 503 });
+    return Response.json([]);
+  }) as typeof fetch;
+  const { getDashboardAnalytics } = await import("./matomo");
+  const data = await getDashboardAnalytics();
+  assert.equal(data.reportingStatus, "partial");
+  assert.equal(data.visitsAvailable, true);
+  assert.equal(data.visits, 9);
+  assert.equal(data.conversions, 2);
+  assert.equal(data.conversionRate, 22.22);
+  assert.equal(data.sourcesAvailable, false);
+  assert.equal(data.topSource, "");
+  assert.deepEqual(data.sources, []);
+});
