@@ -1,6 +1,7 @@
 import { withUtcPostgresTimezone } from "../src/lib/postgres-utc.ts";
 import "dotenv/config";
 import { Client } from "pg";
+import { assertTestDatabaseIdentity } from "../src/test/test-database-safety.mjs";
 
 function parseArgs(argv) {
   const valueAfter = (name) => {
@@ -39,6 +40,8 @@ async function loadCounts(client) {
   const counts = await client.query(`
     SELECT
       (SELECT COUNT(*)::int FROM "Booking") AS bookings,
+      (SELECT COUNT(*)::int FROM "BookingPayment") AS booking_payments,
+      (SELECT COUNT(*)::int FROM "VoucherRedemption" WHERE "bookingId" IS NOT NULL) AS voucher_redemptions,
       (SELECT COUNT(*)::int FROM "AvailabilitySlot") AS availability_slots,
       (SELECT COUNT(*)::int FROM "AvailabilitySlotService") AS availability_slot_services,
       (SELECT COUNT(*)::int FROM "BookingActionToken") AS booking_action_tokens,
@@ -81,6 +84,8 @@ async function deleteBookingData(client, expectedCounts) {
         "AvailabilitySlot",
         "AvailabilitySlotService",
         "Booking",
+        "BookingPayment",
+        "VoucherRedemption",
         "BookingActionToken",
         "BookingRescheduleLog",
         "BookingStatusHistory",
@@ -93,6 +98,8 @@ async function deleteBookingData(client, expectedCounts) {
     const counts = await loadCounts(client);
     const actual = {
       bookings: counts.bookings,
+      booking_payments: counts.booking_payments,
+      voucher_redemptions: counts.voucher_redemptions,
       availability_slots: counts.availability_slots,
       availability_slot_services: counts.availability_slot_services,
       booking_action_tokens: counts.booking_action_tokens,
@@ -102,6 +109,7 @@ async function deleteBookingData(client, expectedCounts) {
       related_submission_logs: counts.related_submission_logs,
     };
     verifyExpectedCounts(actual, expectedCounts);
+    if (counts.voucher_redemptions > 0) throw new Error("Reset odmítnut: existuje navázané voucherové čerpání; zůstatek ani historii nelze bezpečně obnovit tímto skriptem.");
 
     const deleted = {};
 
@@ -161,6 +169,8 @@ async function main() {
     exitWithError('Ostrý běh vyžaduje --test-database <název> a --expect-counts \'{"bookings":0,"availability_slots":0}\'.');
   }
 
+  if (confirm && !dryRun) await assertTestDatabaseIdentity(process.env);
+
   const client = new Client({
     connectionString: withUtcPostgresTimezone(process.env.DATABASE_URL),
   });
@@ -193,6 +203,8 @@ async function main() {
 
     console.log("Booking cleanup summary:");
     console.log(formatCount("rezervace", counts.bookings));
+    console.log(formatCount("platby (kaskádové smazání)", counts.booking_payments));
+    console.log(formatCount("navázaná voucherová čerpání (blokují reset)", counts.voucher_redemptions));
     console.log(formatCount("sloty", counts.availability_slots));
     console.log(formatCount("vazby slot-služba", counts.availability_slot_services));
     console.log(formatCount("booking tokeny", counts.booking_action_tokens));

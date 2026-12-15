@@ -1,11 +1,14 @@
 import { withUtcPostgresTimezone } from "../src/lib/postgres-utc.ts";
 import "dotenv/config";
 import { Client } from "pg";
+import { assertServiceWriteTarget } from "./service-write-safety.mjs";
 
 function parseArgs(argv) {
-  return {
-    apply: argv.includes("--apply"),
-  };
+  const targetIndex = argv.indexOf("--confirm-target");
+  const confirmTarget = targetIndex >= 0 ? argv[targetIndex + 1] : undefined;
+  if (targetIndex >= 0 && (!confirmTarget || confirmTarget.startsWith("--"))) throw new Error("Chybí --confirm-target.");
+  if (argv.some((value, index) => !["--apply", "--confirm-target"].includes(value) && !(targetIndex >= 0 && index === targetIndex + 1))) throw new Error("Neznámý argument.");
+  return { apply: argv.includes("--apply"), confirmTarget };
 }
 
 function exitWithError(message, details) {
@@ -275,7 +278,8 @@ async function main() {
     exitWithError("DATABASE_URL není nastavené. Repair legacy chained slots nelze spustit.");
   }
 
-  const { apply } = parseArgs(process.argv.slice(2));
+  const { apply, confirmTarget } = parseArgs(process.argv.slice(2));
+  if (apply) await assertServiceWriteTarget(process.env, confirmTarget);
   const client = new Client({
     connectionString: withUtcPostgresTimezone(process.env.DATABASE_URL),
   });
@@ -314,7 +318,7 @@ async function main() {
     if (!apply) {
       console.log("");
       console.log("Dry run only, nic nebylo změněno.");
-      console.log("Pro skutečný repair spusť: node scripts/repair-legacy-chained-slots.mjs --apply");
+      console.log("Pro skutečný repair spusť: node scripts/repair-legacy-chained-slots.mjs --apply --confirm-target host:port/database/public");
       return;
     }
 

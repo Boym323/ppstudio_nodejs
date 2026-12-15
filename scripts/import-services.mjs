@@ -1,5 +1,6 @@
 import { withUtcPostgresTimezone } from "../src/lib/postgres-utc.ts";
 import 'dotenv/config';
+import { assertServiceWriteTarget } from "./service-write-safety.mjs";
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -43,28 +44,24 @@ const importSchema = z.object({
 });
 
 function parseArgs(argv) {
-  const args = {
-    file: null,
-    dryRun: false,
-  };
-
+  let file = null;
+  let apply = false;
+  let dryRun = false;
+  let confirmTarget;
   for (let i = 0; i < argv.length; i += 1) {
     const value = argv[i];
-    if (value === '--dry-run') {
-      args.dryRun = true;
-      continue;
-    }
-    if (value === '--file') {
-      args.file = argv[i + 1] ?? null;
-      i += 1;
-      continue;
-    }
-    if (!args.file && !value.startsWith('--')) {
-      args.file = value;
-    }
+    if (value === "--apply") apply = true;
+    else if (value === "--dry-run") dryRun = true;
+    else if (value === "--file" || value === "--confirm-target") {
+      const next = argv[++i];
+      if (!next || next.startsWith("--")) throw new Error(`Chybí hodnota argumentu ${value}.`);
+      if (value === "--file") file = next;
+      else confirmTarget = next;
+    } else if (!file && !value.startsWith("-")) file = value;
+    else throw new Error(`Neznámý argument: ${value}`);
   }
-
-  return args;
+  if (apply && dryRun) throw new Error("Nelze kombinovat --apply a --dry-run.");
+  return { file, dryRun: !apply, confirmTarget };
 }
 
 async function loadImportFile(filePath) {
@@ -75,14 +72,14 @@ async function loadImportFile(filePath) {
 }
 
 async function main() {
-  const { file, dryRun } = parseArgs(process.argv.slice(2));
+  const { file, dryRun, confirmTarget } = parseArgs(process.argv.slice(2));
 
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is missing.');
   }
 
   if (!file) {
-    console.error('Použití: node scripts/import-services.mjs --file <soubor.json> [--dry-run]');
+    console.error('Použití: node scripts/import-services.mjs --file <soubor.json> [--dry-run | --apply --confirm-target host:port/database/public]');
     process.exitCode = 1;
     return;
   }
@@ -146,6 +143,7 @@ async function main() {
       return;
     }
 
+    await assertServiceWriteTarget(process.env, confirmTarget);
     await prisma.$transaction(async (tx) => {
       for (const category of categoryRows) {
         await tx.serviceCategory.upsert({

@@ -14,6 +14,8 @@ Formát je inspirovaný Keep a Changelog.
 
 - Pozvaný OWNER bez nastaveného hesla se nezapočítává do ochrany posledního použitelného účtu; neznámý administrační scope je odmítnut.
 
+- Servisní importy a opravy vyžadují výslovné potvrzení cílové DB, mazání testovacích rezervací kontroluje finanční vazby a náhledy e-mailů ve výchozím stavu nic neodesílají.
+
 ## [3.45.0] - 2026-12-13
 
 ### Změněno
