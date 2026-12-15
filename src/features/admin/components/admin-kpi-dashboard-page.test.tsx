@@ -17,8 +17,10 @@ process.env.ADMIN_STAFF_EMAIL ??= "salon@example.com";
 process.env.ADMIN_STAFF_PASSWORD ??= "salon-password";
 
 let AdminKpiDashboardPage: typeof import("./admin-kpi-dashboard-page")["AdminKpiDashboardPage"];
+let KpiPeriodFilter: typeof import("./kpi-period-filter")["KpiPeriodFilter"];
 before(async () => {
   ({ AdminKpiDashboardPage } = await import("./admin-kpi-dashboard-page"));
+  ({ KpiPeriodFilter } = await import("./kpi-period-filter"));
 });
 
 function metric(value: number, previousValue = 0): KpiMetric {
@@ -57,6 +59,14 @@ test("chybějící jmenovatel nezobrazuje nulovou obsazenost, útratu ani míru 
     assert.doesNotMatch(content, /Oproti předchozímu období/);
   }
   assert.match(html, /Srovnání: 1\. 9\. 2026–2\. 9\. 2026/);
+});
+
+test("vlastní období UI omezuje podporované datumy a počet dní", () => {
+  const html = renderToStaticMarkup(<KpiPeriodFilter path="/admin/statistiky" activePeriod="custom" rangeLabel="Vlastní období" initialFrom="2026-01-01" initialTo="2026-12-31" />);
+  assert.match(html, /min="2000-01-01"/);
+  assert.match(html, /max="2099-12-31"/);
+  assert.match(html, /name="dateFrom"/);
+  assert.match(html, /name="dateTo"/);
 });
 
 test("obsazenost ukazuje hodiny a desetinné procentní body bez hodnocení lepší či horší", () => {

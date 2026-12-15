@@ -30,6 +30,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- KPI přijímají vlastní období nejvýše 366 dní v podporovaných letech 2000–2099; neplatný rozsah se oznámí bez načtení jiného období a časové řady mají bezpečný limit.
 - Opakovaný pokus e-mailu používá uložený obsah včetně odesílatele a příloh; po nejistém ACK se zpráva neposílá znovu mimo bezpečné deduplikační okno Resend ani přes SMTP bez idempotence.
 - E-mailový worker obnovuje uložené nespárované Resend webhooky, pravidelně zapisuje heartbeat a mezi jednotlivými zprávami plánuje připomínky; diagnostika odděluje splatnou frontu od budoucích retry.
 - Voucherový e-mail se před odesláním znovu autorizuje podle aktuálního stavu a platnosti poukazu; storno, expirace nebo vyčerpání zruší čekající zprávu bez provider volání.

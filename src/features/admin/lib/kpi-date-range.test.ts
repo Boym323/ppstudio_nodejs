@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getKpiDateKey, getKpiDateRanges, getKpiPercentChange, getPragueCalendarDayCount, usesMonthlyKpiBuckets } from "./kpi-date-range";
+import { getKpiDateKey, getKpiDateRanges, getKpiPercentChange, getKpiSeriesPeriodStarts, getPragueCalendarDayCount, KpiDateRangeError, usesMonthlyKpiBuckets } from "./kpi-date-range";
 
 test("KPI tento měsíc porovnává se stejnou částí minulého měsíce", () => {
   const { current, previous } = getKpiDateRanges({}, new Date("2026-07-16T10:00:00.000Z"));
@@ -75,4 +75,25 @@ test("hranice 62 dní používá pražské kalendářní dny i přes podzimní D
   assert.equal(usesMonthlyKpiBuckets(daily), false);
   assert.equal(getPragueCalendarDayCount(monthly.start, monthly.end), 63);
   assert.equal(usesMonthlyKpiBuckets(monthly), true);
+});
+
+test("vlastní KPI rozsah přijme rok i přestupný den a odmítne extrémní či chybná data", () => {
+  assert.equal(getPragueCalendarDayCount(getKpiDateRanges({ period: "custom", dateFrom: "2024-01-01", dateTo: "2024-12-31" }).current.start, getKpiDateRanges({ period: "custom", dateFrom: "2024-01-01", dateTo: "2024-12-31" }).current.end), 366);
+  const leapDay = getKpiDateRanges({ period: "custom", dateFrom: "2024-02-29", dateTo: "2024-02-29" }).current;
+  assert.equal(getPragueCalendarDayCount(leapDay.start, leapDay.end), 1);
+  for (const input of [
+    { period: "custom", dateFrom: "1900-01-01", dateTo: "1900-01-02" },
+    { period: "custom", dateFrom: "2024-01-01", dateTo: "2025-01-01" },
+    { period: "custom", dateFrom: "2026-02-30", dateTo: "2026-03-01" },
+    { period: "custom", dateFrom: "2026-01-01" },
+    { period: "this_month", dateFrom: ["2026-01-01", "2026-01-02"] },
+  ]) assert.throws(() => getKpiDateRanges(input), KpiDateRangeError);
+});
+
+test("grafové řady mají horní mez a postupují pražskými dny přes DST", () => {
+  const { current } = getKpiDateRanges({ period: "custom", dateFrom: "2024-01-01", dateTo: "2024-12-31" });
+  const starts = getKpiSeriesPeriodStarts(current, false);
+  assert.equal(starts.length, 366);
+  assert.ok(starts.every((value, index) => index === 0 || value > starts[index - 1]!));
+  assert.equal(starts.length, getPragueCalendarDayCount(current.start, current.end));
 });

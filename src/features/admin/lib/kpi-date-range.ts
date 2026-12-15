@@ -3,6 +3,9 @@ import { z } from "zod";
 import { type KpiDateRange, type KpiPeriod } from "@/features/admin/types/kpi-dashboard";
 
 const periods = ["this_month", "last_month", "next_month", "last_30_days", "this_year", "custom"] as const;
+export const KPI_MAX_RANGE_DAYS = 366;
+export const KPI_MIN_DATE = "2000-01-01";
+export const KPI_MAX_DATE = "2099-12-31";
 export const kpiSearchParamsSchema = z.object({
   period: z.enum(periods).optional(),
   dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -60,7 +63,8 @@ function parseCalendarDate(value: string) {
 
 export function getKpiDateRanges(input: unknown, now = new Date()) {
   const parsed = kpiSearchParamsSchema.safeParse(input);
-  const params = parsed.success ? parsed.data : {};
+  if (!parsed.success) throw new KpiDateRangeError("Zadané období má neplatný formát.");
+  const params = parsed.data;
   const period = params.period ?? "this_month";
   const today = getPragueDateParts(now);
   const todayStart = getPragueMidnight(today.year, today.month, today.day);
@@ -79,14 +83,26 @@ export function getKpiDateRanges(input: unknown, now = new Date()) {
   } else if (period === "custom" && params.dateFrom && params.dateTo) {
     const from = parseCalendarDate(params.dateFrom);
     const to = parseCalendarDate(params.dateTo);
-    const start = from ? getPragueMidnight(from.year, from.month, from.day) : null;
-    const end = to ? addPragueCalendarDays(getPragueMidnight(to.year, to.month, to.day), 1) : null;
-    current = start && end && end > start ? range(start, end, "Vlastní období", period) : range(getPragueMidnight(today.year, today.month, 1), addPragueCalendarDays(todayStart, 1), "Tento měsíc", "this_month");
+    if (!from || !to || params.dateFrom < KPI_MIN_DATE || params.dateTo > KPI_MAX_DATE) {
+      throw new KpiDateRangeError(`Podporovaná data jsou ${KPI_MIN_DATE} až ${KPI_MAX_DATE}.`);
+    }
+    const start = getPragueMidnight(from.year, from.month, from.day);
+    const end = addPragueCalendarDays(getPragueMidnight(to.year, to.month, to.day), 1);
+    const days = getPragueCalendarDayCount(start, end);
+    if (days < 1 || days > KPI_MAX_RANGE_DAYS) {
+      throw new KpiDateRangeError(`Vlastní období může obsahovat nejvýše ${KPI_MAX_RANGE_DAYS} dní.`);
+    }
+    current = range(start, end, "Vlastní období", period);
+  } else if (period === "custom") {
+    throw new KpiDateRangeError("Pro vlastní období zadejte obě data.");
   } else {
     current = range(getPragueMidnight(today.year, today.month, 1), addPragueCalendarDays(todayStart, 1), "Tento měsíc", "this_month");
   }
 
   const calendarDays = getPragueCalendarDayCount(current.start, current.end);
+  if (calendarDays < 1 || calendarDays > KPI_MAX_RANGE_DAYS) {
+    throw new KpiDateRangeError(`Zvolené období může obsahovat nejvýše ${KPI_MAX_RANGE_DAYS} dní.`);
+  }
   const currentStart = getPragueDateParts(current.start);
   if (current.period === "this_month") {
     const previousStart = getPragueMidnight(currentStart.year, currentStart.month - 1, 1);
@@ -118,14 +134,23 @@ export function getKpiPeriodStart(value: Date, monthly: boolean) {
 export function getKpiSeriesPeriodStarts(range: KpiDateRange, monthly: boolean) {
   const periods: Date[] = [];
   let cursor = getKpiPeriodStart(range.start, monthly);
-  while (cursor < range.end) {
+  while (cursor < range.end && periods.length < KPI_MAX_RANGE_DAYS) {
     periods.push(cursor);
     const parts = getPragueDateParts(cursor);
     cursor = monthly
       ? getPragueMidnight(parts.year, parts.month + 1, 1)
       : addPragueCalendarDays(cursor, 1);
+    if (cursor <= periods[periods.length - 1]) throw new KpiDateRangeError("Výpočet časových bodů se nezvyšuje.");
   }
+  if (cursor < range.end) throw new KpiDateRangeError("Zvolené období překračuje limit grafu.");
   return periods;
+}
+
+export class KpiDateRangeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "KpiDateRangeError";
+  }
 }
 
 /** Interval očekávaných tržeb je průnik zvoleného období a budoucnosti. */
