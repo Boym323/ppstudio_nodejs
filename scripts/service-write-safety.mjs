@@ -1,6 +1,8 @@
 /** @typedef {Readonly<Record<string, string | undefined>>} ServiceWriteEnvironment */
 import { lookup } from "node:dns/promises";
 
+const normalizeAddress = (address) => address.replace(/^\[|\]$/g, "").replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i, "$1");
+
 /** @param {ServiceWriteEnvironment} env
  * @param {string | null | undefined} confirmation */
 export function requireServiceWriteTarget(env, confirmation) {
@@ -28,6 +30,8 @@ export async function assertServiceWriteTarget(env, confirmation) {
   const expected = requireServiceWriteTarget(env, confirmation);
   const { Client } = await import("pg");
   const client = new Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 5000, query_timeout: 5000 });
+  const target = new URL(env.DATABASE_URL);
+  const resolvedAddresses = new Set((await lookup(target.hostname, { all: true })).map(({ address }) => normalizeAddress(address)));
   try {
     await client.connect();
     const result = await client.query(`
@@ -39,17 +43,14 @@ export async function assertServiceWriteTarget(env, confirmation) {
         inet_server_port() AS server_port
     `);
     const actual = result.rows[0];
-    const target = new URL(env.DATABASE_URL);
-    const addresses = await lookup(target.hostname, { all: true });
-    const resolvedAddresses = new Set(addresses.map(({ address }) => address.replace(/^\[|\]$/g, "")));
-    const serverAddress = actual?.server_address?.replace(/^\[|\]$/g, "");
+    const peerAddress = normalizeAddress(client.connection.stream.remoteAddress ?? "");
     if (!actual
       || actual.database !== expected.database
       || actual.schema !== expected.schema
       || actual.username !== expected.username
       || actual.session_username !== expected.username
-      || !serverAddress
-      || !resolvedAddresses.has(serverAddress)
+      || !actual.server_address
+      || !resolvedAddresses.has(peerAddress)
       || actual.server_port !== Number(target.port || 5432)) {
       throw new Error("Připojená databáze neodpovídá potvrzenému cíli.");
     }

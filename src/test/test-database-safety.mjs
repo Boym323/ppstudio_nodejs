@@ -2,6 +2,7 @@
 import { lookup } from "node:dns/promises";
 
 const isLoopback = (hostname) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+const normalizeAddress = (address) => address.replace(/^\[|\]$/g, "").replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i, "$1");
 /** @param {TestEnvironment} env */
 const isProjectCi = (env) => env.CI === "true"
   && env.GITHUB_ACTIONS === "true"
@@ -63,6 +64,8 @@ export async function assertTestDatabaseIdentity(env) {
     connectionTimeoutMillis: 5000,
     query_timeout: 5000,
   });
+  const target = new URL(env.DATABASE_URL);
+  const resolvedAddresses = new Set((await lookup(target.hostname, { all: true })).map(({ address }) => normalizeAddress(address)));
   try {
     await client.connect();
     const result = await client.query(`
@@ -74,17 +77,15 @@ export async function assertTestDatabaseIdentity(env) {
         inet_server_port() AS server_port
     `);
     const actual = result.rows[0];
-    const addresses = await lookup(new URL(env.DATABASE_URL).hostname, { all: true });
-    const resolvedAddresses = new Set(addresses.map(({ address }) => address.replace(/^\[|\]$/g, "")));
-    const serverAddress = actual?.server_address?.replace(/^\[|\]$/g, "");
-    const expectedPort = Number(new URL(env.DATABASE_URL).port || 5432);
+    const peerAddress = normalizeAddress(client.connection.stream.remoteAddress ?? "");
+    const expectedPort = Number(target.port || 5432);
     if (!actual
       || actual.database !== expected.database
       || actual.schema !== expected.schema
       || actual.username !== expected.username
       || actual.session_username !== expected.username
-      || !serverAddress
-      || !resolvedAddresses.has(serverAddress)
+      || !actual.server_address
+      || !resolvedAddresses.has(peerAddress)
       || actual.server_port !== expectedPort) {
       throw new Error("Identita DB testů neodpovídá povolenému cíli.");
     }
