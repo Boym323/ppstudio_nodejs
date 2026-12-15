@@ -15,7 +15,7 @@ process.env.EMAIL_DELIVERY_MODE ??= "log";
 
 const cookieName = "ppstudio-admin-session";
 
-async function createValidSessionToken(expiresIn = "1h", sessionStartedAt?: number) {
+async function createValidSessionToken(expiresIn = "10d", sessionStartedAt?: number) {
   const secret = new TextEncoder().encode(process.env.ADMIN_SESSION_SECRET);
   const token = new SignJWT({
     sub: "admin-1",

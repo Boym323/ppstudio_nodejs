@@ -2,11 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildAbsoluteUrl } from "@/lib/http/request-origin";
 import {
   getSessionCookie,
-  refreshAdminSessionToken,
   shouldRefreshSessionToken,
   shouldRejectSessionForAbsoluteAge,
   verifySessionToken,
 } from "@/lib/auth/session-token";
+import { refreshAdminSessionToken } from "@/lib/auth/session";
 
 const ADMIN_LOGIN_PATH = "/admin/prihlaseni";
 const ADMIN_INVITE_PATH_PREFIX = "/admin/pozvanka";

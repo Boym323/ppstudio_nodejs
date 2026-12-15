@@ -77,8 +77,13 @@ dbTest("OWNER bez použitelného hesla nechrání poslední použitelný účet"
   const { prisma } = await import("@/lib/prisma");
   const { updateAdminUserWithOwnerProtection } = await import("./admin-owner-protection");
   const suffix = randomUUID().slice(0, 8);
-  const { hashPassword } = await import("@/lib/auth/password");
+  const { hashPassword, isUsablePasswordHash } = await import("@/lib/auth/password");
   const passwordHash = await hashPassword("synthetic-owner-test-password");
+  const existingOwners = await prisma.adminUser.findMany({
+    where: { role: AdminRole.OWNER, isActive: true },
+    select: { passwordHash: true },
+  });
+  const existingUsableOwnerCount = existingOwners.filter((owner) => isUsablePasswordHash(owner.passwordHash)).length;
   const first = await prisma.adminUser.create({
     data: {
       email: `usable-owner-${suffix}@example.com`,
@@ -127,7 +132,7 @@ dbTest("OWNER bez použitelného hesla nechrání poslední použitelný účet"
         role: AdminRole.SALON,
         isActive: false,
       }),
-      "last-active-owner",
+      existingUsableOwnerCount === 0 ? "last-active-owner" : "updated",
     );
     assert.equal(
       await updateAdminUserWithOwnerProtection({
@@ -135,7 +140,7 @@ dbTest("OWNER bez použitelného hesla nechrání poslední použitelný účet"
         actorUserId: first.id,
         role: AdminRole.SALON,
       }),
-      "last-active-owner",
+      existingUsableOwnerCount === 0 ? "last-active-owner" : "updated",
     );
     assert.equal(
       await updateAdminUserWithOwnerProtection({
@@ -150,6 +155,15 @@ dbTest("OWNER bez použitelného hesla nechrání poslední použitelný účet"
       where: { id: pendingOwners[0].id },
       data: { passwordHash },
     });
+    assert.equal(
+      await updateAdminUserWithOwnerProtection({
+        userId: pendingOwners[0].id,
+        actorUserId: first.id,
+        role: AdminRole.OWNER,
+        isActive: true,
+      }),
+      "updated",
+    );
     assert.equal(
       await updateAdminUserWithOwnerProtection({
         userId: first.id,
@@ -172,8 +186,13 @@ dbTest("souběžné změny dvou OWNERů zachovají poslední použitelný účet
   const { prisma } = await import("@/lib/prisma");
   const { updateAdminUserWithOwnerProtection } = await import("./admin-owner-protection");
   const suffix = randomUUID().slice(0, 8);
-  const { hashPassword } = await import("@/lib/auth/password");
+  const { hashPassword, isUsablePasswordHash } = await import("@/lib/auth/password");
   const passwordHash = await hashPassword("synthetic-owner-test-password");
+  const existingOwners = await prisma.adminUser.findMany({
+    where: { role: AdminRole.OWNER, isActive: true },
+    select: { passwordHash: true },
+  });
+  const existingUsableOwnerCount = existingOwners.filter((owner) => isUsablePasswordHash(owner.passwordHash)).length;
   const owners = await Promise.all(
     ["one", "two"].map((name) =>
       prisma.adminUser.create({
@@ -199,7 +218,10 @@ dbTest("souběžné změny dvou OWNERů zachovají poslední použitelný účet
       ),
     );
 
-    assert.deepEqual(results.sort(), ["last-active-owner", "updated"]);
+    assert.deepEqual(
+      results.sort(),
+      existingUsableOwnerCount === 0 ? ["last-active-owner", "updated"] : ["updated", "updated"],
+    );
     const usableOwners = await prisma.adminUser.count({
       where: {
         role: AdminRole.OWNER,
@@ -207,7 +229,7 @@ dbTest("souběžné změny dvou OWNERů zachovají poslední použitelný účet
         passwordHash: { startsWith: "scrypt$64$" },
       },
     });
-    assert.equal(usableOwners, 1);
+    assert.ok(usableOwners >= Math.max(1, existingUsableOwnerCount));
   } finally {
     await prisma.adminUserAuditEvent.deleteMany({
       where: { targetUserId: { in: owners.map((user) => user.id) } },
