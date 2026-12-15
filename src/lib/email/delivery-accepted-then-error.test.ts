@@ -10,6 +10,7 @@ process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
 test("výpadek DB po přijetí Resend zachová snapshot a opakování používá stejný idempotency klíč", async (t) => {
   const requests: unknown[] = [];
+  let brandingVersion = "first-brand";
   let databaseUnavailable = false;
   const updates: unknown[] = [];
   const log = {
@@ -48,11 +49,19 @@ test("výpadek DB po přijetí Resend zachová snapshot a opakování používá
   };
   t.mock.module("@/lib/prisma", { exports: { prisma: db } });
   t.mock.module("@/lib/email/templates", { exports: {
-    renderEmailTemplate: async () => ({ subject: "Frozen", text: "Frozen text", html: "<p>Frozen</p>", attachments: [] }),
+    renderEmailTemplate: async () => ({
+      subject: `${brandingVersion} subject`,
+      text: `${brandingVersion} text`,
+      html: `<p>${brandingVersion}</p>`,
+      attachments: [
+        { filename: "booking.ics", content: Buffer.from(`${brandingVersion} calendar`), contentType: "text/calendar" },
+        { filename: "voucher.pdf", content: Buffer.from(`${brandingVersion} pdf`), contentType: "application/pdf" },
+      ],
+    }),
   } });
   t.mock.module("@/lib/email/provider", { exports: {
     getConfiguredEmailTransport: () => "resend",
-    resolveEmailEnvelope: async () => ({ from: "PP Studio <studio@example.com>", replyTo: null }),
+    resolveEmailEnvelope: async () => ({ from: `PP Studio ${brandingVersion} <studio@example.com>`, replyTo: null }),
   } });
   t.mock.module("@/lib/email/retry", { exports: {
     getEmailDeliveryRetryDelayMs: () => 1000,
@@ -75,6 +84,7 @@ test("výpadek DB po přijetí Resend zachová snapshot a opakování používá
     },
   }), /synthetic database outage/);
   databaseUnavailable = false;
+  brandingVersion = "changed-brand-after-outage";
   assert.equal(log.status, EmailLogStatus.PENDING);
   assert.ok(log.deliverySnapshot);
 
@@ -91,4 +101,7 @@ test("výpadek DB po přijetí Resend zachová snapshot a opakování používá
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[0], requests[1]);
   assert.equal((requests[0] as { idempotencyKey: string }).idempotencyKey, `email-log/${log.id}`);
+  assert.deepEqual((requests[0] as { attachments: Array<{ filename: string }> }).attachments.map((item) => item.filename), ["booking.ics", "voucher.pdf"]);
+  assert.equal((requests[0] as { from: string }).from, "PP Studio first-brand <studio@example.com>");
+  assert.match((requests[0] as { text: string }).text, /first-brand/);
 });

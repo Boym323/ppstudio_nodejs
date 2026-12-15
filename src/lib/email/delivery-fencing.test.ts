@@ -8,7 +8,8 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5432/ppst
 process.env.ADMIN_SESSION_SECRET ??= "test-secret-value-with-at-least-32-chars";
 process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
-test("claim převzatý během renderu nesmí zahájit send ne-booking zprávy", async (t) => {
+test("claim převzatý během renderu nesmí zahájit send EXTERNAL ani ADMIN zprávy", async (t) => {
+  let audience: EmailAudience = EmailAudience.EXTERNAL;
   const log = {
     id: "email-log-fenced",
     status: EmailLogStatus.PENDING,
@@ -20,7 +21,7 @@ test("claim převzatý během renderu nesmí zahájit send ne-booking zprávy", 
     processingStartedAt: new Date(),
     processingToken: "old-token",
     type: EmailLogType.GENERIC,
-    audience: EmailAudience.EXTERNAL,
+    get audience() { return audience; },
     bookingId: null,
     communicationGeneration: 1,
     deliverySnapshot: null,
@@ -58,14 +59,19 @@ test("claim převzatý během renderu nesmí zahájit send ne-booking zprávy", 
   } });
 
   const { deliverEmailLog } = await import("./delivery");
-  const result = await deliverEmailLog("email-log-fenced", "old-token", {
-    beforeProviderSend: async () => {
-      log.processingToken = "new-token";
-    },
-  });
+  for (const targetAudience of [EmailAudience.EXTERNAL, EmailAudience.ADMIN]) {
+    audience = targetAudience;
+    const oldToken = `old-${targetAudience}`;
+    log.processingToken = oldToken;
+    const result = await deliverEmailLog("email-log-fenced", oldToken, {
+      beforeProviderSend: async () => {
+        log.processingToken = `new-${targetAudience}`;
+      },
+    });
 
-  assert.deepEqual(result, {
-    status: "skipped",
-    errorMessage: "Claim e-mailu mezitím převzal jiný worker.",
-  });
+    assert.deepEqual(result, {
+      status: "skipped",
+      errorMessage: "Claim e-mailu mezitím převzal jiný worker.",
+    });
+  }
 });
