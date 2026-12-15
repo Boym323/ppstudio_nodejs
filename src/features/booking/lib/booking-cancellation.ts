@@ -27,6 +27,7 @@ import {
   canClientCancelBooking,
   getBookingPolicySettings,
   getEmailBrandingSettings,
+  hasCurrentBookingPolicySettings,
 } from "@/lib/site-settings";
 
 const CANCELLABLE_BOOKING_STATUSES: BookingStatus[] = [
@@ -273,6 +274,13 @@ export async function getPublicCancellationPageState(rawToken: string): Promise<
 }
 
 export async function cancelPublicBookingByToken(rawToken: string): Promise<CancelPublicBookingResult> {
+  if (!(await hasCurrentBookingPolicySettings())) {
+    return {
+      status: "concurrent_modification",
+      message: "Pravidla rezervace se právě ověřují. Zkuste storno znovu za chvíli.",
+    };
+  }
+
   const tokenHash = hashBookingActionToken(rawToken);
   const [bookingPolicy, emailBranding] = await Promise.all([
     getBookingPolicySettings(),

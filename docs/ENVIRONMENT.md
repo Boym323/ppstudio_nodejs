@@ -76,7 +76,7 @@ Stručný runtime přehled prostředí a vazeb na infrastrukturu je v kořenové
 - `RESEND_API_KEY`: API klíč pro odesílání přes Resend REST API.
 - `RESEND_WEBHOOK_SECRET`: signing secret pro verifikaci webhooku `POST /api/webhooks/resend`.
 - `MEDIA_STORAGE_ROOT`: volitelná absolutní cesta k lokálnímu root adresáři pro nahraná média; pokud chybí, aplikace použije `/var/www/ppstudio/uploads`.
-- `SITE_SETTINGS_SNAPSHOT_PATH`: volitelná absolutní cesta pro atomický snapshot posledního správně načteného `SiteSettings`; výchozí je `/var/lib/ppstudio/site-settings-snapshot.json`. Cesta musí být mimo checkout/release a zapisovatelná pro runtime uživatele `ppstudio`. Při výpadku DB se použije snapshot, zaloguje se provozní alert a nové veřejné rezervace se do obnovení aktuálních pravidel odmítnou.
+- `SITE_SETTINGS_SNAPSHOT_PATH`: volitelná absolutní cesta pro atomický snapshot posledního správně načteného `SiteSettings`; výchozí je `/var/lib/ppstudio/site-settings-snapshot.json`. Cesta musí být mimo checkout/release a zapisovatelná pro runtime uživatele `ppstudio`. DB zůstává autoritativní: každý snapshot se pod zámkem obnoví z nejnovějšího řádku s monotónní revizí. Po výpadku DB se použije poslední snapshot, zaloguje se provozní alert a nové rezervace či změny termínu se do ověření aktuálních pravidel odmítnou.
 
 ## Doporučený lokální `.env` základ
 

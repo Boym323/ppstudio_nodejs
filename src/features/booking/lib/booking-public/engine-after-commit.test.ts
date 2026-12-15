@@ -24,7 +24,7 @@ mock.module("@/lib/prisma", { namedExports: { prisma: { $transaction: transactio
 mock.module("@/lib/email/delivery", { namedExports: { claimEmailLogForImmediateDelivery: claim, deliverEmailLog: mock.fn() } });
 mock.module("@/lib/notifications/pushover", { namedExports: { sendOwnerBookingPushover: mock.fn() } });
 const settings = await import("@/lib/site-settings");
-mock.module("@/lib/site-settings", { namedExports: { ...settings, getBookingPolicySettings: async () => ({}), getEmailBrandingSettings: async () => ({}) } });
+mock.module("@/lib/site-settings", { namedExports: { ...settings, getBookingPolicySettings: async () => ({}), getEmailBrandingSettings: async () => ({}), hasCurrentBookingPolicySettings: async () => true } });
 
   const { createBookingWithEngine } = await import("./engine");
   const result = await createBookingWithEngine({

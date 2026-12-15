@@ -104,6 +104,7 @@ async function createHarness(overrides: Partial<{
   failEmailLog: boolean;
   serializableFailures: number;
   pendingReminderPayloads: unknown[];
+  hasCurrentBookingPolicySettings: boolean;
 }> = {}) {
   const { createBookingReschedulingApi } = await import("./booking-rescheduling");
 
@@ -263,6 +264,7 @@ async function createHarness(overrides: Partial<{
       maxAdvanceDays: 90,
       cancellationHours: 48,
     }),
+    hasCurrentBookingPolicySettings: async () => overrides.hasCurrentBookingPolicySettings ?? true,
     isBookingWithinWindow: () => overrides.withinWindow ?? true,
     queueBookingRescheduledNotification: async (input) => {
       calls.notification.push(input as Record<string, unknown>);
@@ -732,6 +734,30 @@ describe("state validation", () => {
 });
 
 describe("reschedule booking", () => {
+  test("při fallbacku nastavení odmítne přesun před databázovým zápisem", async () => {
+    const { bookingRescheduleErrorCodes } = await import("./booking-rescheduling");
+    const harness = await createHarness({ hasCurrentBookingPolicySettings: false });
+
+    await assert.rejects(
+      harness.api.rescheduleBooking({
+        bookingId: "booking-1",
+        slotId: "slot-new",
+        newStartAt: "2026-04-28T09:00:00.000Z",
+        changedByUserId: "admin-1",
+        changedByClient: true,
+        notifyClient: true,
+      }),
+      (error) => {
+        expectRescheduleErrorCode(error, bookingRescheduleErrorCodes.temporaryFailure);
+        return true;
+      },
+    );
+
+    assert.deepEqual(harness.calls.bookingUpdate, []);
+    assert.deepEqual(harness.calls.emailLogCreate, []);
+    assert.deepEqual(harness.calls.notification, []);
+  });
+
   async function rescheduleToRelativeTarget(
     offsetHours: number,
     options: { notifyClient?: boolean; serializableFailures?: number } = {},

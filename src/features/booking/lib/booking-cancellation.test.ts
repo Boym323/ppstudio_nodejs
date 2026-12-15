@@ -10,6 +10,7 @@ process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
 test("public cancellation state allows eligible bookings and blocks used vouchers", async (t) => {
   const startsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  let hasCurrentPolicy = true;
   const token = {
     id: "token-1",
     bookingId: "booking-1",
@@ -66,10 +67,11 @@ test("public cancellation state allows eligible bookings and blocks used voucher
         scheduledStartsAt.getTime() - now.getTime() > cancellationHours * 60 * 60 * 1000,
       getBookingPolicySettings: async () => ({ cancellationHours: 24 }),
       getEmailBrandingSettings: async () => ({}),
+      hasCurrentBookingPolicySettings: async () => hasCurrentPolicy,
     },
   });
 
-  const { getPublicCancellationPageState } = await import("./booking-cancellation");
+  const { cancelPublicBookingByToken, getPublicCancellationPageState } = await import("./booking-cancellation");
   const ready = await getPublicCancellationPageState("raw-token");
   assert.equal(ready.status, "ready");
   assert.equal(ready.serviceName, "Testovací služba");
@@ -92,4 +94,10 @@ test("public cancellation state allows eligible bookings and blocks used voucher
     assert.equal(result.status, status);
     assert.deepEqual(Object.keys(result).sort(), ["message", "status"]);
   }
+
+  Object.assign(token, baseline);
+  hasCurrentPolicy = false;
+  const stalePolicyResult = await cancelPublicBookingByToken("raw-token");
+  assert.equal(stalePolicyResult.status, "concurrent_modification");
+  assert.equal(token.usedAt, null);
 });

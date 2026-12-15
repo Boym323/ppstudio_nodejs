@@ -69,6 +69,11 @@ function isStaleSettingsResult(value: unknown): value is { status: "stale" } {
 }
 
 const settingsConflictMessage = "Tato část nastavení byla mezitím změněna. Vaše rozepsané hodnoty zůstaly zachované; načtěte aktuální stav před uložením.";
+const snapshotDegradedMessage = "Databázové nastavení je uložené, ale záložní snapshot se nepodařilo obnovit. Změnu neopakujte; snapshot se obnoví při dalším úspěšném čtení databáze.";
+
+async function getSnapshotSuccessMessage(settings: SiteSettings, successMessage: string) {
+  return (await persistSiteSettingsSnapshot(settings)) === "failed" ? snapshotDegradedMessage : successMessage;
+}
 
 function revalidateSettingsPaths() {
   for (const path of [
@@ -202,13 +207,13 @@ export async function updateSalonSettingsAction(
     }),
   });
   if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
-  await persistSiteSettingsSnapshot(savedSettings);
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, "Údaje salonu jsou uložené.");
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: "Údaje salonu jsou uložené.",
+    successMessage,
   };
 }
 
@@ -259,13 +264,13 @@ export async function updateBookingSettingsAction(
     }),
   });
   if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
-  await persistSiteSettingsSnapshot(savedSettings);
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, "Globální pravidla rezervace jsou uložená.");
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: "Globální pravidla rezervace jsou uložená.",
+    successMessage,
   };
 }
 
@@ -344,16 +349,17 @@ export async function updateVoucherSettingsAction(
     throw error;
   }
   if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
-  await persistSiteSettingsSnapshot(savedSettings);
+  const defaultSuccessMessage = currentSettings.voucherDefaultTemplateId === template.id
+    && currentSettings.voucherDefaultValidityMonths === parsed.data.voucherDefaultValidityMonths
+    ? "Nastavení voucherů zůstalo beze změny."
+    : "Nastavení voucherů jsou uložená.";
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, defaultSuccessMessage);
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: currentSettings.voucherDefaultTemplateId === template.id
-      && currentSettings.voucherDefaultValidityMonths === parsed.data.voucherDefaultValidityMonths
-      ? "Nastavení voucherů zůstalo beze změny."
-      : "Nastavení voucherů jsou uložená.",
+    successMessage,
   };
 }
 
@@ -449,13 +455,13 @@ export async function updateEmailSettingsAction(
     }),
   });
   if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
-  await persistSiteSettingsSnapshot(savedSettings);
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, "E-mailová nastavení jsou uložená.");
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: "E-mailová nastavení jsou uložená.",
+    successMessage,
   };
 }
 
