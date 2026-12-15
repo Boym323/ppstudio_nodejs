@@ -91,9 +91,11 @@ Stručný kontext aktuální implementace Media Library.
 ## Audit úložiště
 
 - `scripts/media-audit.ts` kontroluje reference originálů a variant `MediaAsset`
-  i privátních master/preview souborů všech `VoucherTemplate`. Obsahové hashe
-  počítá sekvenčně. Kandidáty pouze vypisuje, nemaže je; audit je nutné
-  provádět mimo probíhající změny úložiště.
+  i privátních master/preview souborů všech `VoucherTemplate`, včetně draftů a
+  historických verzí. Obsahové hashe počítá streamem. Chybějící soubory a
+  osiřelé kandidáty pouze vypisuje; nic nemaže a kandidát není pokynem k úklidu.
+  Kvůli uploadu mezi zápisem souboru a DB commitem audit spouštějte mimo změny
+  úložiště a před každým ručním úklidem report znovu ověřte.
 
 ## Main files
 
