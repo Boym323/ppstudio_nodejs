@@ -275,7 +275,12 @@ export async function enqueueBookingReminder24hForBooking(
     hasReminderAttemptInGeneration(pendingReminders, booking.communicationGeneration)
     && !canRefreshUnattemptedCurrentRow
   ) {
-    return { created: false, reason: "Booking reminder already has an attempt in the current communication generation." };
+    return {
+      created: false,
+      reason: currentGenerationAttempt?.status === EmailLogStatus.PENDING
+        ? "Current booking reminder is already pending."
+        : "Booking reminder already has an attempt in the current communication generation.",
+    };
   }
 
   const currentPendingReminder = pendingReminders.find((reminder) => (
