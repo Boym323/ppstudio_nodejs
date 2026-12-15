@@ -9,6 +9,7 @@ process.env.ADMIN_SESSION_SECRET ??= "test-secret-value-with-at-least-32-chars";
 process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
 test("výpadek DB po přijetí Resend zachová snapshot a opakování používá stejný idempotency klíč", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2030-01-01T10:00:00.000Z") });
   const requests: unknown[] = [];
   let brandingVersion = "first-brand";
   let databaseUnavailable = false;
@@ -51,10 +52,10 @@ test("výpadek DB po přijetí Resend zachová snapshot a opakování používá
   t.mock.module("@/lib/email/templates", { exports: {
     renderEmailTemplate: async () => ({
       subject: `${brandingVersion} subject`,
-      text: `${brandingVersion} text`,
+      text: `${brandingVersion} text ${new Date().toISOString()}`,
       html: `<p>${brandingVersion}</p>`,
       attachments: [
-        { filename: "booking.ics", content: Buffer.from(`${brandingVersion} calendar`), contentType: "text/calendar" },
+        { filename: "booking.ics", content: Buffer.from(`${brandingVersion} calendar ${new Date().toISOString()}`), contentType: "text/calendar" },
         { filename: "voucher.pdf", content: Buffer.from(`${brandingVersion} pdf`), contentType: "application/pdf" },
       ],
     }),
@@ -84,6 +85,7 @@ test("výpadek DB po přijetí Resend zachová snapshot a opakování používá
     },
   }), /synthetic database outage/);
   databaseUnavailable = false;
+  t.mock.timers.setTime(new Date("2030-01-01T11:00:00.000Z").getTime());
   brandingVersion = "changed-brand-after-outage";
   assert.equal(log.status, EmailLogStatus.PENDING);
   assert.ok(log.deliverySnapshot);
@@ -104,4 +106,6 @@ test("výpadek DB po přijetí Resend zachová snapshot a opakování používá
   assert.deepEqual((requests[0] as { attachments: Array<{ filename: string }> }).attachments.map((item) => item.filename), ["booking.ics", "voucher.pdf"]);
   assert.equal((requests[0] as { from: string }).from, "PP Studio first-brand <studio@example.com>");
   assert.match((requests[0] as { text: string }).text, /first-brand/);
+  assert.match((requests[0] as { text: string }).text, /2030-01-01T10:00:00\.000Z/);
+  assert.equal(String((requests[0] as { attachments: Array<{ content: Buffer }> }).attachments[0]?.content), "first-brand calendar 2030-01-01T10:00:00.000Z");
 });
