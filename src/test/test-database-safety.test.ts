@@ -22,6 +22,8 @@ test("DB testy povolí jen izolovanou lokální DB nebo přesný CI cíl", () =>
     { DATABASE_URL: local + "&options=-c%20search_path=private" },
     { CI: "true", DATABASE_URL: "postgresql://postgres:synthetic@127.0.0.1:5432/ppstudio?schema=public" },
     { ...ci, GITHUB_REPOSITORY: "other/fork", DATABASE_URL: "postgresql://postgres:synthetic@postgres:5432/ppstudio?schema=public" },
+    { ...ci, DATABASE_URL: "postgresql://postgres:synthetic@db.example.test:5432/ppstudio?schema=public" },
+    { ...ci, DATABASE_URL: "postgresql://postgres:synthetic@postgres:5432/ppstudio?schema=private" },
   ]) assert.throws(() => requireSafeTestDatabase(env));
 });
 

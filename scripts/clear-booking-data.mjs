@@ -41,7 +41,9 @@ async function loadCounts(client) {
     SELECT
       (SELECT COUNT(*)::int FROM "Booking") AS bookings,
       (SELECT COUNT(*)::int FROM "BookingPayment") AS booking_payments,
+      (SELECT COUNT(*)::int FROM "VoucherRedemption") AS all_voucher_redemptions,
       (SELECT COUNT(*)::int FROM "VoucherRedemption" WHERE "bookingId" IS NOT NULL) AS voucher_redemptions,
+      (SELECT COUNT(*)::int FROM "VoucherRedemption" WHERE "bookingId" IS NULL) AS orphan_voucher_redemptions,
       (SELECT COUNT(*)::int FROM "AvailabilitySlot") AS availability_slots,
       (SELECT COUNT(*)::int FROM "AvailabilitySlotService") AS availability_slot_services,
       (SELECT COUNT(*)::int FROM "BookingActionToken") AS booking_action_tokens,
@@ -60,7 +62,9 @@ async function loadCounts(client) {
           SELECT 1
           FROM "Booking" b
           WHERE b."clientId" = "Client"."id"
-        )) AS orphan_clients
+        )) AS orphan_clients,
+      (SELECT COUNT(*)::int FROM "AvailabilityAuditEvent") AS availability_audit_events,
+      (SELECT COUNT(*)::int FROM "AvailabilityOperation") AS availability_operations
   `);
 
   return counts.rows[0];
@@ -86,6 +90,8 @@ async function deleteBookingData(client, expectedCounts) {
         "Booking",
         "BookingPayment",
         "VoucherRedemption",
+        "AvailabilityAuditEvent",
+        "AvailabilityOperation",
         "BookingActionToken",
         "BookingRescheduleLog",
         "BookingStatusHistory",
@@ -99,7 +105,9 @@ async function deleteBookingData(client, expectedCounts) {
     const actual = {
       bookings: counts.bookings,
       booking_payments: counts.booking_payments,
+      all_voucher_redemptions: counts.all_voucher_redemptions,
       voucher_redemptions: counts.voucher_redemptions,
+      orphan_voucher_redemptions: counts.orphan_voucher_redemptions,
       availability_slots: counts.availability_slots,
       availability_slot_services: counts.availability_slot_services,
       booking_action_tokens: counts.booking_action_tokens,
@@ -107,6 +115,9 @@ async function deleteBookingData(client, expectedCounts) {
       booking_reschedule_logs: counts.booking_reschedule_logs,
       related_email_logs: counts.related_email_logs,
       related_submission_logs: counts.related_submission_logs,
+      orphan_clients: counts.orphan_clients,
+      availability_audit_events: counts.availability_audit_events,
+      availability_operations: counts.availability_operations,
     };
     verifyExpectedCounts(actual, expectedCounts);
     if (counts.voucher_redemptions > 0) throw new Error("Reset odmítnut: existuje navázané voucherové čerpání; zůstatek ani historii nelze bezpečně obnovit tímto skriptem.");
@@ -198,13 +209,39 @@ async function main() {
       counts = result.counts;
       deleted = result.deleted;
     } else {
-      counts = await loadCounts(client);
+      await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      try {
+        await client.query(`
+          LOCK TABLE
+            "AvailabilitySlot",
+            "AvailabilitySlotService",
+            "Booking",
+            "BookingPayment",
+            "VoucherRedemption",
+            "AvailabilityAuditEvent",
+            "AvailabilityOperation",
+            "BookingActionToken",
+            "BookingRescheduleLog",
+            "BookingStatusHistory",
+            "BookingSubmissionLog",
+            "Client",
+            "EmailLog"
+          IN ACCESS SHARE MODE
+        `);
+        counts = await loadCounts(client);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
     }
 
     console.log("Booking cleanup summary:");
     console.log(formatCount("rezervace", counts.bookings));
     console.log(formatCount("platby (kaskádové smazání)", counts.booking_payments));
+    console.log(formatCount("všechna voucherová čerpání (zachována)", counts.all_voucher_redemptions));
     console.log(formatCount("navázaná voucherová čerpání (blokují reset)", counts.voucher_redemptions));
+    console.log(formatCount("osiřelá voucherová čerpání (zachována)", counts.orphan_voucher_redemptions));
     console.log(formatCount("sloty", counts.availability_slots));
     console.log(formatCount("vazby slot-služba", counts.availability_slot_services));
     console.log(formatCount("booking tokeny", counts.booking_action_tokens));
@@ -213,6 +250,8 @@ async function main() {
     console.log(formatCount("navázané email logy", counts.related_email_logs));
     console.log(formatCount("navázané submission logy", counts.related_submission_logs));
     console.log(formatCount("osiřelé klientky", counts.orphan_clients));
+    console.log(formatCount("auditní události dostupnosti (zachovány)", counts.availability_audit_events));
+    console.log(formatCount("idempotentní operace dostupnosti (zachovány)", counts.availability_operations));
 
     if (dryRun || !confirm) {
       console.log("");

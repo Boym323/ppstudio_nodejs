@@ -1,4 +1,5 @@
 /** @typedef {Readonly<Record<string, string | undefined>>} ServiceWriteEnvironment */
+import { lookup } from "node:dns/promises";
 
 /** @param {ServiceWriteEnvironment} env
  * @param {string | null | undefined} confirmation */
@@ -29,8 +30,28 @@ export async function assertServiceWriteTarget(env, confirmation) {
   const client = new Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 5000, query_timeout: 5000 });
   try {
     await client.connect();
-    const result = await client.query("SELECT current_database() AS database, current_schema() AS schema, current_user AS username");
+    const result = await client.query(`
+      SELECT current_database() AS database,
+        current_schema() AS schema,
+        current_user AS username,
+        session_user AS session_username,
+        inet_server_addr()::text AS server_address,
+        inet_server_port() AS server_port
+    `);
     const actual = result.rows[0];
-    if (!actual || actual.database !== expected.database || actual.schema !== expected.schema || actual.username !== expected.username) throw new Error("Připojená databáze neodpovídá potvrzenému cíli.");
+    const target = new URL(env.DATABASE_URL);
+    const addresses = await lookup(target.hostname, { all: true });
+    const resolvedAddresses = new Set(addresses.map(({ address }) => address.replace(/^\[|\]$/g, "")));
+    const serverAddress = actual?.server_address?.replace(/^\[|\]$/g, "");
+    if (!actual
+      || actual.database !== expected.database
+      || actual.schema !== expected.schema
+      || actual.username !== expected.username
+      || actual.session_username !== expected.username
+      || !serverAddress
+      || !resolvedAddresses.has(serverAddress)
+      || actual.server_port !== Number(target.port || 5432)) {
+      throw new Error("Připojená databáze neodpovídá potvrzenému cíli.");
+    }
   } finally { await client.end(); }
 }

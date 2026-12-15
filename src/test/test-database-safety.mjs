@@ -1,4 +1,5 @@
 /** @typedef {Readonly<Record<string, string | undefined>>} TestEnvironment */
+import { lookup } from "node:dns/promises";
 
 const isLoopback = (hostname) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 /** @param {TestEnvironment} env */
@@ -64,9 +65,27 @@ export async function assertTestDatabaseIdentity(env) {
   });
   try {
     await client.connect();
-    const result = await client.query("SELECT current_database() AS database, current_schema() AS schema, current_user AS username");
+    const result = await client.query(`
+      SELECT current_database() AS database,
+        current_schema() AS schema,
+        current_user AS username,
+        session_user AS session_username,
+        inet_server_addr()::text AS server_address,
+        inet_server_port() AS server_port
+    `);
     const actual = result.rows[0];
-    if (!actual || actual.database !== expected.database || actual.schema !== expected.schema || actual.username !== expected.username) {
+    const addresses = await lookup(new URL(env.DATABASE_URL).hostname, { all: true });
+    const resolvedAddresses = new Set(addresses.map(({ address }) => address.replace(/^\[|\]$/g, "")));
+    const serverAddress = actual?.server_address?.replace(/^\[|\]$/g, "");
+    const expectedPort = Number(new URL(env.DATABASE_URL).port || 5432);
+    if (!actual
+      || actual.database !== expected.database
+      || actual.schema !== expected.schema
+      || actual.username !== expected.username
+      || actual.session_username !== expected.username
+      || !serverAddress
+      || !resolvedAddresses.has(serverAddress)
+      || actual.server_port !== expectedPort) {
       throw new Error("Identita DB testů neodpovídá povolenému cíli.");
     }
   } finally {
