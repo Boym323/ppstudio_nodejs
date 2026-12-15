@@ -12,6 +12,8 @@ Formát je inspirovaný Keep a Changelog.
 
 - Neplatné, vypršené, použité nebo revokované rezervační odkazy již nepředávají údaje o rezervaci ani interní odkaz do administrace.
 
+- Pozvaný OWNER bez nastaveného hesla se nezapočítává do ochrany posledního použitelného účtu; neznámý administrační scope je odmítnut.
+
 ## [3.45.0] - 2026-12-13
 
 ### Změněno

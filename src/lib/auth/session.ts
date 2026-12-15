@@ -1,8 +1,8 @@
 import { AdminRole } from "@/generated/prisma/browser";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
-import { type AdminArea, getAdminHomeHref } from "@/config/navigation";
+import { type AdminArea, getAdminHomeHref, isAdminArea } from "@/config/navigation";
 import { verifyPassword } from "@/lib/auth/password";
 import {
   createSessionToken as createSessionTokenInternal,
@@ -147,6 +147,7 @@ export async function requireRole(allowedRoles: AdminRole[]) {
 }
 
 export async function requireAdminArea(area: AdminArea) {
+  if (!isAdminArea(area)) notFound();
   if (area === "owner") {
     return requireRole([AdminRole.OWNER]);
   }

@@ -6,7 +6,7 @@ import { buildAuditChange } from "@/features/admin/lib/audit-change";
 import { runSerializableTransaction } from "@/lib/serializable-transaction";
 
 export const LAST_ACTIVE_OWNER_MESSAGE =
-  "Nelze odebrat posledního aktivního OWNERa. Nejdřív aktivujte nebo povyšte další účet OWNER.";
+  "Nelze odebrat posledního aktivního OWNERa s nastaveným heslem. Nejdřív dokončete aktivaci dalšího účtu OWNER.";
 
 type OwnerMutation = {
   userId: string;
@@ -49,7 +49,7 @@ export async function updateAdminUserWithOwnerProtection(
     async (tx) => {
       const target = await tx.adminUser.findUnique({
         where: { id: mutation.userId },
-        select: { id: true, role: true, isActive: true },
+        select: { id: true, role: true, isActive: true, passwordHash: true },
       });
 
       if (!target) {
@@ -66,9 +66,9 @@ export async function updateAdminUserWithOwnerProtection(
       if (!auditChange) {
         return "updated";
       }
-      if (target.role === AdminRole.OWNER && target.isActive) {
+      if (target.role === AdminRole.OWNER && target.isActive && target.passwordHash) {
         const activeOwnerCount = await tx.adminUser.count({
-          where: { role: AdminRole.OWNER, isActive: true },
+          where: { role: AdminRole.OWNER, isActive: true, passwordHash: { not: null }, NOT: { passwordHash: "" } },
         });
 
         if (

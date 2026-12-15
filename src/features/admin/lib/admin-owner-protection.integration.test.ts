@@ -44,6 +44,8 @@ dbTest("self-demotion je možná až při dalším aktivním OWNERovi", async ()
   const { prisma } = await import("@/lib/prisma");
   const { updateAdminUserWithOwnerProtection } = await import("./admin-owner-protection");
   const suffix = randomUUID().slice(0, 8);
+  const { hashPassword } = await import("@/lib/auth/password");
+  const passwordHash = await hashPassword("synthetic-owner-test-password");
   const [first, second] = await Promise.all(
     ["first", "second"].map((name) =>
       prisma.adminUser.create({
@@ -52,6 +54,7 @@ dbTest("self-demotion je možná až při dalším aktivním OWNERovi", async ()
           name,
           role: AdminRole.OWNER,
           isActive: true,
+          passwordHash,
         },
       }),
     ),
