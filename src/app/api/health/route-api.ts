@@ -15,6 +15,7 @@ const RECENT_EMAIL_ERROR_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DB_UNAVAILABLE_ERROR_CODE = "DATABASE_UNAVAILABLE";
 const EMAIL_HEALTH_UNAVAILABLE_ERROR_CODE = "EMAIL_HEALTH_UNAVAILABLE";
 const DB_FAILURE_ALERT_COOLDOWN_MS = 10 * 60 * 1000;
+const EMAIL_WORKER_HEARTBEAT_STALE_MS = 90 * 1000;
 
 type HealthRouteDependencies = {
   checkDatabase: () => Promise<unknown>;
@@ -30,7 +31,9 @@ export type EmailHealthData = {
   retrying: number;
   processingActive: number;
   processingStale: number;
+  futureRetry: number;
   failed: number;
+  workerHeartbeatAt: Date | null;
   lastSentAt: Date | null;
   latestError: {
     errorMessage: string | null;
@@ -60,18 +63,18 @@ async function getEmailHealthData(now: Date): Promise<EmailHealthData> {
     now.getTime() - RECENT_EMAIL_ERROR_WINDOW_MS,
   );
   const [
-    pending,
-    retrying,
+    duePending,
+    futureRetry,
     processingActive,
     processingStale,
     failed,
     lastSentLog,
     latestError,
+    workerHeartbeat,
   ] = await Promise.all([
     prisma.emailLog.count({
       where: {
         status: EmailLogStatus.PENDING,
-        attemptCount: 0,
         processingStartedAt: null,
         nextAttemptAt: { lte: now },
       },
@@ -79,8 +82,8 @@ async function getEmailHealthData(now: Date): Promise<EmailHealthData> {
     prisma.emailLog.count({
       where: {
         status: EmailLogStatus.PENDING,
-        attemptCount: { gt: 0 },
         processingStartedAt: null,
+        nextAttemptAt: { gt: now },
       },
     }),
     prisma.emailLog.count({
@@ -128,14 +131,20 @@ async function getEmailHealthData(now: Date): Promise<EmailHealthData> {
         updatedAt: true,
       },
     }),
+    prisma.emailWorkerHeartbeat.findUnique({
+      where: { id: "email-delivery" },
+      select: { heartbeatAt: true },
+    }),
   ]);
 
   return {
-    pending,
-    retrying,
+    pending: duePending,
+    retrying: futureRetry,
     processingActive,
     processingStale,
+    futureRetry,
     failed,
+    workerHeartbeatAt: workerHeartbeat?.heartbeatAt ?? null,
     lastSentAt: lastSentLog?.sentAt ?? null,
     latestError,
   };
@@ -221,6 +230,8 @@ export function createHealthDiagnosticsRouteApi(
             emailQueue: {
               pending: 0,
               retrying: 0,
+              futureRetry: 0,
+              workerHeartbeatAt: null,
               processing: 0,
               staleProcessing: 0,
               failed: 0,
@@ -273,6 +284,8 @@ export function createHealthDiagnosticsRouteApi(
             emailQueue: {
               pending: 0,
               retrying: 0,
+              futureRetry: 0,
+              workerHeartbeatAt: null,
               processing: 0,
               staleProcessing: 0,
               failed: 0,
@@ -306,13 +319,20 @@ export function createHealthDiagnosticsRouteApi(
         retrying,
         processingActive,
         processingStale,
+        futureRetry,
         failed: activeIncidents,
         lastSentAt,
         latestError,
+        workerHeartbeatAt,
       } = emailHealthData;
 
       const workerStuck = processingStale > 0;
-      const workerBacklog = pending + retrying > 0 && processingActive === 0;
+      const workerHeartbeatAgeMs = workerHeartbeatAt
+        ? Math.max(0, now.getTime() - workerHeartbeatAt.getTime())
+        : null;
+      const workerHeartbeatStale = workerHeartbeatAgeMs === null
+        || workerHeartbeatAgeMs > EMAIL_WORKER_HEARTBEAT_STALE_MS;
+      const workerBacklog = pending > 0 && processingActive === 0;
       const hasActiveEmailIncidents = activeIncidents > 0;
 
       if (hasActiveEmailIncidents) {
@@ -325,16 +345,18 @@ export function createHealthDiagnosticsRouteApi(
 
       if (workerBacklog) {
         alerts.push(
-          "Email queue has pending/retry items without active worker claim",
+          "Email queue has due messages without an active worker claim",
         );
       }
+
+      if (workerHeartbeatStale) alerts.push("Email worker heartbeat is missing or stale");
 
       if (latestError?.errorMessage) {
         alerts.push("Recent email error present");
       }
 
       const workerStatus =
-        workerStuck
+        workerStuck || workerHeartbeatStale
           ? "error"
           : workerBacklog
             ? "warning"
@@ -359,16 +381,23 @@ export function createHealthDiagnosticsRouteApi(
           emailWorker: {
             status: workerStatus,
             staleClaimTimeoutMs: EMAIL_WORKER_LOCK_TIMEOUT_MS,
+            heartbeatStaleAfterMs: EMAIL_WORKER_HEARTBEAT_STALE_MS,
+            heartbeatAt: workerHeartbeatAt?.toISOString() ?? null,
+            heartbeatAgeMs: workerHeartbeatAgeMs,
             summary:
               workerStatus === "ok"
                 ? "Worker frontu zpracovává bez aktivní chyby."
                 : workerStatus === "warning"
                   ? "Fronta čeká na zpracování nebo retry, ale není vidět aktivní claim."
-                  : "Worker vyžaduje zásah kvůli stale processing claimu.",
+                  : workerStuck
+                    ? "Worker vyžaduje zásah kvůli stale processing claimu."
+                    : "Heartbeat workeru chybí nebo je zastaralý.",
           },
           emailQueue: {
             pending,
             retrying,
+            due: pending,
+            futureRetry,
             processing: processingActive,
             staleProcessing: processingStale,
             failed: activeIncidents,

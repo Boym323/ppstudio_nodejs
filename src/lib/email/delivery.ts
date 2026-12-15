@@ -1,4 +1,4 @@
-import { BookingStatus, EmailAudience, EmailLogStatus, EmailLogType } from "@/generated/prisma/browser";
+import { BookingStatus, EmailAudience, EmailLogStatus, EmailLogType, VoucherStatus } from "@/generated/prisma/browser";
 import { Prisma } from "@/generated/prisma/client";
 import { randomUUID } from "node:crypto";
 
@@ -22,6 +22,7 @@ import {
 } from "@/lib/email/delivery-snapshot";
 import { sendOwnerEmailFailurePushover } from "@/lib/notifications/pushover-core";
 import { reconcileUnmatchedResendWebhookEvents } from "@/lib/email/resend-webhooks";
+import { getEffectiveVoucherStatus } from "@/features/vouchers/lib/voucher-format";
 import { scrubSensitiveEmailPayload } from "@/lib/email/payload-security";
 import {
   acquireClientDeliveryLease,
@@ -122,6 +123,53 @@ type ClientBookingDeliveryAuthorization =
   | { kind: "STALE"; reason: string }
   | { kind: "LEASE_BUSY"; reason: string; leaseExpiresAt: Date }
   | { kind: "CLAIM_LOST"; reason: string };
+
+type VoucherDeliveryAuthorization =
+  | { kind: "AUTHORIZED" }
+  | { kind: "INELIGIBLE"; reason: string }
+  | { kind: "CLAIM_LOST"; reason: string };
+
+async function authorizeVoucherEmailDelivery(
+  emailLogId: string,
+  processingToken: string,
+  payload: Prisma.JsonValue | null,
+): Promise<VoucherDeliveryAuthorization> {
+  const voucherId = payload && typeof payload === "object" && !Array.isArray(payload)
+    && "voucherId" in payload && typeof payload.voucherId === "string"
+    ? payload.voucherId
+    : null;
+  if (!voucherId) return { kind: "INELIGIBLE", reason: "Voucher e-mail nemá platnou vazbu na poukaz." };
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "Voucher" WHERE "id" = ${voucherId} FOR UPDATE
+    `);
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "EmailLog" WHERE "id" = ${emailLogId} FOR UPDATE
+    `);
+    const [voucher, currentEmailLog] = await Promise.all([
+      tx.voucher.findUnique({
+        where: { id: voucherId },
+        select: { status: true, validFrom: true, validUntil: true },
+      }),
+      tx.emailLog.findUnique({
+        where: { id: emailLogId },
+        select: { status: true, processingToken: true },
+      }),
+    ]);
+
+    if (currentEmailLog?.status !== EmailLogStatus.PENDING || currentEmailLog.processingToken !== processingToken) {
+      return { kind: "CLAIM_LOST" as const, reason: "Claim e-mailu mezitím převzal jiný worker." };
+    }
+    if (!voucher) return { kind: "INELIGIBLE" as const, reason: "Poukaz už není dostupný pro e-mailové doručení." };
+
+    const effectiveStatus = getEffectiveVoucherStatus(voucher, new Date());
+    if (effectiveStatus !== VoucherStatus.ACTIVE && effectiveStatus !== VoucherStatus.PARTIALLY_REDEEMED) {
+      return { kind: "INELIGIBLE" as const, reason: "Poukaz už není způsobilý k e-mailovému doručení." };
+    }
+    return { kind: "AUTHORIZED" as const };
+  });
+}
 
 function evaluateClientBookingDelivery(
   emailLog: {
@@ -469,7 +517,7 @@ export async function deliverEmailLog(
 
   let clientDeliveryLeaseAcquired = false;
   let transportCallStarted = false;
-  let deliveryTransport = (emailLog.deliveryTransport ?? getConfiguredEmailTransport()) as EmailTransportKind;
+  const deliveryTransport = (emailLog.deliveryTransport ?? getConfiguredEmailTransport()) as EmailTransportKind;
   let deliverySnapshot = parseEmailDeliverySnapshot(emailLog.deliverySnapshot);
 
   try {
@@ -574,6 +622,27 @@ export async function deliverEmailLog(
     // This conditional renewal is the final fencing point for every audience.
     // A worker whose claim was taken over while rendering cannot start a send.
     await dependencies.beforeProviderSend?.();
+    if (emailLog.type === EmailLogType.VOUCHER_SENT) {
+      const voucherAuthorization = await authorizeVoucherEmailDelivery(
+        emailLog.id,
+        processingToken,
+        emailLog.payload,
+      );
+      if (voucherAuthorization.kind === "CLAIM_LOST") {
+        return { status: "skipped", errorMessage: voucherAuthorization.reason };
+      }
+      if (voucherAuthorization.kind === "INELIGIBLE") {
+        const skipped = await markEmailLogSystemSkipped(
+          emailLog.id,
+          processingToken,
+          voucherAuthorization.reason,
+          emailLog.payload,
+        );
+        return skipped.count === 1
+          ? { status: "skipped", errorMessage: voucherAuthorization.reason }
+          : { status: "skipped", errorMessage: "Claim e-mailu mezitím převzal jiný worker." };
+      }
+    }
     const sendAuthorizedAt = new Date();
     const authorized = await prisma.emailLog.updateMany({
       where: {

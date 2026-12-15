@@ -72,7 +72,11 @@ test("deliverEmailLog defers a busy lease and rejects finalization after booking
     },
   });
   t.mock.module("@/lib/email/provider", {
-    exports: { sendEmail: async () => ({ provider: "log", messageId: "message-1" }) },
+    exports: {
+      getConfiguredEmailTransport: () => "log",
+      resolveEmailEnvelope: async () => ({ from: "PP Studio <info@example.com>", replyTo: null }),
+      sendEmail: async () => ({ provider: "log", messageId: "message-1" }),
+    },
   });
   t.mock.module("@/lib/email/retry", {
     exports: { getEmailDeliveryRetryDelayMs: () => 1000, getMaxEmailDeliveryAttempts: () => 3 },

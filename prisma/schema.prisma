@@ -1043,6 +1043,13 @@ model EmailProviderWebhookEvent {
   @@unique([provider, providerEventId])
   @@index([providerMessageId])
   @@index([receivedAt])
+  @@index([provider, outcome, processedAt])
+}
+
+model EmailWorkerHeartbeat {
+  id          String   @id
+  heartbeatAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model BookingSubmissionLog {

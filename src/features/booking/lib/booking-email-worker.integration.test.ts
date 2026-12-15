@@ -7,9 +7,12 @@ import test from "node:test";
 import {
   BookingSource,
   BookingStatus,
+  AdminRole,
   EmailAudience,
   EmailLogStatus,
   EmailLogType,
+  VoucherStatus,
+  VoucherType,
 } from "@/generated/prisma/browser";
 import { Prisma } from "@/generated/prisma/client";
 import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
@@ -39,7 +42,9 @@ async function loadModules() {
     prisma,
     createManualBooking: bookingModule.createManualBooking,
     runEmailDeliveryWorkerOnce: workerModule.runEmailDeliveryWorkerOnce,
+    runEmailDeliveryWorkerBatchOnce: workerModule.runEmailDeliveryWorkerBatchOnce,
     runBookingReminderSchedulerOnce: workerModule.runBookingReminderSchedulerOnce,
+    recordEmailWorkerHeartbeat: workerModule.recordEmailWorkerHeartbeat,
     claimEmailLogForImmediateDelivery: deliveryModule.claimEmailLogForImmediateDelivery,
     deliverEmailLog: deliveryModule.deliverEmailLog,
   };
@@ -455,6 +460,131 @@ dbTest("deliverEmailLog po úspěšném Resend delivery provede reconciliation a
     assert.equal(stored.providerMessageId, `resend-${seed}`);
   } finally {
     await prisma.emailLog.deleteMany({ where: { id: emailLog.id } });
+  }
+});
+
+dbTest("produkční worker zpracuje po jedné zprávě, aby plánovače dostaly běh mezi dávkami", async () => {
+  const { prisma, runEmailDeliveryWorkerBatchOnce } = await loadModules();
+  const seed = randomUUID().slice(0, 8);
+  const logs = await Promise.all([
+    createPendingConfirmationEmailLog(`${seed}-a`),
+    createPendingConfirmationEmailLog(`${seed}-b`),
+    createPendingConfirmationEmailLog(`${seed}-c`),
+  ]);
+  const deliveredIds: string[] = [];
+
+  try {
+    const processed = await runEmailDeliveryWorkerBatchOnce(async (id) => {
+      deliveredIds.push(id);
+      return { status: "sent" };
+    });
+    const claimed = await prisma.emailLog.count({
+      where: { id: { in: logs.map((log) => log.id) }, processingStartedAt: { not: null } },
+    });
+
+    assert.equal(processed, 1);
+    assert.equal(deliveredIds.length, 1);
+    assert.equal(claimed, 1);
+  } finally {
+    await prisma.emailLog.deleteMany({ where: { id: { in: logs.map((log) => log.id) } } });
+  }
+});
+
+dbTest("heartbeat workeru je jeden přepisovaný záznam s deterministickým časem", async () => {
+  const { prisma, recordEmailWorkerHeartbeat } = await loadModules();
+  const firstAt = new Date("2026-12-15T10:00:00.000Z");
+  const secondAt = new Date("2026-12-15T10:01:00.000Z");
+
+  try {
+    await recordEmailWorkerHeartbeat(firstAt);
+    await recordEmailWorkerHeartbeat(secondAt);
+    const [heartbeat, count] = await Promise.all([
+      prisma.emailWorkerHeartbeat.findUniqueOrThrow({ where: { id: "email-delivery" } }),
+      prisma.emailWorkerHeartbeat.count({ where: { id: "email-delivery" } }),
+    ]);
+    assert.equal(heartbeat.heartbeatAt.toISOString(), secondAt.toISOString());
+    assert.equal(count, 1);
+  } finally {
+    await prisma.emailWorkerHeartbeat.deleteMany({ where: { id: "email-delivery" } });
+  }
+});
+
+dbTest("voucher e-mail se před providerem přeskočí po souběžném stornu poukazu", async () => {
+  const { prisma, deliverEmailLog } = await loadModules();
+  const seed = randomUUID().slice(0, 8);
+  const actor = await prisma.adminUser.create({
+    data: { email: `voucher-delivery-${seed}@example.test`, name: "Synthetic owner", role: AdminRole.OWNER },
+  });
+  const voucher = await prisma.voucher.create({
+    data: {
+      code: `VCH-TEST-${seed}`,
+      type: VoucherType.VALUE,
+      status: VoucherStatus.ACTIVE,
+      originalValueCzk: 1500,
+      remainingValueCzk: 1500,
+      validFrom: new Date("2026-01-01T00:00:00.000Z"),
+      validUntil: new Date("2027-12-31T23:59:59.000Z"),
+    },
+  });
+  const emailLog = await prisma.emailLog.create({
+    data: {
+      type: EmailLogType.VOUCHER_SENT,
+      recipientEmail: `voucher-${seed}@example.test`,
+      subject: "Dárkový poukaz",
+      templateKey: "voucher-sent-v1",
+      payload: { voucherId: voucher.id },
+      deliverySnapshot: {
+        version: 1,
+        to: `voucher-${seed}@example.test`,
+        subject: "Dárkový poukaz",
+        html: "<p>Syntetický voucher</p>",
+        text: "Syntetický voucher",
+        from: "PP Studio <studio@example.test>",
+        replyTo: null,
+        attachments: [{ filename: "voucher.pdf", contentBase64: "JVBERg==", contentType: "application/pdf" }],
+      },
+      deliveryTransport: "log",
+    },
+  });
+  let providerCalls = 0;
+
+  try {
+    const claim = await prisma.emailLog.updateMany({
+      where: { id: emailLog.id, status: EmailLogStatus.PENDING },
+      data: { processingToken: randomUUID(), processingStartedAt: new Date(), attemptCount: 1 },
+    });
+    assert.equal(claim.count, 1);
+    const processingToken = (await prisma.emailLog.findUniqueOrThrow({ where: { id: emailLog.id } })).processingToken!;
+    const result = await deliverEmailLog(emailLog.id, processingToken, {
+      beforeProviderSend: async () => {
+        const { cancelVoucherOperationally } = await import("@/features/vouchers/lib/voucher-operations");
+        await cancelVoucherOperationally({
+          voucherId: voucher.id,
+          cancelReason: "Syntetický regresní test",
+          actorUserId: actor.id,
+          now: new Date("2026-12-15T12:00:00.000Z"),
+        });
+      },
+      sendEmail: async () => {
+        providerCalls += 1;
+        return { provider: "log" };
+      },
+    });
+    const stored = await prisma.emailLog.findUniqueOrThrow({
+      where: { id: emailLog.id },
+      select: { status: true, provider: true, deliverySnapshot: true },
+    });
+
+    assert.equal(result.status, "skipped");
+    assert.equal(providerCalls, 0);
+    assert.equal(stored.status, EmailLogStatus.SENT);
+    assert.equal(stored.provider, "system-skip");
+    assert.equal(stored.deliverySnapshot, null);
+  } finally {
+    await prisma.emailLog.delete({ where: { id: emailLog.id } });
+    await prisma.voucherChangeLog.deleteMany({ where: { voucherId: voucher.id } });
+    await prisma.voucher.delete({ where: { id: voucher.id } });
+    await prisma.adminUser.delete({ where: { id: actor.id } });
   }
 });
 
