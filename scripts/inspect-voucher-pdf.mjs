@@ -5,6 +5,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream, decodePDFRa
 
 import { inspectIccProfile, inspectPdfPrepressMetadata } from "../src/features/vouchers/lib/voucher-pdf-prepress.ts";
 import { defaultVoucherTemplateLayout } from "../src/features/vouchers/lib/voucher-template-defaults.ts";
+import { preflightFinalVoucherPrint } from "../src/features/vouchers/lib/voucher-template-preflight.ts";
 
 const filePath = process.argv[2];
 if (!filePath) {
@@ -14,23 +15,24 @@ if (!filePath) {
 
 const mm = (value) => value * 25.4 / 72;
 const formatBox = (box) => `${mm(box.width).toFixed(2)}×${mm(box.height).toFixed(2)} mm @ ${mm(box.x).toFixed(2)}×${mm(box.y).toFixed(2)} mm`;
+const bytes = await readFile(filePath);
 
 let pdf;
 try {
-  pdf = await PDFDocument.load(await readFile(filePath), { ignoreEncryption: true, updateMetadata: false });
+  pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
 } catch (error) {
   console.error(`PDF nelze načíst: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 }
 
 const metadata = inspectPdfPrepressMetadata(pdf);
+const voucherPreflight = await preflightFinalVoucherPrint(bytes, undefined);
 const pages = pdf.getPages();
 const objects = pdf.context.enumerateIndirectObjects();
 const streams = objects.filter(([, object]) => object instanceof PDFStream);
 const images = streams.filter(([, object]) => object.dict.lookupMaybe(PDFName.of("Subtype"), PDFName)?.asString() === "/Image");
 const embeddedFontStreams = streams.filter(([, object]) => object.dict.get(PDFName.of("Length1")) || object.dict.get(PDFName.of("FontFile")) || object.dict.get(PDFName.of("FontFile2")) || object.dict.get(PDFName.of("FontFile3")));
 const fontDictionaries = objects.filter(([, object]) => object instanceof PDFDict && object.lookupMaybe(PDFName.of("Type"), PDFName)?.asString() === "/Font");
-const bytes = await readFile(filePath);
 const pdfVersion = /^%PDF-(\d+\.\d+)/.exec(bytes.subarray(0, 16).toString("latin1"))?.[1] ?? null;
 const [pdfMajor, pdfMinor] = pdfVersion?.split(".").map(Number) ?? [];
 const pdfVersionValid = Number.isInteger(pdfMajor) && Number.isInteger(pdfMinor) && pdfMajor * 10 + pdfMinor >= 16;
@@ -93,7 +95,7 @@ const geometryValid = pages.length > 0 && pages.every((page) => {
     && Math.abs(mm(trim.height) - 99) < 0.01
     && page.getRotation().angle === 0;
 });
-const pass = !pdf.isEncrypted && pdfVersionValid && geometryValid && metadata.outputIntent.valid && metadata.xmp.valid && !metadata.pdfXConformanceInfoPresent;
+const pass = !pdf.isEncrypted && pdfVersionValid && geometryValid && metadata.outputIntent.valid && metadata.xmp.valid && !metadata.pdfXConformanceInfoPresent && voucherPreflight.errors.length === 0;
 
 console.log(`Pages: ${pages.length}`);
 console.log(`PDF version: ${pdfVersion ?? "unknown"} (${pdfVersionValid ? "PASS" : "FAIL"})`);
@@ -116,6 +118,9 @@ console.log(`PDF/X properties: ${metadata.xmp.pdfxidProperties.join(", ") || "no
 console.log(`PDF/X conformance Info key: ${metadata.pdfXConformanceInfoPresent ? "FAIL" : "PASS"}`);
 console.log(`PDF/X structural checks: ${pass ? "PASS" : "FAIL"}`);
 console.log(`Fonts: ${fontDictionaries.length} dictionaries, ${embeddedFontStreams.length} embedded streams`);
+console.log(`Used fonts: ${voucherPreflight.usedFontCount}, embedded and usable: ${voucherPreflight.embeddedFontCount}`);
+console.log(`QR pages: ${voucherPreflight.qrPageCount}/${pages.length} (${voucherPreflight.qrValid ? "PASS" : "FAIL"})`);
+for (const error of voucherPreflight.errors) console.log(`Preflight error: ${error}`);
 console.log(`Images: ${images.length}`);
 console.log(`Transparency: ExtGState=${extGStates.length}, soft masks=${softMasks.length}, non-Normal blend modes=${blendModes.length}, overprint dictionaries=${overprintObjects.length}`);
 console.log(`Security: encryption=${pdf.isEncrypted ? "YES" : "NO"}, forms=${form ? "YES" : "NO"}, JavaScript objects=${javaScriptObjects.length}`);

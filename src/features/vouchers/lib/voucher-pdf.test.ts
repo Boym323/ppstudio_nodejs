@@ -542,9 +542,34 @@ test("strict PRINT a STOCK zachovají OutputIntent, XMP a sdílený ICC profil",
   assert.equal(printPreflight.pdfXVerification, "STRUCTURALLY_VALIDATED");
   assert.equal(printPreflight.outputConditionIdentifier, "sRGB IEC61966-2.1 (test fixture)");
 
+  const missingFontPdf = await PDFDocument.load(print, { updateMetadata: false });
+  for (const [, object] of missingFontPdf.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict) || object.lookupMaybe(PDFName.of("Type"), PDFName)?.asString() !== "/Font") continue;
+    if (!object.lookupMaybe(PDFName.of("BaseFont"), PDFName)?.asString().includes("NotoSans")) continue;
+    const descendant = object.lookupMaybe(PDFName.of("DescendantFonts"), PDFArray)?.lookupMaybe(0, PDFDict);
+    const descriptor = descendant?.lookupMaybe(PDFName.of("FontDescriptor"), PDFDict);
+    descriptor?.delete(PDFName.of("FontFile2"));
+  }
+  const missingFontPreflight = await preflightFinalVoucherPrint(await missingFontPdf.save(), 1, {
+    expectedVoucherCodes: [buildVoucherFixture().code], qrAreaMm: defaultVoucherTemplateLayout.qrArea,
+  });
+  assert.match(missingFontPreflight.errors.join(" "), /není vložený/);
+
+  const missingMapPdf = await PDFDocument.load(print, { updateMetadata: false });
+  for (const [, object] of missingMapPdf.context.enumerateIndirectObjects()) {
+    if (object instanceof PDFDict && object.lookupMaybe(PDFName.of("Type"), PDFName)?.asString() === "/Font"
+      && object.lookupMaybe(PDFName.of("BaseFont"), PDFName)?.asString().includes("NotoSans")) {
+      object.delete(PDFName.of("ToUnicode"));
+    }
+  }
+  const missingMapPreflight = await preflightFinalVoucherPrint(await missingMapPdf.save(), 1, {
+    expectedVoucherCodes: [buildVoucherFixture().code], qrAreaMm: defaultVoucherTemplateLayout.qrArea,
+  });
+  assert.match(missingMapPreflight.errors.join(" "), /mapování znaků|mapování glyfů/);
+
   const stock = await generateResolvedVoucherBatchPrintPdf({
     batchNumber: "TEST-PREPRESS",
-    items: [{ code: "PP-PRE-001" }, { code: "PP-PRE-002" }, { code: "PP-PRE-003" }],
+    items: [{ code: "PP-2026-PRE001" }, { code: "PP-2026-PRE002" }, { code: "PP-2026-PRE003" }],
   }, template);
   const stockPdf = await PDFDocument.load(stock, { updateMetadata: false });
   const stockPreflight = await preflightFinalVoucherPrint(stock, 3);
@@ -609,7 +634,7 @@ test("classic-v2 ColorPoint master projde reálným PRINT/STOCK rendererem", asy
   assert.equal(printPreflight.pdfXClaim, "PDF/X-4");
   assertVoucherFontSubsets(await PDFDocument.load(print));
 
-  const items = Array.from({ length: 50 }, (_, index) => ({ code: `PP-V2-${String(index + 1).padStart(3, "0")}` }));
+  const items = Array.from({ length: 50 }, (_, index) => ({ code: `PP-2026-V2${String(index + 1).padStart(4, "0")}` }));
   const stock = await generateResolvedVoucherBatchPrintPdf({ batchNumber: "COLORPOINT-V2-50", items }, template, { requirePrepress: true });
   const stockPreflight = await preflightFinalVoucherPrint(stock, items.length);
   assert.deepEqual(stockPreflight.errors, []);

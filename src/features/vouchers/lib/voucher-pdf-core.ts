@@ -137,7 +137,7 @@ export async function generateResolvedVoucherPrintPdf(voucher: VoucherPdfData, t
   ensurePrintPdfMetadata(pdf);
 
   const bytes = await saveVoucherPrintPdf(pdf, regularFont, boldFont);
-  if (options.requirePrepress) await assertFinalPrintPreflight(bytes, template, 1);
+  if (options.requirePrepress) await assertFinalPrintPreflight(bytes, template, 1, [voucher.code]);
   return bytes;
 }
 
@@ -172,13 +172,13 @@ export async function generateResolvedVoucherBatchPrintPdf(
   ensurePrintPdfMetadata(pdf, masterPdf, copier);
   pdf.setTitle(`Předtištěné vouchery ${batch.batchNumber}`); pdf.setAuthor("PP Studio"); pdf.setSubject(`Tisková série voucherů PP Studio · ${template.label}`); pdf.setCreator("PP Studio administrace"); pdf.setProducer("PP Studio administrace");
   const bytes = await saveVoucherPrintPdf(pdf, regularFont, boldFont);
-  if (options.requirePrepress) await assertFinalPrintPreflight(bytes, template, batch.items.length);
+  if (options.requirePrepress) await assertFinalPrintPreflight(bytes, template, batch.items.length, batch.items.map((item) => item.code));
   return bytes;
 }
 
-async function assertFinalPrintPreflight(bytes: Uint8Array, template: VoucherTemplateRenderDefinition, expectedPageCount: number) {
+async function assertFinalPrintPreflight(bytes: Uint8Array, template: VoucherTemplateRenderDefinition, expectedPageCount: number, expectedVoucherCodes: readonly string[]) {
   const { preflightFinalVoucherPrint } = await import("./voucher-template-preflight");
-  const result = await preflightFinalVoucherPrint(bytes, expectedPageCount);
+  const result = await preflightFinalVoucherPrint(bytes, expectedPageCount, { expectedVoucherCodes, qrAreaMm: template.layout.qrArea });
   if (result.errors.length > 0) {
     throw new VoucherTemplateError(template.key, {
       code: "invalid_print_pdf",

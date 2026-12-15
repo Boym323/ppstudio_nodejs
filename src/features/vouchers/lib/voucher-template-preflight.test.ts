@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { PDFDocument, PDFName, PDFString, degrees } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString, StandardFonts, degrees } from "pdf-lib";
+import QRCode from "qrcode";
 
 import { VOUCHER_PRINT_GEOMETRY } from "./voucher-template-layout";
-import { preflightVoucherTemplateMaster } from "./voucher-template-preflight";
+import { preflightFinalVoucherPrint, preflightVoucherTemplateMaster } from "./voucher-template-preflight";
 import { ensurePrintPdfMetadata } from "./voucher-pdf-prepress";
 
 const mm = (value: number) => value * 72 / 25.4;
@@ -60,6 +61,41 @@ function addTestOutputIntent(pdf: PDFDocument) {
   });
   pdf.catalog.set(PDFName.of("OutputIntents"), pdf.context.obj([pdf.context.register(outputIntent)]));
   ensurePrintPdfMetadata(pdf);
+}
+
+async function makeFinalPrintQrPdf(qrCodes: Array<string | null>, baseUrl = "https://ppstudio.cz", printedCodes: string[] = qrCodes.map((code) => code ?? "PP-2026-ABCDEF")) {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const size = mm(216);
+  const height = mm(105);
+  for (const [index, code] of qrCodes.entries()) {
+    const page = pdf.addPage([size, height]);
+    page.setCropBox(0, 0, size, height);
+    page.setBleedBox(0, 0, size, height);
+    page.setTrimBox(mm(3), mm(3), mm(210), mm(99));
+    if (code) {
+      const url = new URL("/vouchery/overeni", baseUrl);
+      url.searchParams.set("code", code);
+      const qr = QRCode.create(url.toString(), { errorCorrectionLevel: "M" });
+      const moduleSize = mm(35) / (qr.modules.size + 8);
+      const originX = mm(12);
+      const originY = mm(12);
+      for (let row = 0; row < qr.modules.size; row += 1) {
+        for (let column = 0; column < qr.modules.size; column += 1) {
+          if (!qr.modules.get(row, column)) continue;
+          page.drawRectangle({
+            x: originX + (column + 4) * moduleSize,
+            y: originY + (qr.modules.size - row - 1 + 4) * moduleSize,
+            width: moduleSize,
+            height: moduleSize,
+          });
+        }
+      }
+    }
+    page.drawText(printedCodes[index], { x: mm(60), y: mm(25), size: 12, font });
+  }
+  addTestOutputIntent(pdf);
+  return Buffer.from(await pdf.save());
 }
 
 test("preflight masteru přijme efektivní Rotate 0", async () => {
@@ -140,4 +176,23 @@ test("preflight odmítne neplatné PDF", async () => {
 
   assert.equal(result.geometryValid, false);
   assert.match(result.errors.join(" "), /nelze načíst/);
+});
+
+test("finální preflight dekóduje QR, ověří vytištěný kód, URL, duplicity i chybějící QR", async () => {
+  const code = "PP-2026-ABCDEF";
+  const valid = await preflightFinalVoucherPrint(await makeFinalPrintQrPdf([code]), 1, { expectedVoucherCodes: [code] });
+  assert.equal(valid.qrValid, true);
+  assert.deepEqual(valid.errors.filter((error) => /QR|voucheru|vytištěný kód/.test(error)), []);
+
+  const mismatchedQr = await preflightFinalVoucherPrint(await makeFinalPrintQrPdf(["PP-2026-ZYXWVU"], "https://ppstudio.cz", [code]), 1, { expectedVoucherCodes: [code] });
+  assert.match(mismatchedQr.errors.join(" "), /QR kód neodpovídá/);
+
+  const wrongDomain = await preflightFinalVoucherPrint(await makeFinalPrintQrPdf([code], "https://example.invalid"), 1, { expectedVoucherCodes: [code] });
+  assert.match(wrongDomain.errors.join(" "), /QR kód neodpovídá/);
+
+  const duplicate = await preflightFinalVoucherPrint(await makeFinalPrintQrPdf([code, code]), 2, { expectedVoucherCodes: [code, code] });
+  assert.match(duplicate.errors.join(" "), /duplicitní voucherové kódy/);
+
+  const missing = await preflightFinalVoucherPrint(await makeFinalPrintQrPdf([null]), 1, { expectedVoucherCodes: [code] });
+  assert.match(missing.errors.join(" "), /QR kód nelze dekódovat/);
 });
