@@ -46,6 +46,7 @@ const nextConfig: NextConfig = {
   // držet v diskové cache po odpublikování nebo smazání assetu.
   images: {
     minimumCacheTTL: 0,
+    maximumDiskCacheSize: 0,
   },
   allowedDevOrigins: ["192.168.0.143", "ppstudio.cz", "www.ppstudio.cz","192.168.0.150"],
   deploymentId:

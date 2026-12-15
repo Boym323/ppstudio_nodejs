@@ -21,10 +21,13 @@ Stručný kontext aktuální implementace Media Library.
   `deletionRequestedAt: null`; stejná podmínka platí pro originál i varianty.
 - Veřejné odpovědi médií jsou `private, no-store, max-age=0`, chybové odpovědi
   `no-store`. Již uložené historické kopie nelze tímto zpětně odvolat.
-- Next Image optimalizátor má `minimumCacheTTL: 0`; jeho soubory se při dalším
-  požadavku znovu ověří u originu a odpověď vyžaduje revalidaci. Reverse proxy
-  musí zachovat originální `no-store`; při vypnuté cache stojí každé veřejné
-  načtení jednu kontrolu assetu v databázi.
+- Next Image optimalizátor má `minimumCacheTTL: 0` a `maximumDiskCacheSize: 0`;
+  disková cache optimalizovaných variant je vypnutá, takže každé nové načtení
+  ověří publikaci na originu. Reverse proxy musí zachovat originální `no-store`;
+  při vypnuté cache stojí každé veřejné načtení jednu kontrolu assetu v databázi.
+- Při nasazení této ochrany odstraň dříve uložený obsah pouze z adresáře
+  `<release>/.next/cache/images` u releasů, které mohly obsluhovat veřejná média.
+  Již stažené kopie v prohlížečích nebo dalších cache tím nelze odvolat.
 - Předchozí originální URL mohla být vydaná s roční immutable cache. Již
   uložené kopie mohou zůstat dostupné až do vypršení této původní roční lhůty;
   stažené kopie nelze vzdáleně odvolat. Sdílenou starou cache Next Image lze
