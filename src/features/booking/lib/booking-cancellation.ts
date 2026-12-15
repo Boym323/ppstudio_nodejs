@@ -193,13 +193,10 @@ function resolveCancellationState(
     };
   }
 
-  const details = toCancellationDetails(token);
-
   if (token.type !== BookingActionTokenType.CANCEL) {
     return {
       status: "invalid",
       message: "Tento odkaz neslouží pro storno rezervace.",
-      ...details,
     };
   }
 
@@ -207,7 +204,6 @@ function resolveCancellationState(
     return {
       status: "invalid",
       message: "Tento storno odkaz už není aktivní.",
-      ...details,
     };
   }
 
@@ -215,11 +211,19 @@ function resolveCancellationState(
     return {
       status: "expired",
       message: "Platnost storno odkazu už vypršela. Pokud potřebujete pomoc, kontaktujte salon.",
-      ...details,
     };
   }
 
-  if (token.booking.status === BookingStatus.CANCELLED || token.usedAt || token.booking.cancelledAt) {
+  if (token.usedAt) {
+    return {
+      status: "already_cancelled",
+      message: "Rezervace už byla dříve zrušena.",
+    };
+  }
+
+  const details = toCancellationDetails(token);
+
+  if (token.booking.status === BookingStatus.CANCELLED || token.booking.cancelledAt) {
     return {
       status: "already_cancelled",
       message: "Rezervace už byla dříve zrušena.",

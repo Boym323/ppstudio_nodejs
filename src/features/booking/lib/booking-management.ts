@@ -172,13 +172,10 @@ export function resolvePublicBookingManagementState(
     };
   }
 
-  const details = toManageDetails(token);
-
   if (token.type !== BookingActionTokenType.RESCHEDULE) {
     return {
       status: "invalid",
       message: "Tento odkaz neslouží pro správu rezervace.",
-      ...details,
     };
   }
 
@@ -186,7 +183,6 @@ export function resolvePublicBookingManagementState(
     return {
       status: "invalid",
       message: "Tento odkaz už není aktivní.",
-      ...details,
     };
   }
 
@@ -194,9 +190,10 @@ export function resolvePublicBookingManagementState(
     return {
       status: "expired",
       message: "Platnost odkazu už vypršela. Pokud potřebujete termín upravit, kontaktujte prosím studio.",
-      ...details,
     };
   }
+
+  const details = toManageDetails(token);
 
   if (token.booking.status === BookingStatus.CANCELLED) {
     return {

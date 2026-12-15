@@ -79,4 +79,17 @@ test("public cancellation state allows eligible bookings and blocks used voucher
   const protectedByVoucher = await getPublicCancellationPageState("raw-token");
   assert.equal(protectedByVoucher.status, "not_cancellable");
   assert.match(protectedByVoucher.message, /voucherové čerpání/);
+
+  const baseline = { ...token };
+  for (const [changes, status] of [
+    [{ type: BookingActionTokenType.RESCHEDULE }, "invalid"],
+    [{ revokedAt: new Date() }, "invalid"],
+    [{ expiresAt: new Date(Date.now() - 1000) }, "expired"],
+    [{ usedAt: new Date() }, "already_cancelled"],
+  ] as const) {
+    Object.assign(token, baseline, changes);
+    const result = await getPublicCancellationPageState("raw-token");
+    assert.equal(result.status, status);
+    assert.deepEqual(Object.keys(result).sort(), ["message", "status"]);
+  }
 });

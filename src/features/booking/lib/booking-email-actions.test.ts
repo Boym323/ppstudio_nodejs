@@ -89,7 +89,7 @@ describe("resolveBookingEmailActionPageState", () => {
     assert.match(result.title, /nesouhlasí s požadovanou akcí/i);
   });
 
-  test("odmítne prošlý akční token s údaji rezervace", async () => {
+  test("odmítne prošlý akční token bez údajů rezervace", async () => {
     const { resolveBookingEmailActionPageState } = await loadModule();
 
     const result = resolveBookingEmailActionPageState(
@@ -100,7 +100,7 @@ describe("resolveBookingEmailActionPageState", () => {
     );
 
     assert.equal(result.status, "expired");
-    assert.equal(result.serviceName, "Lash lifting");
+    assert.deepEqual(Object.keys(result).sort(), ["intent", "message", "status", "title"]);
     assert.match(result.title, /platnost odkazu vypršela/i);
   });
 
@@ -162,4 +162,20 @@ describe("resolveBookingEmailActionPageState", () => {
     assert.equal(result.status, "voucher_redemption_blocked");
     assert.match(result.message, /voucherové čerpání/i);
   });
+});
+
+test("neplatné provozní odkazy nikdy neodhalí údaje ani existenci čerpání", async () => {
+  const { resolveBookingEmailActionPageState } = await loadModule();
+  const voucherRedemptions = [{ id: "redemption-1" }];
+  const cases = [
+    { token: buildToken({ type: BookingActionTokenType.REJECT, voucherRedemptions }), status: "invalid" },
+    { token: buildToken({ expiresAt: new Date(Date.now() - 1000), voucherRedemptions }), status: "expired" },
+    { token: buildToken({ usedAt: new Date(), voucherRedemptions }), status: "already_processed" },
+    { token: buildToken({ revokedAt: new Date(), voucherRedemptions }), status: "already_processed" },
+  ] as const;
+  for (const { token, status } of cases) {
+    const result = resolveBookingEmailActionPageState(token, "approve");
+    assert.equal(result.status, status);
+    assert.deepEqual(Object.keys(result).sort(), ["intent", "message", "status", "title"]);
+  }
 });
