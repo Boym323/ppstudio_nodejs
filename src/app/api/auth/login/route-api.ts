@@ -163,7 +163,21 @@ export function createAdminLoginRouteApi(
         email: authenticatedUser.email,
         name: authenticatedUser.name,
         role: authenticatedUser.role,
+        authVersion: authenticatedUser.authVersion,
       });
+
+      if (!token) {
+        await dependencies.writeAdminLoginAttemptLog({
+          loginOutcome: "INVALID_CREDENTIALS",
+          ipHash: loginAttemptMetadata.ipHash,
+          emailHash: loginAttemptMetadata.emailHash,
+          userAgent: loginAttemptMetadata.userAgent,
+        });
+        return NextResponse.redirect(
+          dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=invalid_credentials"),
+          303,
+        );
+      }
 
       await dependencies.writeAdminLoginAttemptLog({
         loginOutcome: "SUCCESS",

@@ -8,6 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Zabezpečení
 
+- Admin relace mají serverové ID s individuálním odhlášením; změna role, aktivity nebo hesla revokuje relace účtu a databázový výpadek autorizaci bezpečně odmítne.
 - Externí GitHub Actions jsou ve všech workflows připnuté k ověřeným upstream commitům; stávající verze, oprávnění a spouštěcí události zůstávají stejné.
 - Při načtení stránky ověření voucheru, administrace nebo URL s voucherem, tokenem či kontaktními údaji se nespouštějí externí analytická SDK; Meta Pixel na takových URL blokuje i vlastní události.
 - Reportingové požadavky do Matoma posílají autentizační token v těle POST požadavku, nikoli v URL.

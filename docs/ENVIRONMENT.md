@@ -58,6 +58,8 @@ Stručný runtime přehled prostředí a vazeb na infrastrukturu je v kořenové
 - `ADMIN_SESSION_REFRESH_WINDOW_SECONDS`: volitelné okno pro sliding refresh v sekundách (default `172800` = 48 hodin před expirací).
 - `ADMIN_SESSION_ABSOLUTE_MAX_AGE_SECONDS`: volitelný absolutní strop session v sekundách (default `3888000` = 45 dní od prvního přihlášení).
 - Admin session cookie `ppstudio-admin-session` má idle expiraci 14 dní; při admin requestech ji `proxy` obnoví, pokud do expiry zbývá méně než 48 hodin.
+- Relace jsou od verze se serverovým `AdminSession` záznamem a absolutním limitem 45 dní. Odhlášení zneplatní pouze danou relaci; změna role, aktivace/deaktivace, nové heslo nebo offline recovery revokuje všechny relace účtu. Při nedostupné DB autorizační kontrola odmítne přístup a proxy neprodlouží relaci.
+- První migrace tohoto kontraktu záměrně zneplatní všechny již vydané admin cookies bez `jti`/`authVersion`; uživatelé se znovu přihlásí. Offline OWNER recovery zůstává dostupné přes `npm run admin:recover-owner`.
 - Session má zároveň absolutní limit 45 dní od prvního přihlášení; po jeho překročení je vyžadované nové přihlášení.
 - Při změně `ADMIN_SESSION_SECRET` se existující admin session okamžitě zneplatní.
 - `ADMIN_OWNER_EMAIL`: kontaktní e-mail používaný jako bezpečný fallback pro systémové e-maily; neslouží k přihlášení.

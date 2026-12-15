@@ -22,9 +22,11 @@ async function createValidSessionToken(expiresIn = "1h", sessionStartedAt?: numb
     email: "owner@example.com",
     name: "Owner",
     role: "OWNER",
+    authVersion: 0,
     ...(typeof sessionStartedAt === "number" ? { sessionStartedAt } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })
+    .setJti("00000000-0000-4000-8000-000000000001")
     .setIssuedAt();
 
   return token.setExpirationTime(expiresIn).sign(secret);
@@ -77,7 +79,21 @@ test("proxy allows admin route with valid signed session token", async () => {
   assert.equal(response.status, 200);
 });
 
-test("proxy refreshes session cookie when token is close to expiration", async () => {
+test("proxy refreshes an active session cookie when token is close to expiration", async (t) => {
+  const { prisma } = await import("@/lib/prisma");
+  const originalFindUnique = prisma.adminSession.findUnique;
+  Object.defineProperty(prisma.adminSession, "findUnique", {
+    configurable: true,
+    value: async () => ({
+      userId: "admin-1",
+      authVersion: 0,
+      absoluteExpiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      user: { isActive: true, authVersion: 0 },
+    }),
+    writable: true,
+  });
+  t.after(() => Object.defineProperty(prisma.adminSession, "findUnique", { configurable: true, value: originalFindUnique, writable: true }));
   const { proxy } = await import("./proxy");
   const token = await createValidSessionToken("10m");
   const request = new NextRequest("https://example.com/admin/rezervace", {
@@ -92,6 +108,43 @@ test("proxy refreshes session cookie when token is close to expiration", async (
   const setCookie = response.headers.get("set-cookie") ?? "";
   assert.match(setCookie, /ppstudio-admin-session=/);
   assert.doesNotMatch(setCookie, new RegExp(`${cookieName}=;`));
+});
+
+test("proxy neprodlouží relaci při selhání DB kontroly", async (t) => {
+  const { prisma } = await import("@/lib/prisma");
+  const originalFindUnique = prisma.adminSession.findUnique;
+  Object.defineProperty(prisma.adminSession, "findUnique", {
+    configurable: true,
+    value: async () => { throw new Error("synthetic database outage"); },
+    writable: true,
+  });
+  t.after(() => Object.defineProperty(prisma.adminSession, "findUnique", { configurable: true, value: originalFindUnique, writable: true }));
+  const { proxy } = await import("./proxy");
+  const token = await createValidSessionToken("10m");
+  const request = new NextRequest("https://example.com/admin/rezervace", {
+    headers: { cookie: `${cookieName}=${token}` },
+  });
+
+  const response = await proxy(request);
+  assert.equal(response.status, 307);
+  assert.match(response.headers.get("set-cookie") ?? "", new RegExp(`${cookieName}=;`));
+});
+
+test("proxy rejects legacy session JWT without server session identity", async () => {
+  const secret = new TextEncoder().encode(process.env.ADMIN_SESSION_SECRET);
+  const token = await new SignJWT({ sub: "admin-1", email: "owner@example.com", name: "Owner", role: "OWNER" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("1h")
+    .sign(secret);
+  const { proxy } = await import("./proxy");
+  const request = new NextRequest("https://example.com/admin/rezervace", {
+    headers: { cookie: `${cookieName}=${token}` },
+  });
+
+  const response = await proxy(request);
+  assert.equal(response.status, 307);
+  assert.match(response.headers.get("set-cookie") ?? "", new RegExp(`${cookieName}=;`));
 });
 
 test("proxy rejects session after absolute max age", async () => {

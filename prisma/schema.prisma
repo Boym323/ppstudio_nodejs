@@ -251,12 +251,14 @@ model AdminUser {
   name                           String
   role                           AdminRole
   passwordHash                   String?
+  authVersion                    Int                       @default(0)
   isActive                       Boolean                   @default(true)
   invitedAt                      DateTime?
   lastLoginAt                    DateTime?
   createdAt                      DateTime                  @default(now())
   updatedAt                      DateTime                  @updatedAt
   inviteTokens                   AdminUserInviteToken[]
+  sessions                       AdminSession[]
   createdAvailabilitySlots       AvailabilitySlot[]        @relation("AvailabilitySlotCreatedBy")
   createdBookings                Booking[]                 @relation("BookingCreatedBy")
   bookingStatusHistoryItems      BookingStatusHistory[]    @relation("BookingStatusHistoryActor")
@@ -291,6 +293,19 @@ model AdminUser {
   publishedVoucherTemplates      VoucherTemplate[]         @relation("VoucherTemplatePublishedBy")
   inactivatedVoucherTemplates    VoucherTemplate[]         @relation("VoucherTemplateInactivatedBy")
   voucherTemplateAuditLogs       VoucherTemplateAuditLog[] @relation("VoucherTemplateAuditActor")
+}
+
+model AdminSession {
+  id                 String    @id @db.Uuid
+  userId             String
+  authVersion        Int
+  createdAt          DateTime  @default(now())
+  absoluteExpiresAt  DateTime
+  revokedAt          DateTime?
+  user               AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([absoluteExpiresAt])
 }
 
 model AdminUserAuditEvent {

@@ -22,5 +22,6 @@ test("ochrana posledního použitelného OWNERa pracuje jen s počtem použiteln
     nextIsActive: true,
   };
   assert.equal(wouldRemoveLastActiveOwner({ ...mutation, activeOwnerCount: 1 }), true);
+  assert.equal(wouldRemoveLastActiveOwner({ ...mutation, nextIsActive: false, activeOwnerCount: 1 }), true);
   assert.equal(wouldRemoveLastActiveOwner({ ...mutation, activeOwnerCount: 2 }), false);
 });

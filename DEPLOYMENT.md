@@ -130,6 +130,10 @@ To je nejbezpečnější rollback kombinace pro:
 - rozbitý build
 - regresi v práci s médii
 
+## Admin session migrace a rollback
+
+Migrace serverové revokace admin relací je aditivní: přidá `AdminUser.authVersion` a tabulku `AdminSession`, bez zpětného doplňování stávajících dat. Po migraci se existující admin cookies bez serverové identity odmítnou a administrátoři se znovu přihlásí. Při rollbacku aplikace ponech migraci; návrat na předchozí session kód vyžaduje rotaci `ADMIN_SESSION_SECRET`, která rovněž zneplatní odvozené ICS subscription URL a vyžaduje jejich kontrolu. Offline recovery OWNERa zůstává dostupná přes `npm run admin:recover-owner`.
+
 ## Reverzní proxy a origin
 
 Produkce musí předávat konzistentní:

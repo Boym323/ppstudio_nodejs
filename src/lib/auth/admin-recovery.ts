@@ -29,14 +29,21 @@ export async function recoverAdminOwner({
         passwordHash,
         role: AdminRole.OWNER,
         isActive: true,
+        authVersion: 1,
       },
       update: {
         name: normalizedName,
         passwordHash,
         role: AdminRole.OWNER,
         isActive: true,
+        authVersion: { increment: 1 },
       },
       select: { id: true, email: true, name: true },
+    });
+
+    await tx.adminSession.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
     });
 
     await tx.adminUserInviteToken.updateMany({

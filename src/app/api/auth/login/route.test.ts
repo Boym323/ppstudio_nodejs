@@ -199,6 +199,7 @@ test("POST sets session cookie and redirects to admin home after successful logi
       email: "owner@example.com",
       name: "Owner",
       role: AdminRole.OWNER,
+      authVersion: 0,
     }),
     createSessionToken: async () => "signed-session-token",
     getSessionCookie: () => ({
@@ -239,6 +240,7 @@ test("POST does not mark the session cookie secure on an HTTP E2E request", asyn
       email: "owner@example.com",
       name: "Owner",
       role: AdminRole.OWNER,
+      authVersion: 0,
     }),
     createSessionToken: async () => "signed-session-token",
     getSessionCookie: () => ({
@@ -254,4 +256,27 @@ test("POST does not mark the session cookie secure on an HTTP E2E request", asyn
   );
 
   assert.doesNotMatch(response.headers.get("set-cookie") ?? "", /; Secure/i);
+});
+
+test("POST does not issue a session if access changed during login", async () => {
+  const { createAdminLoginRouteApi } = await import("./route-api");
+  const loggedOutcomes: LoginOutcome[] = [];
+  const api = createAdminLoginRouteApi({
+    normalizeAdminLoginEmail: () => "owner@example.com",
+    getAdminLoginAttemptMetadata: () => ({ ipHash: "ip-hash", emailHash: "email-hash", userAgent: "unit-test-agent" }),
+    consumeAdminLoginRateLimit: async () => ({ allowed: true, ipAttempts: 1, emailFailures: 0 }),
+    releaseAdminLoginEmailReservation: async () => {},
+    writeAdminLoginAttemptLog: async ({ loginOutcome }) => { loggedOutcomes.push(loginOutcome); },
+    authenticateAdmin: async () => ({ id: "admin-1", email: "owner@example.com", name: "Owner", role: AdminRole.OWNER, authVersion: 3 }),
+    createSessionToken: async () => null,
+    getSessionCookie: () => ({ name: "ppstudio-admin-session", options: { httpOnly: true, sameSite: "lax" as const, secure: false, path: "/", maxAge: 43200 } }),
+    buildAbsoluteUrl: (_request, path) => new URL(path, "https://example.com"),
+    isSameOriginAdminRequest: () => true,
+  });
+
+  const response = await api.POST(buildLoginRequest("owner@example.com", "super-safe-password"));
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "https://example.com/admin/prihlaseni?error=invalid_credentials");
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.deepEqual(loggedOutcomes, ["INVALID_CREDENTIALS"]);
 });

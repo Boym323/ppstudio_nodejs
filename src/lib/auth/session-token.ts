@@ -12,6 +12,8 @@ type SessionTokenPayload = {
   name: string;
   role: AdminRole;
   sessionStartedAt?: number;
+  authVersion?: number;
+  jti?: string;
 };
 
 type SessionTokenClaims = SessionTokenPayload & {
@@ -22,6 +24,7 @@ type SessionTokenClaims = SessionTokenPayload & {
 type CreateSessionTokenOptions = {
   nowEpochSeconds?: number;
   sessionStartedAt?: number;
+  sessionId?: string;
 };
 
 function readOptionalPositiveIntegerEnv(name: string) {
@@ -75,12 +78,17 @@ export async function createSessionToken(
   const nowEpochSeconds = options.nowEpochSeconds ?? Math.floor(Date.now() / 1000);
   const sessionStartedAt = options.sessionStartedAt ?? payload.sessionStartedAt ?? nowEpochSeconds;
 
+  if (!options.sessionId || !Number.isInteger(payload.authVersion) || (payload.authVersion ?? -1) < 0) {
+    throw new Error("Admin session identity is missing.");
+  }
+
   return new SignJWT({
     ...payload,
     sessionStartedAt,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
+    .setJti(options.sessionId)
     .setIssuedAt(nowEpochSeconds)
     .setExpirationTime(nowEpochSeconds + SESSION_IDLE_MAX_AGE)
     .sign(getSessionSecretKey());

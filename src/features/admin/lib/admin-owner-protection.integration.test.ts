@@ -125,6 +125,15 @@ dbTest("OWNER bez použitelného hesla nechrání poslední použitelný účet"
         userId: first.id,
         actorUserId: first.id,
         role: AdminRole.SALON,
+        isActive: false,
+      }),
+      "last-active-owner",
+    );
+    assert.equal(
+      await updateAdminUserWithOwnerProtection({
+        userId: first.id,
+        actorUserId: first.id,
+        role: AdminRole.SALON,
       }),
       "last-active-owner",
     );

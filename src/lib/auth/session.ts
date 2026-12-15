@@ -1,4 +1,5 @@
 import { AdminRole } from "@/generated/prisma/browser";
+import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 
@@ -7,6 +8,7 @@ import { verifyPassword } from "@/lib/auth/password";
 import {
   createSessionToken as createSessionTokenInternal,
   getSessionCookie as getSessionCookieConfig,
+  SESSION_ABSOLUTE_MAX_AGE,
   shouldRejectSessionForAbsoluteAge,
   verifySessionToken as verifySessionTokenInternal,
   type SessionTokenPayload,
@@ -32,6 +34,7 @@ export async function authenticateAdmin(email: string, password: string) {
       role: true,
       isActive: true,
       passwordHash: true,
+      authVersion: true,
     },
   });
 
@@ -46,28 +49,68 @@ export async function authenticateAdmin(email: string, password: string) {
       return null;
     }
 
-    await prisma.adminUser.update({
-      where: {
-        id: dbUser.id,
-      },
+    const updated = await prisma.adminUser.updateMany({
+      where: { id: dbUser.id, isActive: true, authVersion: dbUser.authVersion, passwordHash: dbUser.passwordHash },
       data: {
         lastLoginAt: new Date(),
       },
     });
+    if (updated.count !== 1) return null;
 
     return {
       id: dbUser.id,
       email: dbUser.email,
       name: dbUser.name,
       role: dbUser.role,
+      authVersion: dbUser.authVersion,
     };
   }
 
   return null;
 }
 
-export async function createSessionToken(payload: SessionPayload) {
-  return createSessionTokenInternal(payload);
+export async function createSessionToken(payload: SessionPayload): Promise<string | null> {
+  const user = await prisma.adminUser.findUnique({
+    where: { id: payload.sub },
+    select: { isActive: true, authVersion: true },
+  });
+  if (!user?.isActive || (payload.authVersion !== undefined && payload.authVersion !== user.authVersion)) {
+    return null;
+  }
+
+  const nowEpochSeconds = Math.floor(Date.now() / 1000);
+  const sessionStartedAt = payload.sessionStartedAt ?? nowEpochSeconds;
+  const sessionId = randomUUID();
+  const created = await prisma.$transaction(async (tx) => {
+    const currentUser = await tx.adminUser.findUnique({
+      where: { id: payload.sub },
+      select: { isActive: true, authVersion: true },
+    });
+    if (
+      !currentUser?.isActive ||
+      currentUser.authVersion !== user.authVersion ||
+      (payload.authVersion !== undefined && payload.authVersion !== currentUser.authVersion)
+    ) {
+      return false;
+    }
+    await tx.adminSession.deleteMany({ where: { absoluteExpiresAt: { lte: new Date() } } });
+    await tx.adminSession.create({
+      data: {
+        id: sessionId,
+        userId: payload.sub,
+        authVersion: currentUser.authVersion,
+        absoluteExpiresAt: new Date((sessionStartedAt + SESSION_ABSOLUTE_MAX_AGE) * 1000),
+      },
+    });
+    return true;
+  });
+  if (!created) return null;
+
+  return createSessionTokenInternal({ ...payload, authVersion: user.authVersion }, {
+    nowEpochSeconds,
+    sessionStartedAt,
+    sessionId,
+  });
 }
 
 export async function verifySessionToken(token: string) {
@@ -85,34 +128,83 @@ export async function resolveSessionFromTokenValue(token: string): Promise<Admin
 
   if (
     !tokenPayload.sub
+    || typeof tokenPayload.jti !== "string"
+    || !tokenPayload.jti
+    || !Number.isInteger(tokenPayload.authVersion)
+    || (tokenPayload.authVersion ?? -1) < 0
     || shouldRejectSessionForAbsoluteAge(tokenPayload, Math.floor(Date.now() / 1000))
   ) {
     return null;
   }
 
-  const dbUser = await prisma.adminUser.findUnique({
-    where: {
-      id: tokenPayload.sub,
-    },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      isActive: true,
-    },
-  });
+  try {
+    const session = await prisma.adminSession.findUnique({
+      where: { id: tokenPayload.jti },
+      select: {
+        userId: true,
+        authVersion: true,
+        absoluteExpiresAt: true,
+        revokedAt: true,
+        user: { select: { id: true, email: true, name: true, role: true, isActive: true, authVersion: true } },
+      },
+    });
+    const now = new Date();
+    if (
+      !session ||
+      session.userId !== tokenPayload.sub ||
+      session.revokedAt !== null ||
+      session.absoluteExpiresAt <= now ||
+      session.authVersion !== tokenPayload.authVersion ||
+      session.user.authVersion !== tokenPayload.authVersion ||
+      !session.user.isActive
+    ) {
+      return null;
+    }
 
-  if (!dbUser?.isActive) {
+    return {
+      sub: session.user.id,
+      email: session.user.email,
+      name: session.user.name,
+      role: session.user.role,
+      authVersion: session.user.authVersion,
+      jti: tokenPayload.jti,
+      sessionStartedAt: tokenPayload.sessionStartedAt,
+    };
+  } catch {
+    // Databázový výpadek nesmí změnit neověřený JWT na platnou relaci.
     return null;
   }
+}
 
-  return {
-    sub: dbUser.id,
-    email: dbUser.email,
-    name: dbUser.name,
-    role: dbUser.role,
-  };
+export async function revokeAdminSession(sessionId: string) {
+  await prisma.adminSession.updateMany({
+    where: { id: sessionId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export async function refreshAdminSessionToken(claims: SessionTokenPayload & { jti?: string; iat?: number }, nowEpochSeconds: number) {
+  if (!claims.jti || typeof claims.authVersion !== "number") return null;
+  const session = await prisma.adminSession.findUnique({
+    where: { id: claims.jti },
+    select: { userId: true, authVersion: true, absoluteExpiresAt: true, revokedAt: true, user: { select: { isActive: true, authVersion: true } } },
+  });
+  if (
+    !session || session.userId !== claims.sub || session.revokedAt || session.authVersion !== claims.authVersion ||
+    session.user.authVersion !== claims.authVersion || !session.user.isActive || session.absoluteExpiresAt <= new Date(nowEpochSeconds * 1000)
+  ) return null;
+
+  return createSessionTokenInternal({
+    sub: claims.sub,
+    email: claims.email,
+    name: claims.name,
+    role: claims.role,
+    authVersion: claims.authVersion,
+  }, {
+    nowEpochSeconds,
+    sessionStartedAt: claims.sessionStartedAt ?? claims.iat ?? nowEpochSeconds,
+    sessionId: claims.jti,
+  });
 }
 
 export async function getSession() {

@@ -94,7 +94,12 @@ export async function updateAdminUserWithOwnerProtection(
         data: {
           ...(mutation.role ? { role: mutation.role } : {}),
           ...(mutation.isActive === undefined ? {} : { isActive: mutation.isActive }),
+          authVersion: { increment: 1 },
         },
+      });
+      await tx.adminSession.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: { revokedAt: new Date() },
       });
 
       await tx.adminUserAuditEvent.create({
