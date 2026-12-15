@@ -30,7 +30,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
-- Předtiskový preflight ověřuje použité fonty a mapování glyfů a dekóduje QR na každé stránce pro kontrolu kódu a cílové URL; strukturální výsledek nepředstavuje certifikaci PDF/X-4 ani fyzického tisku.
+- Předtiskový preflight ověřuje použité fonty a mapování glyfů a dekóduje QR na každé stránce pro kontrolu kódu a cílové URL; PDF.js načítá fontová data z instalovaných závislostí i v produkčním buildu. Strukturální výsledek nepředstavuje certifikaci PDF/X-4 ani fyzického tisku.
 
 - Formulář vystavení voucheru či tiskové série drží klíč operace od prvního odeslání, takže opakování po ztracené odpovědi vrátí původní výsledek jen při shodě normalizovaných parametrů; efektivní interval platnosti ověřuje i výchozí začátek.
 

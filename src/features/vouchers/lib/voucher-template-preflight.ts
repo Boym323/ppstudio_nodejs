@@ -4,7 +4,6 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, decodePDFRawStream 
 import jsQR from "jsqr";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { inspectPdfPrepressMetadata } from "./voucher-pdf-prepress";
 import { VOUCHER_PRINT_GEOMETRY } from "./voucher-template-layout";
@@ -230,7 +229,7 @@ async function checkRenderedQrCodes(
     data: new Uint8Array(bytes),
     useSystemFonts: false,
     disableFontFace: true,
-    standardFontDataUrl: `${fileURLToPath(new URL("../../../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url))}${path.sep}`,
+    standardFontDataUrl: `${path.join(process.cwd(), "node_modules", "pdfjs-dist", "standard_fonts")}${path.sep}`,
   });
   const document = await loadingTask.promise;
   try {
