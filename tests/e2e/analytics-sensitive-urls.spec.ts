@@ -66,6 +66,8 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
   expect(JSON.stringify(externalRequests)).not.toContain(syntheticVoucherCode);
   expect(JSON.stringify(externalRequests)).not.toContain(syntheticToken);
   await page.goBack();
+  await expect(page).toHaveURL((url) => url.pathname === "/rezervace");
+  await page.goBack();
   await expect(page).toHaveURL((url) => url.pathname === "/");
 });
 
