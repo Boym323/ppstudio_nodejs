@@ -25,10 +25,10 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
     stalePage.setDefaultTimeout(10_000);
 
     try {
-      await page.setViewportSize(viewport);
+      await stalePage.setViewportSize(viewport);
       await loginAdmin(stalePage, admin.email, admin.password);
       await stalePage.goto(`/admin/sluzby?serviceId=${service.id}${viewport.width < 600 ? "&mobileDetail=1" : ""}`);
-      const description = stalePage.locator('textarea[name="description"]');
+      const description = stalePage.locator('textarea[name="description"]:visible').first();
       await description.fill("Rozepsaný popis ze starého okna.");
 
       await prisma.service.update({
@@ -36,7 +36,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
         data: { priceFromCzk: 1400, durationMinutes: 75, updatedAt: new Date(Date.now() + 60_000) },
       });
 
-      await stalePage.getByRole("button", { name: "Uložit změny" }).click();
+      await stalePage.getByRole("button", { name: "Uložit", exact: true }).click();
       await expect(stalePage.getByText(/Služba byla mezitím změněna/)).toBeVisible();
       await expect(description).toHaveValue("Rozepsaný popis ze starého okna.");
       await stalePage.getByRole("button", { name: "Načíst aktuální stav" }).click();
@@ -62,7 +62,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
       await page.setViewportSize(viewport);
       await loginAdmin(page, admin.email, admin.password);
       await page.goto(`/admin/kategorie-sluzeb?categoryId=${category.id}${viewport.width < 600 ? "&mobileDetail=1" : ""}`);
-      const description = page.locator('textarea[name="description"]');
+      const description = page.locator('textarea[name="description"]:visible').first();
       await description.fill("Rozepsaný popis kategorie.");
 
       await prisma.serviceCategory.update({
@@ -70,7 +70,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
         data: { name: `Novější ${runId}`, isActive: false, sortOrder: 80, updatedAt: new Date(Date.now() + 60_000) },
       });
 
-      await page.getByRole("button", { name: "Uložit změny" }).click();
+      await page.getByRole("button", { name: "Uložit", exact: true }).click();
       await expect(page.getByText(/Kategorie byla mezitím změněna/)).toBeVisible();
       await expect(description).toHaveValue("Rozepsaný popis kategorie.");
       await page.getByRole("button", { name: "Načíst aktuální stav" }).click();
