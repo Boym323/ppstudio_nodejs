@@ -36,6 +36,7 @@ const deleteBookingPaymentSchema = z.object({
   area: z.enum(["owner", "salon"]),
   bookingId: z.string().trim().min(1).max(64),
   paymentId: z.string().trim().min(1).max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   voidReason: z.string().trim().min(1, "Uveďte důvod storna.").max(500, "Důvod storna je příliš dlouhý."),
 });
 
@@ -174,6 +175,7 @@ export async function deleteBookingPaymentAction(
     area: readFormString(formData, "area"),
     bookingId: readFormString(formData, "bookingId"),
     paymentId: readFormString(formData, "paymentId"),
+    expectedUpdatedAt: readFormString(formData, "expectedUpdatedAt"),
     voidReason: readFormString(formData, "voidReason"),
   });
 
@@ -188,6 +190,7 @@ export async function deleteBookingPaymentAction(
   const result = await voidBookingPaymentWithAudit({
     bookingId: parsed.data.bookingId,
     paymentId: parsed.data.paymentId,
+    expectedUpdatedAt: new Date(parsed.data.expectedUpdatedAt),
     voidedByUserId: session.sub,
     voidReason: parsed.data.voidReason,
   });

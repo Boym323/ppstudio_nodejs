@@ -300,9 +300,19 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
     }));
     assert.equal(staleEdit.status, "conflict");
 
+    const staleVoid = await paymentMutations.voidBookingPaymentWithAudit({
+      bookingId: booking.id,
+      paymentId: creation.payment.id,
+      expectedUpdatedAt: originalPayment.updatedAt,
+      voidedByUserId: actor.id,
+      voidReason: "Zastaralý formulář.",
+    });
+    assert.equal(staleVoid.status, "conflict");
+
     const result = await paymentMutations.voidBookingPaymentWithAudit({
       bookingId: booking.id,
       paymentId: creation.payment.id,
+      expectedUpdatedAt: editedPayment.updatedAt,
       voidedByUserId: actor.id,
       voidedAt,
       voidReason: "Chybně zapsaná hotovost.",
@@ -326,6 +336,7 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
     const repeatedVoid = await paymentMutations.voidBookingPaymentWithAudit({
       bookingId: booking.id,
       paymentId: creation.payment.id,
+      expectedUpdatedAt: voidedPayment.updatedAt,
       voidedByUserId: actor.id,
       voidReason: "Druhý pokus.",
     });
@@ -375,7 +386,7 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
     }));
     await editReadGate.readReached;
     const voidAfterEditSnapshot = await paymentMutations.voidBookingPaymentWithAudit({
-      bookingId: booking.id, paymentId: racePaymentId, voidedByUserId: actor.id,
+      bookingId: booking.id, paymentId: racePaymentId, expectedUpdatedAt: beforeEditWins.updatedAt, voidedByUserId: actor.id,
       voidReason: "Syntetické souběžné storno po snapshotu editace.",
     });
     editReadGate.releaseRead();
@@ -404,7 +415,7 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
         prisma.$transaction((tx) => callback(voidReadGate.wrapTransaction(tx))),
     } as typeof prisma;
     const delayedVoid = paymentMutations.voidBookingPaymentWithAudit({
-      bookingId: booking.id, paymentId: voidWinsPayment.id, voidedByUserId: actor.id,
+      bookingId: booking.id, paymentId: voidWinsPayment.id, expectedUpdatedAt: beforeVoidWins.updatedAt, voidedByUserId: actor.id,
       voidReason: "Syntetické souběžné storno před editací.",
     }, gatedDatabase);
     await voidReadGate.readReached;

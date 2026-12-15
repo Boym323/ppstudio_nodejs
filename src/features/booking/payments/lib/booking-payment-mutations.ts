@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 export async function voidBookingPaymentWithAudit(input: {
   bookingId: string;
   paymentId: string;
+  expectedUpdatedAt: Date;
   voidedByUserId: string;
   voidReason: string;
   voidedAt?: Date;
@@ -45,10 +46,14 @@ export async function voidBookingPaymentWithAudit(input: {
       return { status: "already-voided" as const };
     }
 
+    if (payment.updatedAt.getTime() !== input.expectedUpdatedAt.getTime()) {
+      return { status: "conflict" as const };
+    }
+
     const updatedAt = new Date(Math.max(Date.now(), payment.updatedAt.getTime() + 1));
 
     const voidUpdate = await tx.bookingPayment.updateMany({
-      where: { id: payment.id, status: "ACTIVE", updatedAt: payment.updatedAt },
+      where: { id: payment.id, status: "ACTIVE", updatedAt: input.expectedUpdatedAt },
       data: {
         status: "VOIDED",
         voidedAt,

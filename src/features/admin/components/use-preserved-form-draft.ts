@@ -7,9 +7,18 @@ type ActionFormState = {
   conflict?: boolean;
 };
 
-function restoreFormDraft(form: HTMLFormElement, entries: Array<[string, string]>) {
+type PreservedDraft = {
+  entries: Array<[string, string]>;
+  uncheckedCheckboxNames: string[];
+};
+
+export function getUncheckedCheckboxNames(controls: ReadonlyArray<{ name: string; type: string; checked: boolean }>) {
+  return controls.filter((control) => control.type === "checkbox" && control.name && !control.checked).map((control) => control.name);
+}
+
+function restoreFormDraft(form: HTMLFormElement, draft: PreservedDraft) {
   const valuesByName = new Map<string, string[]>();
-  for (const [name, value] of entries) {
+  for (const [name, value] of draft.entries) {
     valuesByName.set(name, [...(valuesByName.get(name) ?? []), value]);
   }
 
@@ -18,13 +27,16 @@ function restoreFormDraft(form: HTMLFormElement, entries: Array<[string, string]
     if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) continue;
     if (!control.name || control instanceof HTMLInputElement && ["button", "submit", "reset", "image", "file"].includes(control.type)) continue;
 
-    const values = valuesByName.get(control.name);
-    if (!values) continue;
-
     if (control instanceof HTMLInputElement && (control.type === "checkbox" || control.type === "radio")) {
-      control.checked = values.includes(control.value);
+      const values = valuesByName.get(control.name);
+      if (values || draft.uncheckedCheckboxNames.includes(control.name)) {
+        control.checked = values?.includes(control.value) ?? false;
+      }
       continue;
     }
+
+    const values = valuesByName.get(control.name);
+    if (!values) continue;
 
     if (control instanceof HTMLSelectElement) {
       if (control.multiple) {
@@ -45,11 +57,17 @@ export function usePreservedFormDraft<T extends ActionFormState>(
   formRef: { current: HTMLFormElement | null },
   state: T,
 ) {
-  const submittedEntriesRef = useRef<Array<[string, string]> | null>(null);
+  const submittedEntriesRef = useRef<PreservedDraft | null>(null);
 
   const preserveSubmittedDraft = useCallback((event: FormEvent<HTMLFormElement>) => {
-    submittedEntriesRef.current = Array.from(new FormData(event.currentTarget).entries())
-      .filter((entry): entry is [string, string] => typeof entry[1] === "string");
+    const form = event.currentTarget;
+    submittedEntriesRef.current = {
+      entries: Array.from(new FormData(form).entries())
+        .filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      uncheckedCheckboxNames: getUncheckedCheckboxNames(Array.from(form.elements)
+        .filter((control): control is HTMLInputElement => control instanceof HTMLInputElement)
+        .map(({ name, type, checked }) => ({ name, type, checked }))),
+    };
   }, []);
 
   useEffect(() => {
