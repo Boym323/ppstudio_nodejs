@@ -17,6 +17,9 @@ export const mediaRootDirectoryMap = {
 
 export const mediaUploadPolicy = {
   maxFileSizeBytes: 8 * 1024 * 1024,
+  maxImageDimension: 12_000,
+  maxImagePixels: 40_000_000,
+  maxImagePages: 1,
   allowedMimeTypes: new Map([
     ['image/jpeg', ['jpg', 'jpeg']],
     ['image/png', ['png']],

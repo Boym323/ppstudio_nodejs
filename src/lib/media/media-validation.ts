@@ -1,5 +1,29 @@
 import { mediaUploadPolicy } from '@/lib/media/media-config';
 import type { ValidatedMediaFile } from '@/lib/media/media-types';
+import sharp, { type Metadata } from 'sharp';
+
+const expectedSharpFormat: Record<string, string> = {
+  'image/jpeg': 'jpeg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+export function validateImageMetadata(metadata: Metadata, mimeType: string) {
+  if (metadata.format !== expectedSharpFormat[mimeType]) {
+    throw new Error('MEDIA_FILE_INVALID_OR_UNSAFE');
+  }
+
+  const { width, height, pages = 1 } = metadata;
+  if (!width || !height || pages > mediaUploadPolicy.maxImagePages) {
+    throw new Error('MEDIA_FILE_INVALID_OR_UNSAFE');
+  }
+
+  if (width > mediaUploadPolicy.maxImageDimension
+    || height > mediaUploadPolicy.maxImageDimension
+    || width * height > mediaUploadPolicy.maxImagePixels) {
+    throw new Error('MEDIA_IMAGE_DIMENSIONS_TOO_LARGE');
+  }
+}
 
 function normalizeFilename(value: string) {
   const trimmed = value.trim();
@@ -44,6 +68,14 @@ export async function validateMediaFile(file: File): Promise<ValidatedMediaFile>
 
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
+
+  let metadata: Metadata;
+  try {
+    metadata = await sharp(buffer, { limitInputPixels: mediaUploadPolicy.maxImagePixels }).metadata();
+  } catch {
+    throw new Error('MEDIA_FILE_INVALID_OR_UNSAFE');
+  }
+  validateImageMetadata(metadata, mimeType);
 
   return {
     buffer,

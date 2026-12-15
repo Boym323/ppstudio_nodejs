@@ -46,6 +46,10 @@ Stručný kontext aktuální implementace Media Library.
   přičemž `flash` po serverové akci zůstává zachovaný.
 - `MediaUploadDialog` je pouze UI formulář nad existující serverovou upload
   pipeline (`uploadMediaAction` → `createMedia` → validace, zpracování a zápis).
+- Upload přijímá nejvýše 8 MB a ověřuje skutečné JPEG/PNG/WebP metadata před
+  transformací. Povolen je jeden snímek, nejvýše 12 000 px na stranu a 40 MP;
+  Sharp má stejný pixelový strop a varianty se vytvářejí postupně. EXIF
+  orientace mobilních fotografií se při normalizaci zachovává.
 
 ## Admin picker
 

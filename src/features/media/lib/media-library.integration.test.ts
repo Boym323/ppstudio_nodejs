@@ -99,3 +99,23 @@ dbTest('souběžná změna publikace a metadat přežije přípravu náhrady mé
     await rm(storageRoot, { recursive: true, force: true });
   }
 });
+
+dbTest('nadlimitní obrázek je odmítnut před zápisem souboru nebo DB záznamu', async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-upload-limit-'));
+  process.env.MEDIA_STORAGE_ROOT = storageRoot;
+  const [{ prisma }, { localMediaStorage }, { createMedia }] = await Promise.all([
+    import('@/lib/prisma'),
+    import('@/lib/media/local-media-storage'),
+    import('./media-library'),
+  ]);
+  const bytes = await sharp({ create: { width: 12_001, height: 1, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  const before = await prisma.mediaAsset.count();
+
+  try {
+    await assert.rejects(() => createMedia({ file: new File([bytes], 'too-wide.png', { type: 'image/png' }) }), { message: 'MEDIA_IMAGE_DIMENSIONS_TOO_LARGE' });
+    assert.equal(await prisma.mediaAsset.count(), before);
+    assert.deepEqual(await localMediaStorage.listFiles(), []);
+  } finally {
+    await rm(storageRoot, { recursive: true, force: true });
+  }
+});
