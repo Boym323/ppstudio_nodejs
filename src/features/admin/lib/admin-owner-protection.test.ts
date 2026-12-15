@@ -12,7 +12,8 @@ test("admin scope povoluje výhradně owner nebo salon", () => {
   }
 });
 
-test("ochrana posledního použitelného OWNERa pracuje jen s počtem použitelných účtů", async () => {
+test("ochrana posledního použitelného OWNERa pracuje jen s počtem použitelných účtů", async (t) => {
+  t.mock.module("@/lib/prisma", { exports: { prisma: {} } });
   const { wouldRemoveLastActiveOwner } = await import("./admin-owner-protection");
   const mutation = {
     currentRole: AdminRole.OWNER,

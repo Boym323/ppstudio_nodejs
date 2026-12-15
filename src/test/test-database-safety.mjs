@@ -1,4 +1,7 @@
+/** @typedef {Readonly<Record<string, string | undefined>>} TestEnvironment */
+
 const isLoopback = (hostname) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+/** @param {TestEnvironment} env */
 const isProjectCi = (env) => env.CI === "true"
   && env.GITHUB_ACTIONS === "true"
   && env.GITHUB_REPOSITORY === "Boym323/ppstudio_nodejs";
@@ -6,7 +9,7 @@ const isProjectCi = (env) => env.CI === "true"
 /**
  * Izolovaná testovací DB není DEV kopie produkce. Bez výslovně
  * povoleného cíle se nesmí vytvořit ani testovací fixture.
- * @param {NodeJS.ProcessEnv} env
+ * @param {TestEnvironment} env
  */
 export function requireSafeTestDatabase(env) {
   if (env.NODE_ENV === "production" || !env.DATABASE_URL) {
@@ -38,7 +41,7 @@ export function requireSafeTestDatabase(env) {
   return { database, schema, username };
 }
 
-/** @param {NodeJS.ProcessEnv} env */
+/** @param {TestEnvironment} env */
 export function requireSafeTestTransport(env) {
   // Jediná výjimka pro existující CI regresi s mockovaným SMTP.
   const fakeCi = isProjectCi(env) && env.EMAIL_TRANSPORT === "smtp"
@@ -49,7 +52,7 @@ export function requireSafeTestTransport(env) {
   }
 }
 
-/** @param {NodeJS.ProcessEnv} env */
+/** @param {TestEnvironment} env */
 export async function assertTestDatabaseIdentity(env) {
   const expected = requireSafeTestDatabase(env);
   requireSafeTestTransport(env);

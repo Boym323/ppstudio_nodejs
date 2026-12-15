@@ -1,4 +1,6 @@
-/** @param {NodeJS.ProcessEnv} env
+/** @typedef {Readonly<Record<string, string | undefined>>} ServiceWriteEnvironment */
+
+/** @param {ServiceWriteEnvironment} env
  * @param {string | null | undefined} confirmation */
 export function requireServiceWriteTarget(env, confirmation) {
   if (env.NODE_ENV === "production" || !env.DATABASE_URL) throw new Error("Servisní zápis je povolen pouze mimo produkční runtime.");
@@ -19,7 +21,7 @@ export function requireServiceWriteTarget(env, confirmation) {
   return { database, schema, username };
 }
 
-/** @param {NodeJS.ProcessEnv} env
+/** @param {ServiceWriteEnvironment} env
  * @param {string | null | undefined} confirmation */
 export async function assertServiceWriteTarget(env, confirmation) {
   const expected = requireServiceWriteTarget(env, confirmation);

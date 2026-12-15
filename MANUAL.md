@@ -350,7 +350,7 @@ Praktický přehled hlavních HTTP endpointů je v [`docs/API.md`](docs/API.md).
 - Ve veřejném rezervačním formuláři klik na den v kalendáři přesouvá fokus na blok `Dostupné časy`; teprve výběr konkrétního času potom přesune uživatelku do kontaktního kroku.
 - Kontaktní krok veřejného booking flow musí držet explicitní vazby polí na popisky, nápovědy a chybové texty (`id`, `htmlFor`, `aria-describedby`) a chybové hlášky oznamovat přes live regiony nebo alerty; viditelný `focus-visible` stav polí a odkazů má zůstat v akcentu PP Studia.
 - Když rezervace využije jen část takového navazujícího řetězce, engine nově rozseká i krajní segmenty coverage, aby admin planner ukazoval skutečně volné okraje jako normální dostupnost a ne jako technicky chráněný zbytek slotu.
-- Pro starší dev/legacy data existuje jednorázový repair helper `scripts/repair-legacy-chained-slots.mjs`. Nejdřív ho spusť bez parametrů jako dry-run; teprve pokud vypíše bezpečné `repairable` případy, můžeš použít `--apply`. Případy s více bookingy na jednom anchor slotu zůstávají záměrně ve `skipped` režimu.
+- Pro starší dev/legacy data existuje jednorázový repair helper `scripts/repair-legacy-chained-slots.mjs`. Nejdřív ho spusť bez parametrů jako dry-run; teprve pokud vypíše bezpečné `repairable` případy, můžeš na DEV nebo izolované testovací DB použít `--apply --confirm-target host:port/database/public`. Případy s více bookingy na jednom anchor slotu zůstávají záměrně ve `skipped` režimu.
 - Implementačně je veřejný booking flow po stabilizačním refaktoru rozdělený do menších interních komponent (`progress panel`, `service step`, `term step`, `contact step`, `summary sidebar`), ale chování pro klientku zůstává stejné.
 - Admin má dva směry použití:
   - full admin na `/admin/*` pro roli `OWNER`
@@ -503,9 +503,10 @@ npm run db:migrate
 - Import běží přes JSON soubor a upsertuje záznamy podle `slug`.
 - Nejrychlejší postup:
 ```bash
-node scripts/import-services.mjs --file scripts/services.import.example.json --dry-run
-node scripts/import-services.mjs --file path/to/old-web-services.json
+npm run db:import-services -- --file path/to/old-web-services.json --dry-run
+npm run db:import-services -- --file path/to/old-web-services.json --apply --confirm-target host:port/database/public
 ```
+- Zápis je povolený do DEV nebo izolované testovací DB. V potvrzení nahraď `host:port/database/public` skutečným cílem.
 - Import očekává strukturu:
   - `categories[]` s poli `name`, `slug`, `description`, `pricingDescription`, `pricingLayout`, `pricingIconKey`, `sortOrder`, `pricingSortOrder`, `isActive`
   - `services[]` s poli `name`, `slug`, `categorySlug`, `publicIntro`, `seoDescription`, `pricingShortDescription`, `pricingBadge`, `durationMinutes`, `priceFromCzk`, `description`, `shortDescription` (legacy, volitelné), `publicName` (legacy, volitelné), `sortOrder`, `isActive`
@@ -519,10 +520,10 @@ node scripts/import-services.mjs --file path/to/old-web-services.json
 - Pro bezpečný backfill nových polí existuje ruční skript:
 ```bash
 npm run db:backfill-service-copy -- --dry-run
-npm run db:backfill-service-copy -- --confirm
+npm run db:backfill-service-copy -- --confirm --confirm-target host:port/database/public
 ```
 - První příkaz je dry-run: vypíše počet známých služeb, nalezené DB záznamy a pole, která by se měnila.
-- Ostré spuštění vyžaduje `--confirm` a před ním je povinná aktuální záloha produkční DB.
+- Zápis je povolený do DEV nebo izolované testovací DB. V potvrzení nahraď `host:port/database/public` skutečným cílem.
 - Skript hledá pouze známé služby podle stabilního `slug`, zastaví se při chybějícím známém slugu a nemění žádné neznámé služby.
 - Aktualizuje jen `Service.seoTitle`, `Service.idealFor`, `Service.includes`, `Service.benefits` a `Service.goodToKnow`; nemění ID, slug, název, cenu, délku, pořadí, aktivitu, veřejnou rezervovatelnost ani kategorii.
 - Starší textová pole `publicIntro`, `description`, `pricingShortDescription` a `seoDescription` upravuj přes admin nebo samostatně kontrolovaným DB updatem.
@@ -531,10 +532,9 @@ npm run db:backfill-service-copy -- --confirm
 - Pro rychlý úklid testovacích provozních dat použij:
 ```bash
 npm run db:clear-booking-data
-npm run db:clear-booking-data -- --confirm
 ```
-- Skript v první fázi jen vypíše počty rezervací, slotů a navázaných logů. Ke skutečnému smazání je potřeba explicitní `--confirm`.
-- Mažou se `Booking`, `AvailabilitySlot`, jejich tokeny, historie, navázané e-mailové a submission logy a nakonec i osiřelé klientky bez aktivní vazby na rezervaci.
+- Skript v první fázi vypíše počty rezervací, slotů, plateb a navázaných záznamů. Smazání spusť pouze proti povolené izolované testovací DB s `--confirm`, `--test-database` a `--expect-counts` s přesnými počty. Navázané voucherové čerpání smazání zablokuje.
+- Mažou se `Booking`, `AvailabilitySlot`, jejich tokeny, historie, navázané e-mailové a submission logy a kaskádově navázané platby. Osiřelé klientky zůstávají zachované.
 - Katalog služeb a kategorií, admin účty, `SiteSettings`, `CalendarFeed` ani `MediaAsset` se nemažou.
 
 ## Veřejný Web

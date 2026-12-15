@@ -8,7 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Zabezpečení
 
-- Integrační DB testy a příprava testovacích dat odmítají neizolovanou databázi a skutečný e-mailový transport; dílčí testy používají stejnou ochranu jako hlavní runner.
+- Integrační DB testy a příprava testovacích dat odmítají neizolovanou databázi a skutečný e-mailový transport; dílčí testy používají stejnou ochranu jako hlavní runner. Smoke test prvního nasazení voucherů používá vlastní dočasnou databázi a úložiště pro každý běh.
 
 - Neplatné, vypršené, použité nebo revokované rezervační odkazy již nepředávají údaje o rezervaci ani interní odkaz do administrace.
 

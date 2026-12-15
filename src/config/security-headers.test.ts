@@ -49,6 +49,7 @@ test("Next konfigurace používá bezpečnostní hlavičky pro globální a toke
   const globalHeaders = headers.find((entry) => entry.source === "/:path*")?.headers ?? [];
   const tokenHeaders = headers.find((entry) => entry.source === "/rezervace/akce/:path*")?.headers ?? [];
   const inviteHeaders = headers.find((entry) => entry.source === "/admin/pozvanka/:path*")?.headers ?? [];
+  const voucherHeaders = headers.find((entry) => entry.source === "/vouchery/overeni/:path*")?.headers ?? [];
 
   assert.deepEqual(
     globalHeaders,
@@ -59,4 +60,9 @@ test("Next konfigurace používá bezpečnostní hlavičky pro globální a toke
   assert.ok(inviteHeaders.some((header) => header.key === "Cache-Control" && header.value === "no-store"));
   assert.ok(inviteHeaders.some((header) => header.key === "Referrer-Policy" && header.value === "no-referrer"));
   assert.ok(inviteHeaders.some((header) => header.key === "X-Robots-Tag" && header.value === "noindex, nofollow"));
+  assert.deepEqual(voucherHeaders, [
+    { key: "Cache-Control", value: "no-store" },
+    { key: "Referrer-Policy", value: "no-referrer" },
+    { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  ]);
 });
