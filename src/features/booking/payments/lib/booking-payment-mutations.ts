@@ -10,7 +10,10 @@ export async function voidBookingPaymentWithAudit(input: {
   voidedByUserId: string;
   voidReason: string;
   voidedAt?: Date;
-}) {
+}): Promise<
+  | { status: "not-found" | "already-voided" | "conflict" }
+  | { status: "voided"; bookingId: string }
+> {
   const voidedAt = input.voidedAt ?? new Date();
 
   return prisma.$transaction(async (tx) => {

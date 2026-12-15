@@ -204,6 +204,9 @@ export async function deleteBookingPaymentAction(
   if (result.status === "conflict") {
     return { status: "error", formError: "Platba se mezitím změnila. Obnovte stránku a storno zopakujte." };
   }
+  if (result.status !== "voided") {
+    return { status: "error", formError: "Platbu se nepodařilo stornovat." };
+  }
 
   revalidateBookingAdminPaths(result.bookingId);
 
