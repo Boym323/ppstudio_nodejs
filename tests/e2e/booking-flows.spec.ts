@@ -704,11 +704,11 @@ test.describe("rezervační toky", () => {
 
   test("Matomo měří homepage CTA jednou a zachovává kampaňové parametry", async ({ page }) => {
     const requests = await installMatomoRequestSpy(page);
-    await page.goto("/?utm_source=facebook&utm_medium=paid_social&code=PP-E2E-SAMPLE&custom=someone%40example.test", {
+    await page.goto("/?utm_source=facebook&utm_medium=paid_social&campaign=summer-2026", {
       referer: "https://example.test/private-token?email=someone%40example.test",
     });
 
-    const trackedUrl = "/?utm_source=facebook&utm_medium=paid_social";
+    const trackedUrl = "/?utm_source=facebook&utm_medium=paid_social&campaign=summer-2026";
     await expect.poll(() => requests.some(({ params }) => params.url === trackedUrl)).toBe(true);
     await page.locator("main").getByRole("link", { name: "Rezervovat termín", exact: true }).click();
     await expect(page).toHaveURL(/\/rezervace\?source=homepage$/);
@@ -720,7 +720,19 @@ test.describe("rezervační toky", () => {
       urlref: "https://example.test/",
       e_n: "homepage | hero",
     });
-    expect(JSON.stringify(requests)).not.toMatch(/PP-E2E-SAMPLE|private-token|someone(?:@|%40)/i);
+    expect(JSON.stringify(requests)).not.toMatch(/private-token|someone(?:@|%40)/i);
+  });
+
+  test("Matomo se nenačte na stránce s citlivým query parametrem", async ({ page }) => {
+    const externalMatomoRequests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.hostname === "matomo.example.test") externalMatomoRequests.push(url.pathname);
+    });
+
+    await page.goto("/?utm_source=facebook&code=PP-E2E-SAMPLE");
+    await expect(page.getByRole("heading", { name: "Kosmetika ve Zlíně" })).toBeVisible();
+    expect(externalMatomoRequests).toEqual([]);
   });
 
   test("Matomo rozlišuje rezervaci z ceníku podle umístění a služby", async ({ page }) => {
@@ -1504,6 +1516,11 @@ test.describe("rezervační toky", () => {
   test("veřejný návštěvník bezpečně ověří kód voucheru", async ({ page }) => {
     const fixture = await createPublicVoucherFixture();
     fixtures.push(fixture);
+    const externalMatomoRequests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.hostname === "matomo.example.test") externalMatomoRequests.push(url.pathname);
+    });
     const requests = await installMatomoRequestSpy(page);
 
     await page.goto(`/vouchery/overeni?code=${fixture.voucherCode}`);
@@ -1518,14 +1535,14 @@ test.describe("rezervační toky", () => {
     await expect(page.getByText("secret.example.test")).toHaveCount(0);
     await expect(page.getByText("E2E tajná poznámka")).toHaveCount(0);
 
-    await expect.poll(() => requests.some(({ params }) => params.url === "/vouchery/overeni")).toBe(true);
+    expect(requests).toEqual([]);
+    expect(externalMatomoRequests).toEqual([]);
     await page.getByRole("main").getByRole("link", { name: "Rezervovat termín", exact: true })
       .evaluate((link: HTMLAnchorElement) => window.location.assign(link.href));
     await expect(page).toHaveURL(/\/rezervace\?voucher=/);
     expect(await page.evaluate(() => document.referrer)).toBe("");
-    await expect.poll(() => requests.some(({ params }) => params.url === "/rezervace?source=voucher"
-      && params.urlref === "")).toBe(true);
-    expect(JSON.stringify(requests)).not.toContain(fixture.voucherCode!);
+    expect(requests).toEqual([]);
+    expect(externalMatomoRequests).toEqual([]);
   });
 
   test("klient zruší rezervaci pomocí veřejného tokenu a odešle pouze bezpečné události Matomo", async ({ page }) => {
