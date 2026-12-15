@@ -1,7 +1,8 @@
 import 'dotenv/config';
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -14,7 +15,7 @@ process.env.ADMIN_OWNER_EMAIL ??= 'owner@example.com';
 process.env.EMAIL_DELIVERY_MODE ??= 'log';
 
 const dbTest = process.env.RUN_DB_INTEGRATION_TESTS === '1' ? test : test.skip;
-const storageRoot = await mkdtemp(join(tmpdir(), 'ppstudio-media-library-suite-'));
+const storageRoot = mkdtempSync(join(tmpdir(), 'ppstudio-media-library-suite-'));
 process.env.MEDIA_STORAGE_ROOT = storageRoot;
 
 async function resetStorageRoot() {
@@ -22,8 +23,8 @@ async function resetStorageRoot() {
   await mkdir(storageRoot, { recursive: true });
 }
 
-test.after(async () => {
-  await rm(storageRoot, { recursive: true, force: true });
+test.after(() => {
+  rmSync(storageRoot, { recursive: true, force: true });
 });
 
 dbTest('použitý asset nelze smazat a neúspěšný replace zachová původní ID', async () => {
