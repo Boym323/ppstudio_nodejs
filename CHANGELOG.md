@@ -32,7 +32,7 @@ Formát je inspirovaný Keep a Changelog.
 
 - Matomo reporting ověřuje každou odpověď, omezuje čekání a v administraci rozlišuje nulu od nedostupných dat; při výpadku detailů zachová platné agregované zdroje.
 - KPI přijímají vlastní období nejvýše 366 dní v podporovaných letech 2000–2099; neplatný rozsah se oznámí bez načtení jiného období a časové řady mají bezpečný limit.
-- Opakovaný pokus e-mailu používá uložený obsah včetně odesílatele a příloh; předmigrační pending pokusy bez bezpečného ACK času se zastaví a CRM ani jiné mutace nepoužijí zmrazený požadavek v nové komunikační generaci.
+- Opakovaný pokus e-mailu používá uložený obsah včetně odesílatele a příloh; předmigrační pending pokusy bez bezpečného ACK času se zastaví, bezpečné neodeslané připomínky se při opravě kontaktu aktualizují a zmrazené požadavky nahrazují novou zprávou místo přepsání mezi komunikačními generacemi.
 - E-mailový worker obnovuje uložené nespárované Resend webhooky, pravidelně zapisuje heartbeat a mezi jednotlivými zprávami plánuje připomínky; diagnostika odděluje splatnou frontu od budoucích retry.
 - Voucherový e-mail se před odesláním znovu autorizuje podle aktuálního stavu a platnosti poukazu; storno, expirace nebo vyčerpání zruší čekající zprávu bez provider volání.
 - Ruční rezervace zachovává jednorázový kontakt návštěvy; explicitní CRM oprava propisuje hlavní kontakt jen do rezervací, které stále dědí původní hodnoty profilu.
