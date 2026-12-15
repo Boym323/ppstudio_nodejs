@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Zabezpečení
+
+- Integrační DB testy a příprava testovacích dat odmítají neizolovanou databázi a skutečný e-mailový transport; dílčí testy používají stejnou ochranu jako hlavní runner.
+
 ## [3.45.0] - 2026-12-13
 
 ### Změněno
