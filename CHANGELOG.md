@@ -30,6 +30,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Opakovaný zápis platby se stejným klíčem ověřuje původní normalizované parametry; souběžné storno používá podmíněný zápis a databáze odmítá neplatné částky i duplicitní čerpání rezervace. Migrace se při nesouladu historických dat zastaví bez jejich změny.
+
 - Souběžná náhrada média mění pouze obsahové soubory; novější publikace a metadata zůstávají zachované a úklid vychází z cesty uzamčené při atomickém přepnutí.
 
 ## [3.45.0] - 2026-12-13

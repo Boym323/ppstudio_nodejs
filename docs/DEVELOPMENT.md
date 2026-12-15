@@ -115,6 +115,8 @@ Tisková série vzniká atomicky v routě `/admin/vouchery/predtistene`, její P
 
 Při změně schématu dodrž standardní Prisma workflow: před migrací `npx prisma migrate status`, potom `npx prisma migrate dev --name <název>`, a po migraci `npx prisma validate`, `npx prisma generate` a `npx prisma migrate status`. DB scénář Voucher Stock se spouští izolovaně přes `RUN_DB_INTEGRATION_TESTS=1` a je určen pro DEV databázi.
 
+Přímé platby ukládají SHA-256 fingerprint normalizovaného create požadavku vedle idempotency klíče; pole zůstává u starších záznamů `NULL`, protože jejich původní parametry nelze bezpečně odvodit. Retry starého klíče proto skončí konfliktem a nevrací neověřený výsledek. Aditivní DB migrace plateb a voucherového čerpání nejprve kontroluje historická data a při nálezu výjimky skončí chybou bez automatické opravy. Před nasazením takové migrace je třeba vyhodnotit její preflight výstup v cílovém prostředí.
+
 ## Architektura
 
 - Při změně mobilního admin UI drž minimální výšku hlavních dotykových ovladačů alespoň `2.75rem` a nenechávej dlouhou řadu filtrů zalomit se do nečitelných řádků: na telefonu může být vodorovně posuvná, na širším breakpointu se vrací běžné zalomení. U týdenního planneru musí fixed sheet i publish lišta počítat s `env(safe-area-inset-bottom)`.

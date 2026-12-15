@@ -150,6 +150,18 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
     assert.ok("payment" in repeatedCreation);
     assert.equal(repeatedCreation.payment.id, creation.payment.id);
 
+    const conflictingRetry = await prisma.$transaction((tx) => paymentDomain.createDirectBookingPayment(tx, {
+      bookingId: booking.id,
+      amountCzk: 701,
+      method: prismaClient.BookingPaymentMethod.CASH,
+      paidAt,
+      note: "Doplatek po službě",
+      idempotencyKey: manualIdempotencyKey,
+      actor: { area: "owner", email: `payment-audit-${suffix}@example.com`, role: prismaClient.AdminRole.OWNER },
+      audit: { reason: "Platba zapsána", source: "admin-booking-payment-create-v1" },
+    }));
+    assert.equal(conflictingRetry.status, "idempotency-conflict");
+
     const similarPayment = await paymentDomain.findSimilarActiveBookingPayment(prisma, {
       bookingId: booking.id, amountCzk: 700, method: prismaClient.BookingPaymentMethod.CASH, paidAt,
     });
@@ -218,6 +230,18 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
     assert.equal(editedPayment.method, prismaClient.BookingPaymentMethod.BANK_TRANSFER);
     assert.equal(editedPayment.paidAt.toISOString(), "2026-05-10T10:15:00.000Z");
     assert.equal(editedPayment.note, "Upravený doplatek");
+
+    const retryAfterEdit = await prisma.$transaction((tx) => paymentDomain.createDirectBookingPayment(tx, {
+      bookingId: booking.id,
+      amountCzk: 700,
+      method: prismaClient.BookingPaymentMethod.CASH,
+      paidAt,
+      note: "Doplatek po službě",
+      idempotencyKey: manualIdempotencyKey,
+      actor: { area: "owner", email: `payment-audit-${suffix}@example.com`, role: prismaClient.AdminRole.OWNER },
+      audit: { reason: "Platba zapsána", source: "admin-booking-payment-create-v1" },
+    }));
+    assert.equal(retryAfterEdit.status, "existing");
 
     const editAudit = await prisma.bookingStatusHistory.findFirst({ where: { bookingId: booking.id, reason: "Platba upravena" }, orderBy: { createdAt: "desc" } });
     assert.ok(editAudit);

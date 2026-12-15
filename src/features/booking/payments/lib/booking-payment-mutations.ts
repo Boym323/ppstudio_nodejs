@@ -25,6 +25,7 @@ export async function voidBookingPaymentWithAudit(input: {
         note: true,
         createdByUserId: true,
         status: true,
+        updatedAt: true,
         booking: {
           select: {
             status: true,
@@ -42,7 +43,7 @@ export async function voidBookingPaymentWithAudit(input: {
     }
 
     const voidUpdate = await tx.bookingPayment.updateMany({
-      where: { id: payment.id, status: "ACTIVE" },
+      where: { id: payment.id, status: "ACTIVE", updatedAt: payment.updatedAt },
       data: {
         status: "VOIDED",
         voidedAt,
@@ -51,7 +52,11 @@ export async function voidBookingPaymentWithAudit(input: {
       },
     });
     if (voidUpdate.count !== 1) {
-      return { status: "already-voided" as const };
+      const current = await tx.bookingPayment.findUnique({
+        where: { id: payment.id },
+        select: { status: true },
+      });
+      return { status: current?.status === "VOIDED" ? "already-voided" as const : "conflict" as const };
     }
 
     await tx.bookingStatusHistory.create({

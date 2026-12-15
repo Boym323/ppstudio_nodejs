@@ -91,7 +91,11 @@ export async function createBookingPaymentAction(
   }
 
   const session = await requireRole([AdminRole.OWNER, AdminRole.SALON]);
-  if (parsed.data.confirmSimilarPayment !== "true") {
+  const requestAlreadyExists = await prisma.bookingPayment.findUnique({
+    where: { idempotencyKey: parsed.data.idempotencyKey },
+    select: { id: true },
+  });
+  if (!requestAlreadyExists && parsed.data.confirmSimilarPayment !== "true") {
     const amountCzk = Number(parsed.data.amountCzk);
     const paidAt = new Date(String(parsed.data.paidAt));
     if (Number.isFinite(amountCzk) && !Number.isNaN(paidAt.getTime())) {
@@ -196,6 +200,9 @@ export async function deleteBookingPaymentAction(
   }
   if (result.status === "already-voided") {
     return { status: "error", formError: "Tato platba už byla stornována." };
+  }
+  if (result.status === "conflict") {
+    return { status: "error", formError: "Platba se mezitím změnila. Obnovte stránku a storno zopakujte." };
   }
 
   revalidateBookingAdminPaths(result.bookingId);

@@ -668,6 +668,7 @@ model BookingPayment {
   voidedByUserId  String?
   voidReason      String?
   idempotencyKey  String?              @unique
+  createRequestFingerprint String?
   createdByUserId String?
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
