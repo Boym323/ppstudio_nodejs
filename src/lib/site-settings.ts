@@ -50,6 +50,8 @@ export type SiteSettingsReadResult = {
 
 export type SiteSettingsReadDependencies = {
   readFromDb?: () => Promise<SiteSettingsRecord | null>;
+  readSnapshot?: () => Promise<SiteSettingsRecord | null>;
+  persistSnapshot?: (settings: SiteSettingsRecord) => Promise<SiteSettingsSnapshotWriteResult>;
   onDatabaseError?: (error: unknown) => void;
 };
 
@@ -262,12 +264,18 @@ export async function getSiteSettingsReadResult(
 
     if (settings) {
       if (
-        !dependencies?.readFromDb
-        && (!isNodeTestRuntime() || Boolean(process.env.SITE_SETTINGS_SNAPSHOT_PATH?.trim()))
+        !isNodeTestRuntime() || Boolean(process.env.SITE_SETTINGS_SNAPSHOT_PATH?.trim())
       ) {
-        const snapshotWrite = await persistSiteSettingsSnapshot(settings);
-        if (snapshotWrite === "failed") {
-          console.error("Site settings are committed in the database, but snapshot recovery failed");
+        const snapshot = await (dependencies?.readSnapshot ?? readSiteSettingsSnapshot)();
+        if (
+          !snapshot
+          || snapshot.snapshotRevision !== settings.snapshotRevision
+          || serializeSiteSettings(snapshot) !== serializeSiteSettings(settings)
+        ) {
+          const snapshotWrite = await (dependencies?.persistSnapshot ?? persistSiteSettingsSnapshot)(settings);
+          if (snapshotWrite === "failed") {
+            console.error("Site settings are committed in the database, but snapshot recovery failed");
+          }
         }
       }
       return { settings, source: "database" };

@@ -69,7 +69,7 @@ function isStaleSettingsResult(value: unknown): value is { status: "stale" } {
 }
 
 const settingsConflictMessage = "Tato část nastavení byla mezitím změněna. Vaše rozepsané hodnoty zůstaly zachované; načtěte aktuální stav před uložením.";
-const snapshotDegradedMessage = "Databázové nastavení je uložené, ale záložní snapshot se nepodařilo obnovit. Změnu neopakujte; snapshot se obnoví při dalším úspěšném čtení databáze.";
+const snapshotDegradedMessage = "Databázové nastavení je uložené, ale záložní snapshot se nepodařilo obnovit. Změnu neopakujte; snapshot se obnoví při dalším úspěšném uložení nastavení.";
 
 async function getSnapshotSuccessMessage(settings: SiteSettings, successMessage: string) {
   return (await persistSiteSettingsSnapshot(settings)) === "failed" ? snapshotDegradedMessage : successMessage;

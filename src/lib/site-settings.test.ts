@@ -90,3 +90,50 @@ test("výchozí SiteSettings obsahují defaultní template a platnost voucheru",
   assert.equal(settings.voucherDefaultTemplateId, null);
   assert.equal(settings.voucherDefaultValidityMonths, 12);
 });
+
+test("běžné čtení nastavení nepoužije DB zámek, když snapshot odpovídá", async () => {
+  process.env.NEXT_PUBLIC_APP_NAME = "PP Studio";
+  process.env.NEXT_PUBLIC_APP_URL = "https://example.com";
+  process.env.DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/ppstudio?schema=public";
+  process.env.ADMIN_SESSION_SECRET = "test-secret-value-with-at-least-32-chars";
+  process.env.ADMIN_OWNER_EMAIL = "owner@example.com";
+  process.env.SITE_SETTINGS_SNAPSHOT_PATH = "/tmp/site-settings-snapshot-test.json";
+  const { getSiteSettingsReadResult } = await import("@/lib/site-settings");
+  const settings = {
+    id: "site-settings",
+    salonName: "Test",
+    addressLine: "Test 1",
+    city: "Zlín",
+    postalCode: "760 01",
+    phone: "+420 700 000 000",
+    contactEmail: "owner@example.com",
+    instagramUrl: null,
+    bookingMinAdvanceHours: 2,
+    bookingMaxAdvanceDays: 90,
+    bookingCancellationHours: 24,
+    autoLunchEnabled: true,
+    notificationAdminEmail: "owner@example.com",
+    emailSenderName: "Test",
+    emailSenderEmail: "owner@example.com",
+    emailFooterText: null,
+    voucherPdfLogoMediaId: null,
+    voucherDefaultTemplateId: null,
+    voucherDefaultValidityMonths: 12,
+    contactPhotoMediaId: null,
+    homePortraitMediaId: null,
+    aboutPortraitMediaId: null,
+    updatedByUserId: null,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    snapshotRevision: 7,
+  };
+  let persistCalls = 0;
+
+  await getSiteSettingsReadResult({
+    readFromDb: async () => settings,
+    readSnapshot: async () => settings,
+    persistSnapshot: async () => { persistCalls += 1; return "written"; },
+  });
+
+  assert.equal(persistCalls, 0);
+});
