@@ -249,6 +249,9 @@ async function reconcilePendingClientTokenEmailLogs(
       communicationGeneration: true,
       type: true,
       templateKey: true,
+      clientId: true,
+      recipientEmail: true,
+      subject: true,
       payload: true,
       deliverySnapshot: true,
       deliveryFirstAttemptAt: true,
@@ -314,6 +317,38 @@ async function reconcilePendingClientTokenEmailLogs(
         deliverySnapshot: Prisma.DbNull,
       },
     });
+
+    if (
+      emailLog.type === "BOOKING_REMINDER"
+      && emailLog.templateKey === "booking-reminder-24h-v1"
+      && booking.status === "CONFIRMED"
+      && booking.reminder24hSentAt === null
+      && booking.clientEmailSnapshot.trim()
+    ) {
+      const preservesManualReminderResend = emailLog.payload
+        && typeof emailLog.payload === "object"
+        && !Array.isArray(emailLog.payload)
+        && emailLog.payload.manualReminderResend === true;
+      await tx.emailLog.create({
+        data: {
+          bookingId: booking.id,
+          clientId: emailLog.clientId,
+          actionTokenId,
+          type: emailLog.type,
+          audience: EmailAudience.CLIENT,
+          status: EmailLogStatus.PENDING,
+          attemptCount: 0,
+          nextAttemptAt: now,
+          recipientEmail: booking.clientEmailSnapshot.trim(),
+          subject: emailLog.subject,
+          templateKey: emailLog.templateKey,
+          communicationGeneration: booking.communicationGeneration,
+          payload: preservesManualReminderResend
+            ? { ...canonicalPayload, manualReminderResend: true }
+            : canonicalPayload,
+        },
+      });
+    }
   }
 
   return canonicalPayload;

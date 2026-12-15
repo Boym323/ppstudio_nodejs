@@ -1213,7 +1213,14 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
     const resend = await createResendEmailLog({ emailLog: sourceForResend });
     const [reconciledReminder, replacementReminder, currentBooking, revokedTokens, activeTokens] = await Promise.all([
       prisma.emailLog.findUniqueOrThrow({ where: { id: reminder.id } }),
-      prisma.emailLog.findUniqueOrThrow({ where: { id: resend!.id } }),
+      prisma.emailLog.findFirstOrThrow({
+        where: {
+          bookingId: fixture.bookingId,
+          type: EmailLogType.BOOKING_REMINDER,
+          status: EmailLogStatus.PENDING,
+          communicationGeneration: 9,
+        },
+      }),
       prisma.booking.findUniqueOrThrow({
         where: { id: fixture.bookingId },
         select: { communicationGeneration: true, reminder24hSentAt: true },
@@ -1248,13 +1255,13 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
     assert.equal(afterOldWorker.status, EmailLogStatus.SENT);
     assert.equal(afterOldWorker.processingToken, null);
 
-    const currentProcessingToken = await claimEmailLogForImmediateDelivery(resend!.id);
+    const currentProcessingToken = await claimEmailLogForImmediateDelivery(replacementReminder.id);
     assert.ok(currentProcessingToken);
-    const currentResult = await deliverEmailLog(resend!.id, currentProcessingToken, {
+    const currentResult = await deliverEmailLog(replacementReminder.id, currentProcessingToken, {
       sendEmail: async () => ({ provider: "log", messageId: `new-reminder-${seed}` }),
     });
     const [sentReminder, sentBooking] = await Promise.all([
-      prisma.emailLog.findUniqueOrThrow({ where: { id: resend!.id } }),
+      prisma.emailLog.findUniqueOrThrow({ where: { id: replacementReminder.id } }),
       prisma.booking.findUniqueOrThrow({
         where: { id: fixture.bookingId },
         select: { reminder24hSentAt: true },
