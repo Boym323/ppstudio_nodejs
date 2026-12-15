@@ -8,7 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Zabezpečení
 
-- Produkční IP-based limity odmítnou citlivou operaci, pokud proxy neposkytne validní klientskou IP; normalizace sjednocuje zápis IPv6 a diagnostika neukládá surovou adresu.
+- Produkční IP-based limity odmítnou citlivou operaci, pokud proxy neposkytne validní klientskou IP; normalizace sjednocuje zápis IPv6, diagnostika neukládá surovou adresu a výjimka pro přímý CI server vyžaduje `CI=true`.
 - Admin relace mají serverové ID s individuálním odhlášením; změna role, aktivity nebo hesla revokuje relace účtu a databázový výpadek autorizaci bezpečně odmítne.
 - Externí GitHub Actions jsou ve všech workflows připnuté k ověřeným upstream commitům; stávající verze, oprávnění a spouštěcí události zůstávají stejné.
 - Při načtení stránky ověření voucheru, administrace nebo URL s voucherem, tokenem či kontaktními údaji se nespouštějí externí analytická SDK; Meta Pixel na takových URL blokuje i vlastní události.

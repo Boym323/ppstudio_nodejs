@@ -148,7 +148,7 @@ Lokální doporučení:
 - Veřejný obsah salonu není řízený env proměnnými; texty a placeholdery jsou centralizované v `src/content/public-site.ts`.
 - Provozní identita veřejného webu (jméno provozovatelky a IČ používané na `/kontakt` a `/obchodni-podminky`) aktuálně také není env konfigurace; je součástí sdíleného public profile helperu v `src/lib/site-settings.ts`.
 - Admin login rate limit nepřidává novou env proměnnou; limity jsou zatím fixované v `src/lib/auth/admin-login-rate-limit.ts` (okno 10 minut, IP limit 20, e-mail fail limit 6).
-- Produkční IP rate limit vyžaduje validní `X-Real-IP`; při chybějící identitě se citlivá operace odmítne a server zapíše diagnostiku bez syrové IP. Izolované CI může nastavit `RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP=false`, protože jeho přímý testovací server není za důvěryhodnou proxy. Produkční prostředí tuto výjimku nesmí používat.
+- Produkční IP rate limit vyžaduje validní `X-Real-IP`; při chybějící identitě se citlivá operace odmítne a server zapíše diagnostiku bez syrové IP. Výjimka `RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP=false` je účinná pouze při současném `CI=true`, protože izolovaný CI test server není za důvěryhodnou proxy; v produkci výjimka ochranu nevypne.
 - Hero fotografie pro `/o-mne` je aktuálně ručně verzovaný asset v `public/brand`; finální přepnutí na jiný soubor nevyžaduje novou env proměnnou, jen úpravu `aboutContent.profile.image`.
 - Owner sekce `Přístupy` zobrazuje pouze databázové účty. Recovery zůstává mimo webovou aplikaci, takže nemůže vytvořit neplatnou session ani obcházet DB kontrolu role a aktivity.
 - Pokud je `EMAIL_DELIVERY_MODE=background` a `EMAIL_TRANSPORT=smtp`, jsou `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` a `SMTP_FROM_EMAIL` povinné už při startu aplikace.

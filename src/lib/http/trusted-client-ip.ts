@@ -2,7 +2,8 @@ import { isIP } from "node:net";
 
 /** Produkce vyžaduje důvěryhodnou proxy identitu; izolované CI/dev ji nemusí mít. */
 export function shouldRequireTrustedClientIp() {
-  return process.env.NODE_ENV === "production" && process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP !== "false";
+  const ciOverride = process.env.CI === "true" && process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP === "false";
+  return process.env.NODE_ENV === "production" && !ciOverride;
 }
 
 /**
