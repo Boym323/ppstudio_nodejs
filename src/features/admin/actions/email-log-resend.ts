@@ -56,6 +56,7 @@ type CurrentResendBooking = Prisma.BookingGetPayload<{
     clientId: true;
     clientEmailSnapshot: true;
     status: true;
+    reminder24hSentAt: true;
     serviceId: true;
     finalPriceCzk: true;
     servicePriceFromCzk: true;
@@ -114,6 +115,7 @@ async function loadCurrentResendBooking(
       clientId: true,
       clientEmailSnapshot: true,
       status: true,
+      reminder24hSentAt: true,
       serviceId: true,
       finalPriceCzk: true,
       servicePriceFromCzk: true,
