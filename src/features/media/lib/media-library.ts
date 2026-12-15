@@ -81,10 +81,13 @@ async function prepareAndWriteMediaUpload(input: MediaUploadInput): Promise<Prep
 
 async function removePreparedMediaFiles(prepared: Pick<PreparedMediaUpload, 'storageProvider' | 'visibility' | 'preparedFile' | 'preparedVariants'>) {
   const storage = getMediaStorageAdapter(prepared.storageProvider);
-  await Promise.all([
+  const results = await Promise.allSettled([
     storage.deleteFile({ ...prepared.preparedFile, visibility: prepared.visibility }),
     ...prepared.preparedVariants.map((variant) => storage.deleteFile({ ...variant, visibility: prepared.visibility })),
   ]);
+  if (results.some((result) => result.status === 'rejected')) {
+    console.error('Media upload cleanup failed after an unsuccessful operation');
+  }
 }
 
 function mediaAssetData(input: MediaUploadInput, prepared: PreparedMediaUpload) {
@@ -269,6 +272,7 @@ export async function replaceMediaAsset(id: string, input: MediaUploadInput) {
   try {
     await removeStoredAssetFiles(replaced.previous);
   } catch {
+    console.error('Media asset filesystem cleanup failed after replacement');
     // Záměrně bez rollbacku: rollback by mohl znefunkčnit právě nahrazený asset.
   }
 

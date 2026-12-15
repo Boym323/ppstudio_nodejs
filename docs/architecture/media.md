@@ -58,6 +58,10 @@ Stručný kontext aktuální implementace Media Library.
   transformací. Povolen je jeden snímek, nejvýše 12 000 px na stranu a 40 MP;
   Sharp má stejný pixelový strop a varianty se vytvářejí postupně. EXIF
   orientace mobilních fotografií se při normalizaci zachovává.
+- Jednorázové lokální měření syntetického 12MP JPEG (4 000 × 3 000 px, 70 768
+  B) včetně validace a obou variant trvalo 1,7 s; RSS po běhu bylo vyšší asi o
+  190 MB. Jde o orientační měření Node.js 24.21.0, ne garantovaný provozní
+  rozpočet.
 
 ## Admin picker
 
