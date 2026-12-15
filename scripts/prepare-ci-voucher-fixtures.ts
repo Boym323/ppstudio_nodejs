@@ -7,7 +7,7 @@ import { AdminRole } from "@/generated/prisma/client";
 import { bootstrapVoucherTemplates } from "@/features/vouchers/lib/voucher-template-bootstrap";
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/prisma";
-import { assertTestDatabaseIdentity } from "@/test/test-database-safety.mjs";
+import { isGitHubActionsPostgresServiceDatabase } from "@/test/ci-postgres-service";
 
 const ownerEmail = process.env.ADMIN_OWNER_EMAIL ?? "owner@example.com";
 const ownerPassword = process.env.ADMIN_OWNER_PASSWORD ?? "change-me-owner";
@@ -16,11 +16,26 @@ function assertIntegrationFixtureEnvironment() {
   if (process.env.PPSTUDIO_INTEGRATION_FIXTURES !== "1") {
     throw new Error("CI voucher fixtures lze připravit pouze přes DB integration runner.");
   }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("CI voucher fixtures nelze připravit v produkčním runtime.");
+  }
+
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error("DATABASE_URL je pro CI voucher fixtures povinné.");
+
+  const target = new URL(databaseUrl);
+  const localDatabase = ["localhost", "127.0.0.1", "::1"].includes(target.hostname);
+  if (!localDatabase && !isGitHubActionsPostgresServiceDatabase(target, {
+      CI: process.env.CI,
+      GITHUB_ACTIONS: process.env.GITHUB_ACTIONS,
+      GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY,
+    })) {
+    throw new Error(`CI voucher fixtures jsou povolené pouze proti lokální DB nebo izolované GitHub Actions DB, ne proti hostu ${target.hostname}.`);
+  }
 }
 
 async function prepareCiVoucherFixtures() {
   assertIntegrationFixtureEnvironment();
-  await assertTestDatabaseIdentity(process.env);
   const passwordHash = await hashPassword(ownerPassword);
 
   await prisma.adminUser.upsert({

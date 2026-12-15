@@ -1,6 +1,5 @@
 import { withUtcPostgresTimezone } from "../src/lib/postgres-utc";
 import "dotenv/config";
-import { assertServiceWriteTarget } from "./service-write-safety.mjs";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
@@ -10,7 +9,6 @@ import { serviceCopyOverrides } from "../src/features/public/lib/service-copy-ov
 type Args = {
   confirm: boolean;
   dryRun: boolean;
-  confirmTarget?: string;
 };
 
 type StructuredCopyUpdate = {
@@ -31,11 +29,7 @@ function parseArgs(argv: string[]): Args {
   const confirm = argv.includes("--confirm");
   const dryRun = argv.includes("--dry-run") || !confirm;
 
-  const targetIndex = argv.indexOf("--confirm-target");
-  const confirmTarget = targetIndex >= 0 ? argv[targetIndex + 1] : undefined;
-  if (targetIndex >= 0 && (!confirmTarget || confirmTarget.startsWith("--"))) throw new Error("Chybí --confirm-target.");
-  if (argv.some((value, index) => !["--confirm", "--dry-run", "--confirm-target"].includes(value) && !(targetIndex >= 0 && index === targetIndex + 1))) throw new Error("Neznámý argument.");
-  return { confirm, dryRun, confirmTarget };
+  return { confirm, dryRun };
 }
 
 function buildStructuredCopyUpdate(slug: string): StructuredCopyUpdate {
@@ -98,7 +92,7 @@ function describeChangedFields(
 }
 
 async function main() {
-  const { confirm, dryRun, confirmTarget } = parseArgs(process.argv.slice(2));
+  const { confirm, dryRun } = parseArgs(process.argv.slice(2));
 
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is missing.");
@@ -195,7 +189,7 @@ async function main() {
       console.log("");
       console.log("Dry-run režim: DB nebyla změněna.");
       console.log("Před ostrým spuštěním udělejte zálohu produkční DB.");
-      console.log("Ostré spuštění: npm run db:backfill-service-copy -- --confirm --confirm-target host:port/database/public");
+      console.log("Ostré spuštění: npm run db:backfill-service-copy -- --confirm");
       return;
     }
 
@@ -203,7 +197,6 @@ async function main() {
       throw new Error("Ostrý zápis vyžaduje explicitní přepínač --confirm.");
     }
 
-    await assertServiceWriteTarget(process.env, confirmTarget);
     await prisma.$transaction(
       changed.map((change) =>
         prisma.service.update({

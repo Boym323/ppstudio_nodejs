@@ -11,12 +11,6 @@ const originalResolveFilename = Module._resolveFilename.bind(Module);
 // nikoli jen doplnit chybějící hodnotu.
 process.env.PUSHOVER_ENABLED = "false";
 
-if (process.env.RUN_DB_INTEGRATION_TESTS === "1") {
-  await import("dotenv/config");
-  const { assertTestDatabaseIdentity } = await import("./test-database-safety.mjs");
-  await assertTestDatabaseIdentity(process.env);
-}
-
 Module._resolveFilename = (request, parent, isMain, options) => {
   if (request === "server-only") {
     return serverOnlyStubPath;

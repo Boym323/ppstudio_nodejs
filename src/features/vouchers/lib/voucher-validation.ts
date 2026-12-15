@@ -115,6 +115,7 @@ export async function verifyVoucherPublic(input: {
         console.error("Voucher stock integrity problem: activated item has no Voucher.", {
           stockItemId: stockItem.id,
           voucherId: stockItem.voucherId,
+          code,
         });
         return { ok: false, reason: voucherValidationReasonCodes.notFound };
       }

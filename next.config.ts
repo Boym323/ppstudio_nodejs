@@ -79,10 +79,6 @@ const nextConfig: NextConfig = {
         headers: tokenRouteHeaders,
       },
       {
-        source: "/vouchery/overeni/:path*",
-        headers: tokenRouteHeaders,
-      },
-      {
         source: "/admin/pozvanka/:path*",
         headers: tokenRouteHeaders,
       },

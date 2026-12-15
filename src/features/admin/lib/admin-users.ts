@@ -136,12 +136,12 @@ export async function getAdminUsersPageData(): Promise<AdminUsersPageData> {
   const dbUsers = await loadAdminUsers();
 
   const activeOwnerCount = dbUsers.filter(
-    (user) => user.role === AdminRole.OWNER && user.isActive && Boolean(user.passwordHash),
+    (user) => user.role === AdminRole.OWNER && user.isActive,
   ).length;
   const dbRecords: AdminUserAccessRecord[] = dbUsers.map((user) => {
     const status = deriveDbStatus(user);
     const isLastActiveOwner =
-      user.role === AdminRole.OWNER && user.isActive && Boolean(user.passwordHash) && activeOwnerCount === 1;
+      user.role === AdminRole.OWNER && user.isActive && activeOwnerCount === 1;
 
     return {
       id: user.id,
@@ -151,7 +151,7 @@ export async function getAdminUsersPageData(): Promise<AdminUsersPageData> {
       status,
       isSystem: false,
       helperText: isLastActiveOwner
-        ? "Poslední aktivní OWNER s nastaveným heslem. Nejdřív dokončete aktivaci dalšího účtu OWNER."
+        ? "Poslední aktivní OWNER. Pro změnu role nebo deaktivaci nejdřív aktivujte dalšího OWNERa."
         : getHelperText(user.role, status, false),
       summary: getSummary({
         status,

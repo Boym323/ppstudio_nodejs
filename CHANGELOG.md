@@ -6,19 +6,9 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
-### Zabezpečení
+### Změněno
 
-- Integrační DB testy a příprava testovacích dat odmítají neizolovanou databázi a skutečný e-mailový transport; dílčí testy používají stejnou ochranu jako hlavní runner.
-
-- Neplatné, vypršené, použité nebo revokované rezervační odkazy již nepředávají údaje o rezervaci ani interní odkaz do administrace.
-
-- Pozvaný OWNER bez nastaveného hesla se nezapočítává do ochrany posledního použitelného účtu; neznámý administrační scope je odmítnut.
-
-- Servisní importy a opravy vyžadují výslovné potvrzení cílové DB, mazání testovacích rezervací kontroluje finanční vazby a náhledy e-mailů ve výchozím stavu nic neodesílají.
-
-- Veřejná média nepoužívají dlouhodobou HTTP cache; audit úložiště zahrnuje i privátní soubory šablon voucherů a hashuje soubory postupně.
-
-- Diagnostika nekonzistentních voucherů nevypisuje jejich kódy; stránka ověření voucheru má hlavičky proti ukládání do cache, indexaci a předávání refereru.
+- Vrácení dnešních PR #148, #149, #150, #155 a #170 obnovuje předchozí chování diagnostiky voucherů, veřejné cache médií, správy účtů OWNER, neplatných rezervačních odkazů, servisních zápisů a testovacích databází.
 
 ## [3.45.0] - 2026-12-13
 

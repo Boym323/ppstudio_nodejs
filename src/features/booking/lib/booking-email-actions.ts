@@ -255,12 +255,25 @@ function resolveNonReadyState(
     };
   }
 
+  const details = toActionDetails(token.booking);
+
+  if (token.booking.voucherRedemptions.length > 0) {
+    return {
+      status: "voucher_redemption_blocked",
+      intent,
+      title: "Akci nelze bezpečně provést",
+      message: "Rezervace už obsahuje voucherové čerpání. Potvrzení ani zrušení z e-mailového odkazu proto není dostupné; finanční událost nebyla automaticky odstraněna.",
+      ...details,
+    };
+  }
+
   if (token.type !== getActionTokenType(intent)) {
     return {
       status: "invalid",
       intent,
       title: "Tento odkaz nesouhlasí s požadovanou akcí",
       message: "Zkontrolujte, že otevíráte správný akční odkaz z provozního e-mailu.",
+      ...details,
     };
   }
 
@@ -270,6 +283,7 @@ function resolveNonReadyState(
       intent,
       title: "Platnost odkazu vypršela",
       message: "Tento odkaz už není platný. Otevřete rezervaci v administraci a dokončete ji tam.",
+      ...details,
     };
   }
 
@@ -279,17 +293,6 @@ function resolveNonReadyState(
       intent,
       title: copy.staleTitle,
       message: "Tato rezervace už byla dříve zpracována.",
-    };
-  }
-
-  const details = toActionDetails(token.booking);
-
-  if (token.booking.voucherRedemptions.length > 0) {
-    return {
-      status: "voucher_redemption_blocked",
-      intent,
-      title: "Akci nelze bezpečně provést",
-      message: "Rezervace už obsahuje voucherové čerpání. Potvrzení ani zrušení z e-mailového odkazu proto není dostupné; finanční událost nebyla automaticky odstraněna.",
       ...details,
     };
   }

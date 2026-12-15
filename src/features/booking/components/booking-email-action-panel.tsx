@@ -50,8 +50,6 @@ function SummaryGrid({
   scheduledAtLabel?: string;
   currentStatusLabel?: string;
 }) {
-  if (!serviceName && !clientName && !scheduledAtLabel && !currentStatusLabel) return null;
-
   return (
     <dl className="grid gap-4 sm:grid-cols-2">
       <div className="rounded-3xl border border-black/6 bg-[var(--color-surface)]/45 p-5">

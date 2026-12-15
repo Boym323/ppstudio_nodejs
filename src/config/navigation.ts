@@ -19,10 +19,6 @@ export const footerNavigation = [
 
 export type AdminArea = "owner" | "salon";
 
-export function isAdminArea(value: unknown): value is AdminArea {
-  return value === "owner" || value === "salon";
-}
-
 export type AdminSectionSlug =
   | "overview"
   | "statistiky"

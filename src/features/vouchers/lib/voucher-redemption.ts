@@ -55,6 +55,7 @@ export function requireServiceVoucherPriceSnapshot(input: {
   if (input.servicePriceSnapshotCzk === null) {
     console.error("Voucher integrity problem: SERVICE voucher has no price snapshot", {
       voucherId: input.voucherId,
+      voucherCode: input.voucherCode,
       bookingId: input.bookingId,
     });
     throw new VoucherRedemptionError(

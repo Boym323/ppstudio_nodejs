@@ -3,7 +3,6 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
-import { assertTestDatabaseIdentity } from "@/test/test-database-safety.mjs";
 
 const SMOKE_DB_NAME = "ppstudio_voucher_bootstrap";
 const SMOKE_STORAGE = "/tmp/ppstudio-voucher-first-rollout";
@@ -58,7 +57,6 @@ async function dropSmokeDatabase(adminUrl: string) {
 }
 
 async function main() {
-  await assertTestDatabaseIdentity(process.env);
   const { admin, smoke } = databaseUrls();
   await resetSmokeDatabase(admin);
   await rm(SMOKE_STORAGE, { recursive: true, force: true });
