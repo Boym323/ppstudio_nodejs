@@ -261,7 +261,10 @@ export async function getSiteSettingsReadResult(
     const settings = await (dependencies?.readFromDb ?? readSiteSettings)();
 
     if (settings) {
-      if (!dependencies?.readFromDb) {
+      if (
+        !dependencies?.readFromDb
+        && (!isNodeTestRuntime() || Boolean(process.env.SITE_SETTINGS_SNAPSHOT_PATH?.trim()))
+      ) {
         const snapshotWrite = await persistSiteSettingsSnapshot(settings);
         if (snapshotWrite === "failed") {
           console.error("Site settings are committed in the database, but snapshot recovery failed");

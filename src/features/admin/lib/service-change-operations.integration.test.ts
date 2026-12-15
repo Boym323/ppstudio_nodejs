@@ -53,12 +53,13 @@ dbTest("service availability flags are audited atomically without a price log", 
     assert.equal(await changeFlag("isActive", false), true);
     assert.equal(await prisma.serviceChangeLog.count({ where: { serviceId: service.id } }), 3);
 
+    const activeRevision = await prisma.service.findUniqueOrThrow({ where: { id: service.id }, select: { updatedAt: true } });
     await assert.rejects(() => setServiceOperationalFlag({
       serviceId: service.id,
       actorUserId: `missing-${suffix}`,
       field: "isActive",
       value: true,
-      expectedUpdatedAt: new Date(),
+      expectedUpdatedAt: activeRevision.updatedAt,
     }));
     const afterFailure = await prisma.service.findUniqueOrThrow({ where: { id: service.id } });
     assert.equal(afterFailure.isActive, false);
