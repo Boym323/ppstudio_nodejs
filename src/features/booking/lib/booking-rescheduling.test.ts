@@ -5,6 +5,7 @@ import {
   AvailabilitySlotServiceRestrictionMode,
   AvailabilitySlotStatus,
   BookingStatus,
+  EmailLogStatus,
 } from "@/generated/prisma/browser";
 
 process.env.NEXT_PUBLIC_APP_NAME ??= "PP Studio";
@@ -201,6 +202,7 @@ async function createHarness(overrides: Partial<{
     emailLog: {
       findMany: async () => (overrides.pendingReminderPayloads ?? []).map((payload, index) => ({
         id: `pending-reminder-${index + 1}`,
+        status: EmailLogStatus.PENDING,
         payload,
         communicationGeneration: 1,
         recipientEmail: "jana@example.com",
