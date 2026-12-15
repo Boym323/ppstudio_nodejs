@@ -19,22 +19,23 @@ test("trusted client IP nikdy nepřebírá X-Forwarded-For", () => {
 });
 
 test("povinná klientská identita je výchozí pouze v produkci", async (t) => {
-  const originalNodeEnv = process.env.NODE_ENV;
-  const originalOverride = process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const originalNodeEnv = mutableEnv.NODE_ENV;
+  const originalOverride = mutableEnv.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
   t.after(() => {
-    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = originalNodeEnv;
-    if (originalOverride === undefined) delete process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
-    else process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP = originalOverride;
+    if (originalNodeEnv === undefined) delete mutableEnv.NODE_ENV;
+    else mutableEnv.NODE_ENV = originalNodeEnv;
+    if (originalOverride === undefined) delete mutableEnv.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
+    else mutableEnv.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP = originalOverride;
   });
   const { shouldRequireTrustedClientIp } = await import("./trusted-client-ip");
 
-  process.env.NODE_ENV = "production";
-  delete process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
+  mutableEnv.NODE_ENV = "production";
+  delete mutableEnv.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
   assert.equal(shouldRequireTrustedClientIp(), true);
-  process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP = "false";
+  mutableEnv.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP = "false";
   assert.equal(shouldRequireTrustedClientIp(), false);
-  process.env.NODE_ENV = "test";
-  delete process.env.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
+  mutableEnv.NODE_ENV = "test";
+  delete mutableEnv.RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP;
   assert.equal(shouldRequireTrustedClientIp(), false);
 });

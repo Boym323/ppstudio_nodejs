@@ -110,7 +110,7 @@ test("POST denies login and records a diagnostic when trusted client identity is
   const loggedOutcomes: LoginOutcome[] = [];
   const api = createAdminLoginRouteApi({
     normalizeAdminLoginEmail: () => "owner@example.com",
-    getAdminLoginAttemptMetadata: () => ({ emailHash: "email-hash", userAgent: "unit-test-agent" }),
+    getAdminLoginAttemptMetadata: () => ({ ipHash: undefined, emailHash: "email-hash", userAgent: "unit-test-agent" }),
     consumeAdminLoginRateLimit: async () => ({ allowed: false, ipAttempts: 0, emailFailures: 0, failure: "fingerprint-unavailable" }),
     releaseAdminLoginEmailReservation: async () => {},
     writeAdminLoginAttemptLog: async ({ loginOutcome }) => { loggedOutcomes.push(loginOutcome); },
