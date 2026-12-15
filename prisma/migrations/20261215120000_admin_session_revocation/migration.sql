@@ -1,3 +1,5 @@
+BEGIN;
+
 ALTER TABLE "AdminUser"
 ADD COLUMN "authVersion" INTEGER NOT NULL DEFAULT 0;
 
@@ -21,3 +23,5 @@ ON "AdminSession"("absoluteExpiresAt");
 ALTER TABLE "AdminSession"
 ADD CONSTRAINT "AdminSession_userId_fkey"
 FOREIGN KEY ("userId") REFERENCES "AdminUser"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+COMMIT;

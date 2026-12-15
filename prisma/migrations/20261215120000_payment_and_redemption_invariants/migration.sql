@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Additive safeguards only. Fail closed if historical rows violate a new
 -- invariant; do not rewrite financial or voucher history automatically.
 DO $$
@@ -38,3 +40,5 @@ ALTER TABLE "VoucherRedemption"
 
 CREATE UNIQUE INDEX "VoucherRedemption_bookingId_not_null_key"
   ON "VoucherRedemption"("bookingId") WHERE "bookingId" IS NOT NULL;
+
+COMMIT;

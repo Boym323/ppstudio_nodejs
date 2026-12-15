@@ -11,7 +11,7 @@ Formát je inspirovaný Keep a Changelog.
 - Produkční IP-based limity odmítnou citlivou operaci, pokud proxy neposkytne validní klientskou IP; normalizace sjednocuje zápis IPv6, diagnostika neukládá surovou adresu a výjimka pro přímý CI server vyžaduje `CI=true`.
 - Admin relace mají serverové ID s individuálním odhlášením; změna role, aktivity nebo hesla revokuje relace účtu a databázový výpadek autorizaci bezpečně odmítne.
 - Externí GitHub Actions jsou ve všech workflows připnuté k ověřeným upstream commitům; stávající verze, oprávnění a spouštěcí události zůstávají stejné.
-- Při načtení stránky ověření voucheru, administrace nebo URL s voucherem, tokenem či kontaktními údaji se nespouštějí externí analytická SDK; Meta Pixel na takových URL blokuje i vlastní události.
+- Při načtení stránky ověření voucheru, administrace nebo URL s voucherem, tokenem či kontaktními údaji se nespouštějí externí analytická SDK; citlivá SPA navigace načtená SDK převede na plné načtení stránky dříve, než SDK uvidí cílovou URL.
 - Reportingové požadavky do Matoma posílají autentizační token v těle POST požadavku, nikoli v URL.
 
 - Integrační DB testy a příprava testovacích dat odmítají neizolovanou databázi a skutečný e-mailový transport; dílčí testy používají stejnou ochranu jako hlavní runner. Smoke test prvního nasazení voucherů používá vlastní dočasnou databázi a úložiště pro každý běh.
@@ -32,17 +32,17 @@ Formát je inspirovaný Keep a Changelog.
 
 - Matomo reporting ověřuje každou odpověď, omezuje čekání a v administraci rozlišuje nulu od nedostupných dat; při výpadku detailů zachová platné agregované zdroje.
 - KPI přijímají vlastní období nejvýše 366 dní v podporovaných letech 2000–2099; neplatný rozsah se oznámí bez načtení jiného období a časové řady mají bezpečný limit.
-- Opakovaný pokus e-mailu používá uložený obsah včetně odesílatele a příloh; po nejistém ACK se zpráva neposílá znovu mimo bezpečné deduplikační okno Resend ani přes SMTP bez idempotence.
+- Opakovaný pokus e-mailu používá uložený obsah včetně odesílatele a příloh; předmigrační pending pokusy bez bezpečného ACK času se zastaví a CRM ani jiné mutace nepoužijí zmrazený požadavek v nové komunikační generaci.
 - E-mailový worker obnovuje uložené nespárované Resend webhooky, pravidelně zapisuje heartbeat a mezi jednotlivými zprávami plánuje připomínky; diagnostika odděluje splatnou frontu od budoucích retry.
 - Voucherový e-mail se před odesláním znovu autorizuje podle aktuálního stavu a platnosti poukazu; storno, expirace nebo vyčerpání zruší čekající zprávu bez provider volání.
-- Ruční rezervace ukládá kontakt existující klientky pouze do snapshotu návštěvy; souběh CRM opravy a rezervace je chráněný zámkem a revizí profilu.
-- Snapshot provozního nastavení se obnovuje z databáze pod řádkovým zámkem a nese monotónní revizi; souběžný ani opožděný proces nepřepíše novější obsah. Výpadek souborového úložiště nevrací úspěšný DB commit a další čtení obnoví snapshot. Změny rezervací se při použití fallback pravidel bezpečně odmítnou.
+- Ruční rezervace zachovává jednorázový kontakt návštěvy; explicitní CRM oprava propisuje hlavní kontakt jen do rezervací, které stále dědí původní hodnoty profilu.
+- Snapshot provozního nastavení se obnovuje pod řádkovým zámkem pouze při chybějící či zastaralé kopii nebo po zápisu; běžná veřejná čtení návštěvníky zámkem neserializují. Výpadek úložiště nevrací úspěšný DB commit a další čtení může kopii obnovit. Změny rezervací se při použití fallback pravidel bezpečně odmítnou.
 - Administrace odmítá uložit zastaralé změny služeb, kategorií, CRM, voucherů a kolidujících nastavení; formuláře zachovají rozepsané údaje a nabídnou načtení aktuálního stavu. Veřejná rezervovatelnost služby se ověřuje jednotně při každé změně.
 - Předtiskový preflight ověřuje použité fonty a mapování glyfů a dekóduje QR na každé stránce pro kontrolu kódu a cílové URL; PDF.js načítá fontová data z instalovaných závislostí i v produkčním buildu. Strukturální výsledek nepředstavuje certifikaci PDF/X-4 ani fyzického tisku.
 
 - Formulář vystavení voucheru či tiskové série drží klíč operace od prvního odeslání, takže opakování po ztracené odpovědi vrátí původní výsledek jen při shodě normalizovaných parametrů; efektivní interval platnosti ověřuje i výchozí začátek.
 
-- Opakovaný zápis platby se stejným klíčem ověřuje původní normalizované parametry; souběžná editace a storno používají monotonní compare-and-set verzi, audit zůstává atomický a databáze odmítá neplatné částky i duplicitní čerpání rezervace. Migrace se při nesouladu historických dat zastaví bez změny historie.
+- Opakovaný zápis platby se stejným klíčem ověřuje původní normalizované parametry; souběžná editace a storno používají monotonní compare-and-set verzi, audit zůstává atomický a databáze odmítá neplatné částky i duplicitní čerpání rezervace. Všech šest nových migrací je výslovně transakčních a kontrola historických rozporů zastaví změnu bez částečného schématu či přepisu finanční historie.
 
 - Souběžná náhrada média mění pouze obsahové soubory; novější publikace a metadata zůstávají zachované a úklid vychází z cesty uzamčené při atomickém přepnutí.
 

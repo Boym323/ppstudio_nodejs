@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Bounded, replace-in-place worker liveness record (no per-iteration history).
 CREATE TABLE "EmailWorkerHeartbeat" (
   "id" TEXT NOT NULL,
@@ -9,3 +11,5 @@ CREATE TABLE "EmailWorkerHeartbeat" (
 -- Narrow periodic recovery scan for already verified unmatched provider events.
 CREATE INDEX "EmailProviderWebhookEvent_provider_outcome_processedAt_idx"
   ON "EmailProviderWebhookEvent"("provider", "outcome", "processedAt");
+
+COMMIT;

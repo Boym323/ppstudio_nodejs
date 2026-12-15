@@ -4,6 +4,28 @@ Postup nasazení aplikace do produkce.
 
 Stručný architektonický a provozní přehled nasazení na Proxmox/LXC je v kořenovém [`DEPLOYMENT.md`](../DEPLOYMENT.md). Tento soubor zůstává detailním release checklistem.
 
+## Předprodukční kontrola databázových změn 3.45.0 → aktuální main
+
+Před schválením releasu ověř přesný commit v povinných GitHub CI jobech a proveď zkoušku všech šesti migrací na obnovené, izolované kopii databáze. Produkční migraci nespouštěj z pracovního prostředí. Nové PostgreSQL migrace mají explicitní `BEGIN`/`COMMIT`, protože Prisma 7.10 nemusí rollbackovat částečně provedený SQL soubor.
+
+1. Vytvoř čerstvý PostgreSQL dump a zálohu `MEDIA_STORAGE_ROOT`; ověř seznam obsahu dumpu a úspěšně obnov jej do izolované DB. Zkontroluj, že záloha i uploady spadají do stejného časového bodu.
+2. Na izolované kopii spusť všech šest nových migrací, `prisma migrate status`, `prisma validate` a DB integrační CI. Neopravuj historické finanční nebo voucherové záznamy automaticky.
+3. Před nasazením ověř produkční queue: pending e-maily bez předchozích pokusů zůstanou způsobilé k lazy snapshotu; pending záznamy s `attemptCount > 0` migrace ukončí jako `FAILED` pro ruční ověření nejasného ACK. Počet a související incidenty zaznamenej pro následnou kontrolu.
+4. V release okně zastav `ppstudio-web` i `ppstudio-email-worker` a ověř oba jako neaktivní. Zastav také případné staré PM2/container instance a jiné plánované či ruční procesy zapisující do stejné DB. Teprve potom spusť `npx prisma migrate deploy`.
+5. Migrace jsou aditivní, ale šestá sada invariantů může zastavit rollout při nekonzistentní historické platbě, voucheru nebo čerpání. Při chybě ponech writery zastavené, ulož redigovaný výstup a nejprve porovnej stav schématu s `prisma migrate status`; neopravuj ho ručním `db push` ani `migrate resolve` bez schváleného recovery postupu.
+6. Po migraci proveď nový admin login: staré cookies bez nového serverového ID relace jsou záměrně odmítnuté. Ověř nové přihlášení každé role a dostupnou offline obnovu OWNERa.
+7. Po startu ověř health webu, čerstvý heartbeat `ppstudio-email-worker`, splatnou i odloženou e-mailovou frontu a obnovu ověřených nespárovaných Resend webhooků. Ověř worker bez odesílání skutečné klientské zprávy.
+8. Rollback aplikace migrace nevrací. Před spuštěním starší aplikace ověř její kompatibilitu s novými sloupci a omezeními; pokud nelze bezpečnostně potvrdit kompatibilitu, nech služby zastavené. Obnova databáze vyžaduje souhlas s odpovídající obnovou uploadů a časové osy e-mailových side effectů.
+
+| Migrace | Dopad a podmínka |
+| --- | --- |
+| `20261215120000_admin_session_revocation` | Přidá `authVersion` a `AdminSession`; žádný backfill, všichni administrátoři se znovu přihlásí. |
+| `20261215120000_payment_and_redemption_invariants` | Přidá otisk idempotentního zápisu a CHECK/unique omezení; historický rozpor migraci atomicky zastaví. |
+| `20261215123000_voucher_issue_idempotency` | Nullable idempotency klíče a unique indexy zachovají existující poukazy i série. |
+| `20261215140000_site_settings_snapshot_revision` | Nastaví počáteční revizi 1 a trigger monotónního zvýšení při změně řádku nastavení. |
+| `20261215150000_email_delivery_snapshot` | Přidá nullable snapshot/transport/čas prvního pokusu a odstaví staré pending řádky s předchozím pokusem. |
+| `20261215152000_email_worker_recovery` | Přidá jeden přepisovaný heartbeat workeru a úzký index obnovy ověřených webhooků. |
+
 ## Databázová preflight kontrola
 
 ## Voucher Template Manager rollout

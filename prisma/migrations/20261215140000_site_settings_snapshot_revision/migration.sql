@@ -1,3 +1,5 @@
+BEGIN;
+
 ALTER TABLE "SiteSettings"
 ADD COLUMN "snapshotRevision" INTEGER NOT NULL DEFAULT 1;
 
@@ -14,3 +16,5 @@ CREATE TRIGGER "SiteSettings_snapshotRevision_monotonic"
 BEFORE UPDATE ON "SiteSettings"
 FOR EACH ROW
 EXECUTE FUNCTION "advance_site_settings_snapshot_revision"();
+
+COMMIT;
