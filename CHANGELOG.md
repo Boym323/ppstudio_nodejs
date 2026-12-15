@@ -18,6 +18,8 @@ Formát je inspirovaný Keep a Changelog.
 
 - Veřejná média nepoužívají dlouhodobou HTTP cache; audit úložiště zahrnuje i privátní soubory šablon voucherů a hashuje soubory postupně.
 
+- Diagnostika nekonzistentních voucherů nevypisuje jejich kódy; stránka ověření voucheru má hlavičky proti ukládání do cache, indexaci a předávání refereru.
+
 ## [3.45.0] - 2026-12-13
 
 ### Změněno
