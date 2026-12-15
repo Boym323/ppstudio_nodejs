@@ -4,6 +4,7 @@ import { AdminRole, AdminUserAuditOperation, Prisma } from "@/generated/prisma/c
 
 import { buildAuditChange } from "@/features/admin/lib/audit-change";
 import { runSerializableTransaction } from "@/lib/serializable-transaction";
+import { isUsablePasswordHash } from "@/lib/auth/password";
 
 export const LAST_ACTIVE_OWNER_MESSAGE =
   "Nelze odebrat posledního aktivního OWNERa s nastaveným heslem. Nejdřív dokončete aktivaci dalšího účtu OWNER.";
@@ -67,9 +68,13 @@ export async function updateAdminUserWithOwnerProtection(
         return "updated";
       }
       if (target.role === AdminRole.OWNER && target.isActive && target.passwordHash) {
-        const activeOwnerCount = await tx.adminUser.count({
-          where: { role: AdminRole.OWNER, isActive: true, passwordHash: { not: null }, NOT: { passwordHash: "" } },
+        const activeOwners = await tx.adminUser.findMany({
+          where: { role: AdminRole.OWNER, isActive: true },
+          select: { passwordHash: true },
         });
+        const activeOwnerCount = activeOwners.filter((owner) =>
+          isUsablePasswordHash(owner.passwordHash),
+        ).length;
 
         if (
           wouldRemoveLastActiveOwner({

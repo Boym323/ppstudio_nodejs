@@ -72,3 +72,137 @@ dbTest("self-demotion je možná až při dalším aktivním OWNERovi", async ()
     await prisma.adminUser.deleteMany({ where: { id: { in: [first.id, second.id] } } });
   }
 });
+
+dbTest("OWNER bez použitelného hesla nechrání poslední použitelný účet", async () => {
+  const { prisma } = await import("@/lib/prisma");
+  const { updateAdminUserWithOwnerProtection } = await import("./admin-owner-protection");
+  const suffix = randomUUID().slice(0, 8);
+  const { hashPassword } = await import("@/lib/auth/password");
+  const passwordHash = await hashPassword("synthetic-owner-test-password");
+  const first = await prisma.adminUser.create({
+    data: {
+      email: `usable-owner-${suffix}@example.com`,
+      name: "Usable owner",
+      role: AdminRole.OWNER,
+      isActive: true,
+      passwordHash,
+    },
+  });
+  const pendingOwners = await Promise.all([
+    prisma.adminUser.create({
+      data: {
+        email: `invited-owner-${suffix}@example.com`,
+        name: "Invited owner",
+        role: AdminRole.OWNER,
+        isActive: true,
+        passwordHash: null,
+        invitedAt: new Date(),
+      },
+    }),
+    prisma.adminUser.create({
+      data: {
+        email: `disabled-owner-${suffix}@example.com`,
+        name: "Disabled owner",
+        role: AdminRole.OWNER,
+        isActive: false,
+        passwordHash,
+      },
+    }),
+    prisma.adminUser.create({
+      data: {
+        email: `malformed-owner-${suffix}@example.com`,
+        name: "Malformed owner",
+        role: AdminRole.OWNER,
+        isActive: true,
+        passwordHash: "not-a-usable-password-hash",
+      },
+    }),
+  ]);
+
+  try {
+    assert.equal(
+      await updateAdminUserWithOwnerProtection({
+        userId: first.id,
+        actorUserId: first.id,
+        role: AdminRole.SALON,
+      }),
+      "last-active-owner",
+    );
+    assert.equal(
+      await updateAdminUserWithOwnerProtection({
+        userId: pendingOwners[0].id,
+        actorUserId: first.id,
+        role: AdminRole.SALON,
+      }),
+      "updated",
+    );
+
+    await prisma.adminUser.update({
+      where: { id: pendingOwners[0].id },
+      data: { passwordHash },
+    });
+    assert.equal(
+      await updateAdminUserWithOwnerProtection({
+        userId: first.id,
+        actorUserId: pendingOwners[0].id,
+        role: AdminRole.SALON,
+      }),
+      "updated",
+    );
+  } finally {
+    await prisma.adminUserAuditEvent.deleteMany({
+      where: { targetUserId: { in: [first.id, ...pendingOwners.map((user) => user.id)] } },
+    });
+    await prisma.adminUser.deleteMany({
+      where: { id: { in: [first.id, ...pendingOwners.map((user) => user.id)] } },
+    });
+  }
+});
+
+dbTest("souběžné změny dvou OWNERů zachovají poslední použitelný účet", async () => {
+  const { prisma } = await import("@/lib/prisma");
+  const { updateAdminUserWithOwnerProtection } = await import("./admin-owner-protection");
+  const suffix = randomUUID().slice(0, 8);
+  const { hashPassword } = await import("@/lib/auth/password");
+  const passwordHash = await hashPassword("synthetic-owner-test-password");
+  const owners = await Promise.all(
+    ["one", "two"].map((name) =>
+      prisma.adminUser.create({
+        data: {
+          email: `${name}-concurrent-owner-${suffix}@example.com`,
+          name,
+          role: AdminRole.OWNER,
+          isActive: true,
+          passwordHash,
+        },
+      }),
+    ),
+  );
+
+  try {
+    const results = await Promise.all(
+      owners.map((owner) =>
+        updateAdminUserWithOwnerProtection({
+          userId: owner.id,
+          actorUserId: owner.id,
+          role: AdminRole.SALON,
+        }),
+      ),
+    );
+
+    assert.deepEqual(results.sort(), ["last-active-owner", "updated"]);
+    const usableOwners = await prisma.adminUser.count({
+      where: {
+        role: AdminRole.OWNER,
+        isActive: true,
+        passwordHash: { startsWith: "scrypt$64$" },
+      },
+    });
+    assert.equal(usableOwners, 1);
+  } finally {
+    await prisma.adminUserAuditEvent.deleteMany({
+      where: { targetUserId: { in: owners.map((user) => user.id) } },
+    });
+    await prisma.adminUser.deleteMany({ where: { id: { in: owners.map((user) => user.id) } } });
+  }
+});

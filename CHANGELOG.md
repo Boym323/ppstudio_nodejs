@@ -16,7 +16,7 @@ Formát je inspirovaný Keep a Changelog.
 
 - Neplatné, vypršené, použité nebo revokované rezervační odkazy již nepředávají údaje o rezervaci ani interní odkaz do administrace.
 
-- Pozvaný OWNER bez nastaveného hesla se nezapočítává do ochrany posledního použitelného účtu; neznámý administrační scope je odmítnut.
+- OWNER s chybějícím nebo neplatným hashem hesla se nezapočítává do ochrany posledního použitelného účtu; neznámý administrační scope je odmítnut.
 
 - Servisní importy a opravy vyžadují výslovné potvrzení cílové DB, mazání testovacích rezervací kontroluje finanční vazby a náhledy e-mailů ve výchozím stavu nic neodesílají.
 
