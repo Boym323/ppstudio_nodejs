@@ -92,6 +92,7 @@ export function ServiceCompactRow({
               isPubliclyBookable={service.isPubliclyBookable}
               returnTo={returnTo}
               serviceId={service.id}
+              expectedUpdatedAt={service.updatedAt.toISOString()}
             />
           </div>
         </div>

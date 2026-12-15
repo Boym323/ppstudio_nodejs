@@ -56,15 +56,16 @@ test("template lifecycle actions vyžadují OWNER a volají domain operace", asy
   await actions.cloneVoucherTemplateVersionAction("template-1");
   await actions.deleteVoucherTemplateDraftAction("template-1");
   const editedLayout = { ...defaultVoucherTemplateLayout, serviceArea: { ...defaultVoucherTemplateLayout.serviceArea, typography: { ...defaultVoucherTemplateLayout.serviceArea.typography, preferredFontSizePt: 12, minFontSizePt: 7, fontWeight: "regular" as const, alignment: "center" as const } } };
-  const saveResult = await actions.saveVoucherTemplateLayoutAction("template-1", editedLayout);
+  const saveResult = await actions.saveVoucherTemplateLayoutAction("template-1", editedLayout, "2026-09-26T06:00:00.000Z");
   assert.equal(saveResult.updatedAt, "2026-09-26T06:00:00.000Z");
   assert.equal(savedLayout?.serviceArea.typography.preferredFontSizePt, 12);
   assert.equal(savedLayout?.serviceArea.typography.minFontSizePt, 7);
   assert.equal(savedLayout?.serviceArea.typography.fontWeight, "regular");
   assert.equal(savedLayout?.serviceArea.typography.alignment, "center");
+  await assert.rejects(() => actions.saveVoucherTemplateLayoutAction("template-1", editedLayout, ""), /Revize draftu není platná/);
   const invalidLayout = { ...editedLayout, serviceArea: { ...editedLayout.serviceArea, typography: { ...editedLayout.serviceArea.typography, minFontSizePt: 13 } } };
   await assert.rejects(
-    () => actions.saveVoucherTemplateLayoutAction("template-1", invalidLayout),
+    () => actions.saveVoucherTemplateLayoutAction("template-1", invalidLayout, "2026-09-26T06:00:00.000Z"),
     /Minimální velikost písma nesmí být vyšší než preferovaná\./,
   );
 

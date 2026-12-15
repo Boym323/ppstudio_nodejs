@@ -26,7 +26,7 @@ dbTest(`oprava kontaktu propojí resend s incidentem a uzavře jej až po doruč
   assert.equal(typeof t.mock?.module, "function", "Integrační test vyžaduje --experimental-test-module-mocks.");
   t.mock.module("@/lib/auth/session", { exports: { requireAdminArea: async () => ({ email: "owner@example.com" }) } });
   t.mock.module("next/cache", { exports: { revalidatePath: () => undefined } });
-  const [{ prisma }, { updateClientContactAction }, { applyResendWebhookEvent }] = await Promise.all([
+  const [{ prisma }, { updateClientContactAction, updateClientNoteAction }, { applyResendWebhookEvent }] = await Promise.all([
     import("@/lib/prisma"), import("./client-actions"), import("@/lib/email/resend-webhooks"),
   ]);
   const seed = randomUUID();
@@ -60,7 +60,20 @@ dbTest(`oprava kontaktu propojí resend s incidentem a uzavře jej až po doruč
     await prisma.serviceCategory.delete({ where: { id: category.id } });
   });
   const form = new FormData();
-  form.set("area", "owner"); form.set("clientId", client.id); form.set("incidentEmailLogId", source.id); form.set("email", newEmail);
+  form.set("area", "owner"); form.set("clientId", client.id); form.set("expectedUpdatedAt", client.updatedAt.toISOString()); form.set("incidentEmailLogId", source.id); form.set("email", newEmail);
+  const staleRevision = client.updatedAt;
+  await prisma.client.update({ where: { id: client.id }, data: { updatedAt: new Date(Date.now() + 60_000) } });
+  const staleContactResult = await updateClientContactAction({ status: "idle" }, form);
+  assert.equal(staleContactResult.conflict, true);
+  assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: client.id } })).email, client.email);
+  assert.equal((await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } })).clientEmailSnapshot, oldEmail);
+  assert.equal(await prisma.emailLog.count({ where: { resendOfId: source.id } }), 0);
+  const staleNote = new FormData();
+  staleNote.set("area", "owner"); staleNote.set("clientId", client.id); staleNote.set("expectedUpdatedAt", staleRevision.toISOString()); staleNote.set("internalNote", "Zastaralá poznámka");
+  const staleNoteResult = await updateClientNoteAction({ status: "idle" }, staleNote);
+  assert.equal(staleNoteResult.conflict, true);
+  assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: client.id } })).internalNote, null);
+  form.set("expectedUpdatedAt", (await prisma.client.findUniqueOrThrow({ where: { id: client.id }, select: { updatedAt: true } })).updatedAt.toISOString());
   await prisma.emailLog.update({ where: { id: source.id }, data: { communicationGeneration: 0 } });
   assert.equal((await updateClientContactAction({ status: "idle" }, form)).status, "error");
   assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: client.id } })).email, client.email);

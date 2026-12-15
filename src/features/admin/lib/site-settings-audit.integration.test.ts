@@ -49,6 +49,25 @@ dbTest("booking policy audit stores actor and rolls back when audit insert fails
     assert.deepEqual(audit.before, { bookingCancellationHours: original.bookingCancellationHours });
     assert.deepEqual(audit.after, { bookingCancellationHours: nextCancellationHours });
 
+    const stale = await updateSiteSettingsWithAudit({
+      actorUserId: actor.id,
+      operation: SiteSettingsChangeOperation.UPDATE_BOOKING_POLICY,
+      data: { bookingCancellationHours: nextCancellationHours + 1 },
+      expected: { bookingCancellationHours: original.bookingCancellationHours },
+      snapshots: (current) => ({ before: { bookingCancellationHours: current.bookingCancellationHours }, after: { bookingCancellationHours: nextCancellationHours + 1 } }),
+    });
+    assert.deepEqual(stale, { status: "stale" });
+    assert.equal(await prisma.siteSettingsChangeLog.count({ where: { actorUserId: actor.id } }), 1);
+
+    const independent = await updateSiteSettingsWithAudit({
+      actorUserId: actor.id,
+      operation: SiteSettingsChangeOperation.UPDATE_SALON,
+      data: { salonName: `${original.salonName} test` },
+      expected: { salonName: original.salonName },
+      snapshots: (current) => ({ before: { salonName: current.salonName }, after: { salonName: `${original.salonName} test` } }),
+    });
+    assert.equal("status" in independent ? independent.status : "saved", "saved", "nekolizní sekce se ukládá nezávisle");
+
     await assert.rejects(() => updateSiteSettingsWithAudit({
       actorUserId: `missing-${suffix}`,
       operation: SiteSettingsChangeOperation.UPDATE_BOOKING_POLICY,
@@ -60,7 +79,7 @@ dbTest("booking policy audit stores actor and rolls back when audit insert fails
     }));
     const afterFailure = await prisma.siteSettings.findUniqueOrThrow({ where: { id: SITE_SETTINGS_ID } });
     assert.equal(afterFailure.bookingCancellationHours, nextCancellationHours);
-    assert.equal(await prisma.siteSettingsChangeLog.count({ where: { actorUserId: actor.id } }), 1);
+    assert.equal(await prisma.siteSettingsChangeLog.count({ where: { actorUserId: actor.id } }), 2);
   } finally {
     await prisma.siteSettingsChangeLog.deleteMany({ where: { actorUserId: actor.id } });
     await prisma.siteSettings.update({
@@ -69,6 +88,7 @@ dbTest("booking policy audit stores actor and rolls back when audit insert fails
         bookingMinAdvanceHours: original.bookingMinAdvanceHours,
         bookingMaxAdvanceDays: original.bookingMaxAdvanceDays,
         bookingCancellationHours: original.bookingCancellationHours,
+        salonName: original.salonName,
         updatedByUserId: original.updatedByUserId,
       },
     });

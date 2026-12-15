@@ -48,6 +48,7 @@ export function AdminVoucherOperationsPanel({
         <form action={updateAction} className="space-y-3 border-t border-white/8 px-4 py-4">
           <input type="hidden" name="area" value={data.area} />
           <input type="hidden" name="voucherId" value={data.id} />
+          <input type="hidden" name="expectedUpdatedAt" value={data.updatedAt.toISOString()} />
 
           <VoucherTextField
             label="Jméno kupujícího"
@@ -83,7 +84,7 @@ export function AdminVoucherOperationsPanel({
             ) : null}
           </label>
 
-          <ActionMessage status={updateState.status} success={updateState.successMessage} error={updateState.formError} />
+          <ActionMessage status={updateState.status} success={updateState.successMessage} error={updateState.formError} conflict={updateState.conflict} />
 
           <button
             type="submit"
@@ -174,17 +175,19 @@ function ActionMessage({
   status,
   success,
   error,
+  conflict,
 }: {
   status: "idle" | "success" | "error";
   success?: string;
   error?: string;
+  conflict?: boolean;
 }) {
   if (status === "success" && success) {
     return <p className="max-w-full break-words rounded-[0.9rem] border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-50">{success}</p>;
   }
 
   if (status === "error" && error) {
-    return <p className="max-w-full break-words rounded-[0.9rem] border border-red-300/20 bg-red-400/10 px-3 py-2 text-sm text-red-100">{error}</p>;
+    return <p className="max-w-full break-words rounded-[0.9rem] border border-red-300/20 bg-red-400/10 px-3 py-2 text-sm text-red-100">{error} {conflict ? <button type="button" className="underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button> : null}</p>;
   }
 
   return null;

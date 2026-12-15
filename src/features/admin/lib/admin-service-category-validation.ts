@@ -28,6 +28,7 @@ export const serviceCategoryListSearchParamsSchema = z.object({
 export const updateServiceCategorySchema = z.object({
   area: z.enum(["owner", "salon"]),
   categoryId: z.string().trim().min(1).max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   returnTo: z.string().trim().min(1).max(400).optional(),
   intent: z.enum(["save", "save-close"]).optional(),
   name: z

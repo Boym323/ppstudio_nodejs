@@ -25,6 +25,7 @@ type EditCategoryProps = BaseCategoryProps & {
   mode: "edit";
   category: {
     id: string;
+    updatedAt: Date;
     name: string;
     description: string | null;
     sortOrder: number;
@@ -69,6 +70,7 @@ export function AdminServiceCategoryForm(props: EditCategoryProps | CreateCatego
         <input type="hidden" name="area" value={props.area} />
         <input type="hidden" name="returnTo" value={props.returnTo} />
         {props.mode === "edit" ? <input type="hidden" name="categoryId" value={props.category.id} /> : null}
+        {props.mode === "edit" ? <input type="hidden" name="expectedUpdatedAt" value={props.category.updatedAt.toISOString()} /> : null}
 
         {serverState.status === "success" && serverState.successMessage ? (
           <div className="rounded-[1.25rem] border border-emerald-300/20 bg-emerald-400/10 px-4 py-3 text-sm leading-6 text-emerald-50">
@@ -79,6 +81,7 @@ export function AdminServiceCategoryForm(props: EditCategoryProps | CreateCatego
         {serverState.status === "error" && serverState.formError ? (
           <div className="rounded-[1.25rem] border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-50">
             {serverState.formError}
+            {serverState.conflict ? <button type="button" className="ml-2 underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button> : null}
           </div>
         ) : null}
 

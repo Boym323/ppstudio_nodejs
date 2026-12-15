@@ -229,7 +229,7 @@ function ClientInternalNoteCard({ data }: { data: AdminClientDetailData }) {
       compact
       denseHeader
     >
-      <AdminClientNoteForm area={data.area} clientId={data.id} initialValue={data.internalNote} />
+      <AdminClientNoteForm area={data.area} clientId={data.id} initialValue={data.internalNote} expectedUpdatedAt={data.updatedAt} />
     </AdminPanel>
   );
 }
@@ -254,6 +254,7 @@ function ClientContactCard({ data }: { data: AdminClientDetailData }) {
               clientId={data.id}
               email={data.emailValue}
               phone={data.phoneValue}
+              expectedUpdatedAt={data.updatedAt}
             />
           </div>
         </details>

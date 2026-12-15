@@ -32,6 +32,7 @@ export function AdminBookingSettingsForm({
 
   return (
     <form action={formAction} className="space-y-5">
+      <input type="hidden" name="expectedRevision" value={JSON.stringify({ bookingMinAdvanceHours: settings.bookingMinAdvanceHours, bookingMaxAdvanceDays: settings.bookingMaxAdvanceDays, bookingCancellationHours: settings.bookingCancellationHours, autoLunchEnabled: settings.autoLunchEnabled })} />
       <SettingsFormMessages serverState={serverState} />
 
       <SettingsSection

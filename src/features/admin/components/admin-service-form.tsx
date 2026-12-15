@@ -45,6 +45,7 @@ type EditServiceFormProps = BaseServiceFormProps & {
   mode: "edit";
   service: {
     id: string;
+    updatedAt: Date;
     name: string;
     slug: string;
     slugAliases: Array<{ id: string; slug: string; createdAt: string }>;
@@ -260,6 +261,7 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
       <input type="hidden" name="area" value={props.area} />
       <input type="hidden" name="returnTo" value={props.returnTo} />
       {props.mode === "edit" ? <input type="hidden" name="serviceId" value={props.service.id} /> : null}
+      {props.mode === "edit" ? <input type="hidden" name="expectedUpdatedAt" value={props.service.updatedAt.toISOString()} /> : null}
 
       {serverState.status === "success" && serverState.successMessage ? (
         <div className="rounded-[1.25rem] border border-emerald-300/20 bg-emerald-400/10 px-4 py-3 text-sm leading-6 text-emerald-50">
@@ -270,6 +272,7 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
       {serverState.status === "error" && serverState.formError ? (
         <div className="rounded-[1.25rem] border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-50">
           {serverState.formError}
+          {serverState.conflict ? <button type="button" className="ml-2 underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button> : null}
         </div>
       ) : null}
 
@@ -467,6 +470,7 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
           area={props.area}
           returnTo={props.returnTo}
           serviceId={props.service.id}
+          expectedUpdatedAt={props.service.updatedAt.toISOString()}
           currentSlug={props.service.slug}
           aliases={props.service.slugAliases}
         />

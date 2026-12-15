@@ -61,6 +61,7 @@ const optionalText = (maxLength: number, message: string) =>
 const updateVoucherOperationalDetailsSchema = z.object({
   area: z.enum(["owner", "salon"]),
   voucherId: z.string().trim().min(1, "Voucher je potřeba vybrat.").max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   purchaserName: optionalText(160, "Jméno kupujícího je příliš dlouhé."),
   purchaserEmail: optionalText(240, "E-mail kupujícího je příliš dlouhý.").pipe(
     z.email("E-mail kupujícího není platný.").optional(),
@@ -233,6 +234,7 @@ export async function updateVoucherOperationalDetailsAction(
   const parsed = updateVoucherOperationalDetailsSchema.safeParse({
     area: readArea(readFormString(formData, "area")),
     voucherId: readFormString(formData, "voucherId"),
+    expectedUpdatedAt: readFormString(formData, "expectedUpdatedAt"),
     purchaserName: readFormString(formData, "purchaserName"),
     purchaserEmail: readFormString(formData, "purchaserEmail"),
     validUntil: readFormString(formData, "validUntil"),
@@ -265,8 +267,12 @@ export async function updateVoucherOperationalDetailsAction(
       validUntil: parsed.data.validUntil ?? null,
       internalNote: parsed.data.internalNote,
       updatedByUserId: actorUserId,
+      expectedUpdatedAt: new Date(parsed.data.expectedUpdatedAt),
     });
   } catch (error) {
+    if (error instanceof VoucherOperationError && error.code === voucherOperationErrorCodes.staleRevision) {
+      return { status: "error", conflict: true, formError: "Voucher byl mezitím změněn. Vaše rozepsané údaje zůstaly zachované; načtěte aktuální stav před uložením." };
+    }
     if (error instanceof VoucherOperationError && error.code === voucherOperationErrorCodes.voucherNotFound) {
       return {
         status: "error",

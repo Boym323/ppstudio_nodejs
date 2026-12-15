@@ -35,6 +35,7 @@ export function normalizeClientListPage(value: string | undefined) {
 export const updateClientNoteSchema = z.object({
   area: z.enum(["owner", "salon"]),
   clientId: z.string().trim().min(1).max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   internalNote: z
     .string()
     .trim()
@@ -46,6 +47,7 @@ export const updateClientNoteSchema = z.object({
 export const updateClientContactSchema = z.object({
   area: z.enum(["owner", "salon"]),
   clientId: z.string().trim().min(1).max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   email: z
     .string()
     .trim()

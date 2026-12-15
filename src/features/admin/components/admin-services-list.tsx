@@ -2,6 +2,7 @@ import { ServiceCategoryGroup } from "@/features/admin/components/service-catego
 
 export type AdminServiceListItem = {
   id: string;
+  updatedAt: Date;
   name: string;
   durationMinutes: number;
   priceFromCzk: number | null;

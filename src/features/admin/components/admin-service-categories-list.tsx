@@ -17,6 +17,7 @@ type AdminServiceCategoriesListProps = {
   returnTo: string;
   categories: Array<{
     id: string;
+    updatedAt: Date;
     name: string;
     sortOrder: number;
     isActive: boolean;
@@ -124,6 +125,7 @@ export function AdminServiceCategoriesList({
               <form action={toggleServiceCategoryActiveAction}>
                 <input type="hidden" name="area" value={area} />
                 <input type="hidden" name="categoryId" value={category.id} />
+                <input type="hidden" name="expectedUpdatedAt" value={category.updatedAt.toISOString()} />
                 <input type="hidden" name="returnTo" value={returnTo} />
                 <button
                   type="submit"
@@ -143,12 +145,14 @@ export function AdminServiceCategoriesList({
               <MoveCategoryAction
                 area={area}
                 categoryId={category.id}
+                expectedUpdatedAt={category.updatedAt.toISOString()}
                 direction="up"
                 returnTo={returnTo}
               />
               <MoveCategoryAction
                 area={area}
                 categoryId={category.id}
+                expectedUpdatedAt={category.updatedAt.toISOString()}
                 direction="down"
                 returnTo={returnTo}
               />
@@ -163,11 +167,13 @@ export function AdminServiceCategoriesList({
 function MoveCategoryAction({
   area,
   categoryId,
+  expectedUpdatedAt,
   direction,
   returnTo,
 }: {
   area: AdminArea;
   categoryId: string;
+  expectedUpdatedAt: string;
   direction: "up" | "down";
   returnTo: string;
 }) {
@@ -175,6 +181,7 @@ function MoveCategoryAction({
     <form action={moveServiceCategoryAction}>
       <input type="hidden" name="area" value={area} />
       <input type="hidden" name="categoryId" value={categoryId} />
+      <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
       <input type="hidden" name="direction" value={direction} />
       <input type="hidden" name="returnTo" value={returnTo} />
       <button

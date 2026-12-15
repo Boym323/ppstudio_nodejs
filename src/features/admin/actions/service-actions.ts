@@ -11,6 +11,7 @@ import { requireAdminSectionAccess } from "@/features/admin/lib/admin-guards";
 import {
   changeServiceSlugSchema,
   createServiceSchema,
+  getPublicBookingIntroError,
   updateServiceSchema,
 } from "@/features/admin/lib/admin-service-validation";
 import { prisma } from "@/lib/prisma";
@@ -54,6 +55,7 @@ export async function changeServiceSlugAction(
   const parsed = changeServiceSlugSchema.safeParse({
     area: readFormString(formData, "area"),
     serviceId: readFormString(formData, "serviceId"),
+    expectedUpdatedAt: readFormString(formData, "expectedUpdatedAt"),
     returnTo: readFormString(formData, "returnTo"),
     targetSlug: readFormString(formData, "targetSlug"),
   });
@@ -69,6 +71,7 @@ export async function changeServiceSlugAction(
       serviceId: parsed.data.serviceId,
       targetSlug: parsed.data.targetSlug,
       actorUserId: session.sub,
+      expectedUpdatedAt: new Date(parsed.data.expectedUpdatedAt),
     });
     revalidateServicePaths(area, [result.beforeSlug, result.afterSlug]);
     return {
@@ -141,6 +144,7 @@ async function buildDuplicateServiceName(name: string) {
 
 const serviceAuditSelect = {
   id: true,
+  updatedAt: true,
   categoryId: true,
   category: { select: { name: true } },
   name: true,
@@ -165,39 +169,44 @@ const serviceAuditSelect = {
   isPubliclyBookable: true,
 } as const;
 
-async function reorderServicesWithinCategory(categoryId: string, movedServiceId: string, direction: "up" | "down") {
-  return prisma.$transaction(async (tx) => {
+async function reorderServicesWithinCategory(categoryId: string, movedServiceId: string, direction: "up" | "down", expectedUpdatedAt: Date) {
+  try {
+    return await prisma.$transaction(async (tx) => {
     const services = await tx.service.findMany({
       where: { categoryId },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
-      select: { id: true },
+      select: { id: true, updatedAt: true },
     });
 
     const currentIndex = services.findIndex((service) => service.id === movedServiceId);
 
-    if (currentIndex === -1) {
-      return;
-    }
+    if (currentIndex === -1 || services[currentIndex].updatedAt.getTime() !== expectedUpdatedAt.getTime()) return false;
 
     const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
 
     if (targetIndex < 0 || targetIndex >= services.length) {
-      return;
+      return true;
     }
 
     const reordered = [...services];
     const [moved] = reordered.splice(currentIndex, 1);
     reordered.splice(targetIndex, 0, moved);
 
-    await Promise.all(
+    const updates = await Promise.all(
       reordered.map((service, index) =>
-        tx.service.update({
-          where: { id: service.id },
+        tx.service.updateMany({
+          where: { id: service.id, updatedAt: services.find((current) => current.id === service.id)!.updatedAt },
           data: { sortOrder: (index + 1) * 10 },
         }),
       ),
     );
-  });
+    if (updates.some((result) => result.count !== 1)) throw new Error("SERVICE_ORDER_REVISION_CONFLICT");
+    return true;
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "SERVICE_ORDER_REVISION_CONFLICT") return false;
+    throw error;
+  }
 }
 
 export async function createServiceAction(
@@ -330,6 +339,7 @@ export async function updateServiceAction(
   const parsed = updateServiceSchema.safeParse({
     area: readFormString(formData, "area"),
     serviceId: readFormString(formData, "serviceId"),
+    expectedUpdatedAt: readFormString(formData, "expectedUpdatedAt"),
     returnTo: readFormString(formData, "returnTo"),
     intent: readFormString(formData, "intent") || undefined,
     categoryId: readFormString(formData, "categoryId"),
@@ -397,6 +407,9 @@ export async function updateServiceAction(
       select: serviceAuditSelect,
     });
     if (!service) return { serviceFound: false as const };
+    if (service.updatedAt.getTime() !== new Date(parsed.data.expectedUpdatedAt).getTime()) {
+      return { serviceFound: true as const, stale: true as const };
+    }
     const category = await tx.serviceCategory.findUnique({
       where: { id: parsed.data.categoryId },
       select: { id: true, name: true, isActive: true },
@@ -427,8 +440,8 @@ export async function updateServiceAction(
       isPubliclyBookable: parsed.data.isPubliclyBookable,
     };
     const auditChange = buildServiceOperationalAuditChange({ ...service, categoryName: service.category.name }, nextValues);
-    await tx.service.update({
-      where: { id: parsed.data.serviceId },
+    const updated = await tx.service.updateMany({
+      where: { id: parsed.data.serviceId, updatedAt: new Date(parsed.data.expectedUpdatedAt) },
       data: {
         categoryId: parsed.data.categoryId,
         name: parsed.data.name,
@@ -454,6 +467,7 @@ export async function updateServiceAction(
         isPubliclyBookable: parsed.data.isPubliclyBookable,
       },
     });
+    if (updated.count !== 1) return { serviceFound: true as const, stale: true as const };
 
     if (service.priceFromCzk !== nextPriceFromCzk) {
       await tx.servicePriceChangeLog.create({
@@ -475,11 +489,15 @@ export async function updateServiceAction(
         },
       });
     }
-    return { serviceFound: true as const, category };
+    return { serviceFound: true as const, stale: false as const, category };
   });
 
   if (!transactionResult.serviceFound) {
     return { status: "error", formError: "Službu se nepodařilo najít." };
+  }
+
+  if ("stale" in transactionResult && transactionResult.stale) {
+    return { status: "error", conflict: true, formError: "Služba byla mezitím změněna. Vaše rozepsané údaje zůstaly zachované; načtěte aktuální stav a změny znovu zvažte." };
   }
 
   if (!transactionResult.category) {
@@ -509,18 +527,28 @@ export async function updateServiceAction(
 export async function toggleServiceActiveAction(formData: FormData): Promise<void> {
   const area = readFormString(formData, "area") as AdminArea;
   const serviceId = readFormString(formData, "serviceId");
+  const expectedUpdatedAt = new Date(readFormString(formData, "expectedUpdatedAt"));
   const returnTo = getSafeAdminRedirectPath(readFormString(formData, "returnTo"), getServiceBasePath(area));
   const session = await requireAdminSectionAccess(area, "sluzby");
 
-  const updated = await setServiceOperationalFlag({
-    serviceId,
-    actorUserId: session.sub,
-    field: "isActive",
-    value: readCheckbox(formData, "value"),
-  });
+  let updated = false;
+  try {
+    updated = await setServiceOperationalFlag({
+      serviceId,
+      actorUserId: session.sub,
+      field: "isActive",
+      value: readCheckbox(formData, "value"),
+      expectedUpdatedAt,
+    });
+  } catch (error) {
+    const url = new URL(returnTo, "http://localhost");
+    url.searchParams.set("validationError", error instanceof Error ? error.message : "Službu nelze aktivovat.");
+    redirect(`${url.pathname}${url.search}`);
+  }
 
   if (!updated) {
-    redirect(returnTo);
+    const url = new URL(returnTo, "http://localhost"); url.searchParams.set("revisionConflict", "service");
+    redirect(`${url.pathname}${url.search}`);
   }
 
   revalidateServicePaths(area);
@@ -530,18 +558,28 @@ export async function toggleServiceActiveAction(formData: FormData): Promise<voi
 export async function toggleServiceBookableAction(formData: FormData): Promise<void> {
   const area = readFormString(formData, "area") as AdminArea;
   const serviceId = readFormString(formData, "serviceId");
+  const expectedUpdatedAt = new Date(readFormString(formData, "expectedUpdatedAt"));
   const returnTo = getSafeAdminRedirectPath(readFormString(formData, "returnTo"), getServiceBasePath(area));
   const session = await requireAdminSectionAccess(area, "sluzby");
 
-  const updated = await setServiceOperationalFlag({
-    serviceId,
-    actorUserId: session.sub,
-    field: "isPubliclyBookable",
-    value: readCheckbox(formData, "value"),
-  });
+  let updated = false;
+  try {
+    updated = await setServiceOperationalFlag({
+      serviceId,
+      actorUserId: session.sub,
+      field: "isPubliclyBookable",
+      value: readCheckbox(formData, "value"),
+      expectedUpdatedAt,
+    });
+  } catch (error) {
+    const url = new URL(returnTo, "http://localhost");
+    url.searchParams.set("validationError", error instanceof Error ? error.message : "Službu nelze zveřejnit.");
+    redirect(`${url.pathname}${url.search}`);
+  }
 
   if (!updated) {
-    redirect(returnTo);
+    const url = new URL(returnTo, "http://localhost"); url.searchParams.set("revisionConflict", "service");
+    redirect(`${url.pathname}${url.search}`);
   }
 
   revalidateServicePaths(area);
@@ -586,6 +624,13 @@ export async function duplicateServiceAction(formData: FormData): Promise<void> 
 
   if (!source) {
     redirect(returnTo);
+  }
+  if (source.isActive && source.isPubliclyBookable) {
+    const validationError = getPublicBookingIntroError(source.publicIntro);
+    if (validationError) {
+      const url = new URL(returnTo, "http://localhost"); url.searchParams.set("validationError", validationError);
+      redirect(`${url.pathname}${url.search}`);
+    }
   }
 
   const [name, slug] = await Promise.all([
@@ -666,7 +711,11 @@ export async function moveServiceAction(formData: FormData): Promise<void> {
   const returnTo = getSafeAdminRedirectPath(readFormString(formData, "returnTo"), getServiceBasePath(area));
   await requireAdminSectionAccess(area, "sluzby");
 
-  await reorderServicesWithinCategory(categoryId, serviceId, direction);
+  const updated = await reorderServicesWithinCategory(categoryId, serviceId, direction, new Date(readFormString(formData, "expectedUpdatedAt")));
+  if (!updated) {
+    const url = new URL(returnTo, "http://localhost"); url.searchParams.set("revisionConflict", "service");
+    redirect(`${url.pathname}${url.search}`);
+  }
 
   revalidateServicePaths(area);
   redirect(returnTo);

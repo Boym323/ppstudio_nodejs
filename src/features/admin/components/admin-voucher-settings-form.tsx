@@ -38,6 +38,7 @@ export function AdminVoucherSettingsForm({
 
   return (
     <form action={formAction} className="space-y-5">
+      <input type="hidden" name="expectedRevision" value={JSON.stringify({ voucherDefaultTemplateId, voucherDefaultValidityMonths })} />
       <SettingsFormMessages serverState={serverState} />
 
       <div className="grid gap-4 md:grid-cols-2">

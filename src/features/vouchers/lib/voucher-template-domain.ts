@@ -108,7 +108,7 @@ export async function createVoucherTemplateDraft(input: {
 
 export async function updateVoucherTemplateDraft(
   id: string,
-  input: { layout: VoucherTemplateLayoutV1; allowedTypes: VoucherType[]; label: string; actorUserId: string; expectedUpdatedAt?: Date },
+  input: { layout: VoucherTemplateLayoutV1; allowedTypes: VoucherType[]; label: string; actorUserId: string; expectedUpdatedAt: Date },
 ) {
   const layout = voucherTemplateLayoutSchema.parse(input.layout);
 
@@ -117,22 +117,14 @@ export async function updateVoucherTemplateDraft(
     if (!template) throw new VoucherTemplateDomainError("NOT_FOUND", "Šablona voucheru nebyla nalezena.");
     if (template.status !== "DRAFT") throw new VoucherTemplateDomainError("IMMUTABLE", "Publikovanou šablonu nelze měnit.");
 
-    let result;
-    if (input.expectedUpdatedAt) {
-      const updated = await tx.voucherTemplate.updateMany({
-        where: { id, status: VoucherTemplateStatus.DRAFT, updatedAt: input.expectedUpdatedAt },
-        data: { layout, allowedTypes: input.allowedTypes, label: input.label.trim() },
-      });
-      if (updated.count !== 1) {
-        throw new VoucherTemplateDomainError("INVALID_STATE", "Draft byl mezitím změněn v jiném okně. Obnovte stránku a úpravy zopakujte.");
-      }
-      result = await tx.voucherTemplate.findUniqueOrThrow({ where: { id } });
-    } else {
-      result = await tx.voucherTemplate.update({
-        where: { id },
-        data: { layout, allowedTypes: input.allowedTypes, label: input.label.trim() },
-      });
+    const updated = await tx.voucherTemplate.updateMany({
+      where: { id, status: VoucherTemplateStatus.DRAFT, updatedAt: input.expectedUpdatedAt },
+      data: { layout, allowedTypes: input.allowedTypes, label: input.label.trim() },
+    });
+    if (updated.count !== 1) {
+      throw new VoucherTemplateDomainError("INVALID_STATE", "Draft byl mezitím změněn v jiném okně. Obnovte stránku a úpravy zopakujte.");
     }
+    const result = await tx.voucherTemplate.findUniqueOrThrow({ where: { id } });
 
     await audit(tx, id, input.actorUserId, "UPDATE_DRAFT");
     return result;

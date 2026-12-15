@@ -32,17 +32,26 @@ dbTest("změna veřejného slugu zachová všechny aliasy a audit", async (t) =>
     await prisma.adminUser.delete({ where: { id: actor.id } });
   });
 
-  assert.deepEqual(await changeServiceSlug({ serviceId: service.id, targetSlug: `skin-signature-${suffix}`, actorUserId: actor.id }), {
+  let expectedUpdatedAt = service.updatedAt;
+  const change = async (targetSlug: string, revision = expectedUpdatedAt) => {
+    const result = await changeServiceSlug({ serviceId: service.id, targetSlug, actorUserId: actor.id, expectedUpdatedAt: revision });
+    expectedUpdatedAt = (await prisma.service.findUniqueOrThrow({ where: { id: service.id }, select: { updatedAt: true } })).updatedAt;
+    return result;
+  };
+
+  const staleRevision = expectedUpdatedAt;
+  assert.deepEqual(await change(`skin-signature-${suffix}`), {
     changed: true,
     beforeSlug: `skin-ritual-${suffix}`,
     afterSlug: `skin-signature-${suffix}`,
   });
-  assert.deepEqual(await changeServiceSlug({ serviceId: service.id, targetSlug: `skin-luxury-${suffix}`, actorUserId: actor.id }), {
+  await assert.rejects(change(`skin-stale-${suffix}`, staleRevision), /mezitím změněna/);
+  assert.deepEqual(await change(`skin-luxury-${suffix}`), {
     changed: true,
     beforeSlug: `skin-signature-${suffix}`,
     afterSlug: `skin-luxury-${suffix}`,
   });
-  assert.deepEqual(await changeServiceSlug({ serviceId: service.id, targetSlug: `skin-luxury-${suffix}`, actorUserId: actor.id }), {
+  assert.deepEqual(await change(`skin-luxury-${suffix}`), {
     changed: false,
     beforeSlug: `skin-luxury-${suffix}`,
     afterSlug: `skin-luxury-${suffix}`,
@@ -54,12 +63,12 @@ dbTest("změna veřejného slugu zachová všechny aliasy a audit", async (t) =>
   );
   assert.equal(await prisma.serviceChangeLog.count({ where: { serviceId: service.id } }), 2);
   await assert.rejects(
-    changeServiceSlug({ serviceId: service.id, targetSlug: `other-${suffix}`, actorUserId: actor.id }),
+    change(`other-${suffix}`),
     /již použita/,
   );
   await prisma.serviceSlugAlias.create({ data: { serviceId: otherService.id, slug: `reserved-${suffix}` } });
   await assert.rejects(
-    changeServiceSlug({ serviceId: service.id, targetSlug: `reserved-${suffix}`, actorUserId: actor.id }),
+    change(`reserved-${suffix}`),
     /již použita/,
   );
 });

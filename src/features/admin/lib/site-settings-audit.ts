@@ -12,16 +12,21 @@ export async function updateSiteSettingsWithAudit({
   data,
   snapshots,
   validate,
+  expected,
 }: {
   actorUserId: string;
   operation: SiteSettingsChangeOperation;
   data: Prisma.SiteSettingsUncheckedUpdateInput;
   snapshots: (current: SiteSettings) => { before: AuditSnapshot; after: AuditSnapshot };
   validate?: (tx: Prisma.TransactionClient, current: SiteSettings) => Promise<void>;
+  expected?: Partial<SiteSettings>;
 }) {
   await ensureSiteSettings();
   return runSerializableTransaction(async (tx) => {
     const current = await tx.siteSettings.findUniqueOrThrow({ where: { id: SITE_SETTINGS_ID } });
+    if (expected && Object.entries(expected).some(([key, value]) => current[key as keyof SiteSettings] !== value)) {
+      return { status: "stale" as const };
+    }
     await validate?.(tx, current);
     const selected = snapshots(current);
     const auditChange = buildAuditChange(selected.before, selected.after);

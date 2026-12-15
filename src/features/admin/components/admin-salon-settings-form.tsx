@@ -125,6 +125,7 @@ export function AdminSalonSettingsForm({
 
   return (
     <form action={formAction} className="space-y-5">
+      <input type="hidden" name="expectedRevision" value={JSON.stringify({ salonName: settings.salonName, addressLine: settings.addressLine, city: settings.city, postalCode: settings.postalCode, phone: settings.phone, contactEmail: settings.contactEmail, instagramUrl: settings.instagramUrl, contactPhotoMediaId: settings.contactPhotoMediaId, homePortraitMediaId: settings.homePortraitMediaId, aboutPortraitMediaId: settings.aboutPortraitMediaId })} />
       <SettingsFormMessages serverState={serverState} />
 
       <SettingsSection

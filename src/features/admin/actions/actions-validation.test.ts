@@ -26,6 +26,7 @@ test("updateClientNoteAction vrátí validační chybu pro příliš dlouhou poz
   const formData = makeFormData({
     area: "owner",
     clientId: "client-1",
+    expectedUpdatedAt: "2026-06-04T08:00:00.000Z",
     internalNote: "x".repeat(1001),
   });
 
@@ -41,6 +42,7 @@ test("updateClientContactAction vrátí validační chybu pro neplatný e-mail",
   const formData = makeFormData({
     area: "owner",
     clientId: "client-1",
+    expectedUpdatedAt: "2026-06-04T08:00:00.000Z",
     email: "spatny-email",
     phone: "",
   });
@@ -79,6 +81,7 @@ test("updateServiceAction vrátí validační chyby pro neplatná čísla", asyn
   const formData = makeFormData({
     area: "owner",
     serviceId: "service-1",
+    expectedUpdatedAt: "2026-06-04T08:00:00.000Z",
     categoryId: "cat-1",
     name: "A",
     durationMinutes: "4",

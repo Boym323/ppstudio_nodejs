@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { CalendarFeedScope, SiteSettingsChangeOperation } from "@/generated/prisma/browser";
+import type { SiteSettings } from "@/generated/prisma/client";
 import { z } from "zod";
 
 import { env } from "@/config/env";
@@ -50,6 +51,24 @@ function readFormString(formData: FormData, key: string) {
 function readFormBoolean(formData: FormData, key: string) {
   return formData.get(key) === "1";
 }
+
+function readExpectedSettingsRevision(formData: FormData, fields: Array<keyof SiteSettings>): Partial<SiteSettings> | null {
+  try {
+    const raw: unknown = JSON.parse(readFormString(formData, "expectedRevision"));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const values = raw as Record<string, unknown>;
+    if (fields.some((field) => !Object.hasOwn(values, field))) return null;
+    return Object.fromEntries(fields.map((field) => [field, values[field]])) as Partial<SiteSettings>;
+  } catch {
+    return null;
+  }
+}
+
+function isStaleSettingsResult(value: unknown): value is { status: "stale" } {
+  return typeof value === "object" && value !== null && "status" in value && value.status === "stale";
+}
+
+const settingsConflictMessage = "Tato část nastavení byla mezitím změněna. Vaše rozepsané hodnoty zůstaly zachované; načtěte aktuální stav před uložením.";
 
 function revalidateSettingsPaths() {
   for (const path of [
@@ -147,6 +166,8 @@ export async function updateSalonSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["salonName", "addressLine", "city", "postalCode", "phone", "contactEmail", "instagramUrl", "contactPhotoMediaId", "homePortraitMediaId", "aboutPortraitMediaId"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
   const singularMedia = {
     contactPhotoMediaId: parsed.data.contactPhotoMediaId || null,
     homePortraitMediaId: parsed.data.homePortraitMediaId || null,
@@ -169,6 +190,7 @@ export async function updateSalonSettingsAction(
     actorUserId,
     operation: SiteSettingsChangeOperation.UPDATE_SALON,
     data: salonData,
+    expected,
     snapshots: (current) => ({
       before: {
         salonName: current.salonName, addressLine: current.addressLine, city: current.city,
@@ -179,6 +201,7 @@ export async function updateSalonSettingsAction(
       after: salonData,
     }),
   });
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
   await persistSiteSettingsSnapshot(savedSettings);
 
   revalidateSettingsPaths();
@@ -217,11 +240,14 @@ export async function updateBookingSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["bookingMinAdvanceHours", "bookingMaxAdvanceDays", "bookingCancellationHours", "autoLunchEnabled"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
 
   const savedSettings = await updateSiteSettingsWithAudit({
     actorUserId,
     operation: SiteSettingsChangeOperation.UPDATE_BOOKING_POLICY,
     data: parsed.data,
+    expected,
     snapshots: (current) => ({
       before: {
         bookingMinAdvanceHours: current.bookingMinAdvanceHours,
@@ -232,6 +258,7 @@ export async function updateBookingSettingsAction(
       after: parsed.data,
     }),
   });
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
   await persistSiteSettingsSnapshot(savedSettings);
 
   revalidateSettingsPaths();
@@ -278,6 +305,8 @@ export async function updateVoucherSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["voucherDefaultTemplateId", "voucherDefaultValidityMonths"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
 
   const currentSettings = await ensureSiteSettings();
   let savedSettings;
@@ -286,6 +315,7 @@ export async function updateVoucherSettingsAction(
       actorUserId,
       operation: SiteSettingsChangeOperation.UPDATE_VOUCHER_POLICY,
       data: { voucherDefaultTemplateId: template.id, voucherDefaultValidityMonths: parsed.data.voucherDefaultValidityMonths },
+      expected,
       snapshots: (current) => ({
         before: {
           voucherDefaultTemplateId: current.voucherDefaultTemplateId,
@@ -313,6 +343,7 @@ export async function updateVoucherSettingsAction(
     }
     throw error;
   }
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
   await persistSiteSettingsSnapshot(savedSettings);
 
   revalidateSettingsPaths();
@@ -375,6 +406,8 @@ export async function updateEmailSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["notificationAdminEmail", "emailSenderName", "emailSenderEmail", "emailFooterText"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
 
   if (!isSenderEmailAllowedBySmtpPolicy(parsed.data.emailSenderEmail)) {
     return {
@@ -397,6 +430,7 @@ export async function updateEmailSettingsAction(
     actorUserId,
     operation: SiteSettingsChangeOperation.UPDATE_EMAIL,
     data: emailData,
+    expected,
     snapshots: (current) => ({
       before: {
         notificationAdminEmail: current.notificationAdminEmail,
@@ -414,6 +448,7 @@ export async function updateEmailSettingsAction(
       },
     }),
   });
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
   await persistSiteSettingsSnapshot(savedSettings);
 
   revalidateSettingsPaths();

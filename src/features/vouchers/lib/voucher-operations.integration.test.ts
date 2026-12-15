@@ -134,6 +134,7 @@ after(async () => {
 describe("voucher operational management", () => {
   dbTest("OWNER can update only operational voucher details", async () => {
     assert.ok(seed);
+    const context = seed;
     const { prisma, updateVoucherOperationalDetails } = await loadModules();
     const voucher = await createValueVoucher(seed);
 
@@ -143,8 +144,17 @@ describe("voucher operational management", () => {
       purchaserEmail: "marie.nova@example.com",
       validUntil: new Date("2027-01-31T00:00:00.000Z"),
       internalNote: "Interní poznámka",
-      updatedByUserId: seed.ownerUserId,
+      updatedByUserId: context.ownerUserId,
+      expectedUpdatedAt: voucher.updatedAt,
     });
+
+    await assert.rejects(() => updateVoucherOperationalDetails({
+      voucherId: voucher.id,
+      purchaserName: "Zastaralý formulář",
+      validUntil: new Date("2028-01-31T00:00:00.000Z"),
+      updatedByUserId: context.ownerUserId,
+      expectedUpdatedAt: voucher.updatedAt,
+    }), /changed since it was loaded/);
 
     const updated = await prisma.voucher.findUniqueOrThrow({ where: { id: voucher.id } });
     assert.equal(updated.purchaserName, "Marie Nová");
@@ -177,6 +187,7 @@ describe("voucher operational management", () => {
       purchaserEmail: "salon-oprava@example.com",
       validUntil: null,
       updatedByUserId: seed.salonUserId,
+      expectedUpdatedAt: voucher.updatedAt,
     });
 
     const updated = await prisma.voucher.findUniqueOrThrow({ where: { id: voucher.id } });
@@ -199,6 +210,7 @@ describe("voucher operational management", () => {
           voucherId: voucher.id,
           validUntil: new Date("2026-01-01T00:00:00.000Z"),
           updatedByUserId: context.ownerUserId,
+          expectedUpdatedAt: voucher.updatedAt,
         }),
       (error) =>
         error instanceof VoucherOperationError
@@ -218,6 +230,7 @@ describe("voucher operational management", () => {
       validUntil: voucher.validUntil,
       internalNote: undefined,
       updatedByUserId: seed.ownerUserId,
+      expectedUpdatedAt: voucher.updatedAt,
     });
     assert.equal(await prisma.voucherChangeLog.count({ where: { voucherId: voucher.id } }), 0);
   });

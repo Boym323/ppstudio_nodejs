@@ -7,6 +7,7 @@ export const voucherOperationErrorCodes = {
   invalidValidityRange: "INVALID_VALIDITY_RANGE",
   voucherAlreadyCancelled: "VOUCHER_ALREADY_CANCELLED",
   voucherHasRedemptions: "VOUCHER_HAS_REDEMPTIONS",
+  staleRevision: "VOUCHER_STALE_REVISION",
 } as const;
 
 export class VoucherOperationError extends Error {
@@ -34,15 +35,19 @@ export async function updateVoucherOperationalDetails(input: {
   validUntil?: Date | null;
   internalNote?: string;
   updatedByUserId: string;
+  expectedUpdatedAt: Date;
 }) {
   return runSerializableTransaction(async (tx) => {
     const voucher = await tx.voucher.findUnique({
       where: { id: input.voucherId },
-      select: { id: true, validFrom: true, validUntil: true, purchaserName: true, purchaserEmail: true, internalNote: true },
+      select: { id: true, validFrom: true, validUntil: true, purchaserName: true, purchaserEmail: true, internalNote: true, updatedAt: true },
     });
 
     if (!voucher) {
       throw new VoucherOperationError(voucherOperationErrorCodes.voucherNotFound, "Voucher was not found.");
+    }
+    if (voucher.updatedAt.getTime() !== input.expectedUpdatedAt.getTime()) {
+      throw new VoucherOperationError(voucherOperationErrorCodes.staleRevision, "Voucher changed since it was loaded.");
     }
 
     const next = {
@@ -85,10 +90,11 @@ export async function updateVoucherOperationalDetails(input: {
       after.hasInternalNote = next.internalNote !== null;
     }
 
-    const updated = await tx.voucher.update({
-      where: { id: voucher.id },
+    const updated = await tx.voucher.updateMany({
+      where: { id: voucher.id, updatedAt: input.expectedUpdatedAt },
       data: { ...next, updatedByUserId: input.updatedByUserId },
     });
+    if (updated.count !== 1) throw new VoucherOperationError(voucherOperationErrorCodes.staleRevision, "Voucher changed since it was loaded.");
     await tx.voucherChangeLog.create({
       data: {
         voucherId: voucher.id,
@@ -98,7 +104,7 @@ export async function updateVoucherOperationalDetails(input: {
         after,
       },
     });
-    return updated;
+    return tx.voucher.findUniqueOrThrow({ where: { id: voucher.id } });
   });
 }
 

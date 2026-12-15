@@ -33,6 +33,7 @@ export function AdminEmailSettingsForm({
 
   return (
     <form action={formAction} className="space-y-5">
+      <input type="hidden" name="expectedRevision" value={JSON.stringify({ notificationAdminEmail: settings.notificationAdminEmail, emailSenderName: settings.emailSenderName, emailSenderEmail: settings.emailSenderEmail, emailFooterText: settings.emailFooterText })} />
       <SettingsFormMessages serverState={serverState} />
 
       <SettingsSection

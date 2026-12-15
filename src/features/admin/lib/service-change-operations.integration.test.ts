@@ -30,20 +30,27 @@ dbTest("service availability flags are audited atomically without a price log", 
       durationMinutes: 60,
       isActive: true,
       isPubliclyBookable: true,
+      publicIntro: "Dostatečně dlouhý veřejný úvod.",
     },
   });
 
   try {
-    assert.equal(await setServiceOperationalFlag({ serviceId: service.id, actorUserId: actor.id, field: "isActive", value: false }), true);
+    const changeFlag = async (field: "isActive" | "isPubliclyBookable", value: boolean, expectedUpdatedAt?: Date) => {
+      const current = await prisma.service.findUniqueOrThrow({ where: { id: service.id }, select: { updatedAt: true } });
+      return setServiceOperationalFlag({ serviceId: service.id, actorUserId: actor.id, field, value, expectedUpdatedAt: expectedUpdatedAt ?? current.updatedAt });
+    };
+    const loadedRevision = service.updatedAt;
+    assert.equal(await changeFlag("isActive", false, loadedRevision), true);
     const audit = await prisma.serviceChangeLog.findFirstOrThrow({ where: { serviceId: service.id } });
     assert.deepEqual(audit.before, { isActive: true });
     assert.deepEqual(audit.after, { isActive: false });
     assert.equal(audit.actorUserId, actor.id);
     assert.equal(await prisma.servicePriceChangeLog.count({ where: { serviceId: service.id } }), 0);
 
-    assert.equal(await setServiceOperationalFlag({ serviceId: service.id, actorUserId: actor.id, field: "isPubliclyBookable", value: false }), true);
-    assert.equal(await setServiceOperationalFlag({ serviceId: service.id, actorUserId: actor.id, field: "isPubliclyBookable", value: true }), true);
-    assert.equal(await setServiceOperationalFlag({ serviceId: service.id, actorUserId: actor.id, field: "isActive", value: false }), true);
+    assert.equal(await changeFlag("isActive", true, loadedRevision), false, "stale quick action must not change service or log audit");
+    assert.equal(await changeFlag("isPubliclyBookable", false), true);
+    assert.equal(await changeFlag("isPubliclyBookable", true), true);
+    assert.equal(await changeFlag("isActive", false), true);
     assert.equal(await prisma.serviceChangeLog.count({ where: { serviceId: service.id } }), 3);
 
     await assert.rejects(() => setServiceOperationalFlag({
@@ -51,10 +58,32 @@ dbTest("service availability flags are audited atomically without a price log", 
       actorUserId: `missing-${suffix}`,
       field: "isActive",
       value: true,
+      expectedUpdatedAt: new Date(),
     }));
     const afterFailure = await prisma.service.findUniqueOrThrow({ where: { id: service.id } });
     assert.equal(afterFailure.isActive, false);
     assert.equal(await prisma.serviceChangeLog.count({ where: { serviceId: service.id } }), 3);
+  } finally {
+    await prisma.serviceChangeLog.deleteMany({ where: { serviceId: service.id } });
+    await prisma.service.delete({ where: { id: service.id } });
+    await prisma.serviceCategory.delete({ where: { id: category.id } });
+    await prisma.adminUser.delete({ where: { id: actor.id } });
+  }
+});
+
+dbTest("quick publication uses the public intro rule and rejects invalid service without audit", async () => {
+  const [{ prisma }, { setServiceOperationalFlag }] = await Promise.all([
+    import("@/lib/prisma"), import("./service-change-operations"),
+  ]);
+  const suffix = randomUUID().slice(0, 8);
+  const actor = await prisma.adminUser.create({ data: { email: `service-public-${suffix}@example.com`, name: "Service public", role: AdminRole.SALON } });
+  const category = await prisma.serviceCategory.create({ data: { name: `Public ${suffix}`, slug: `public-${suffix}` } });
+  const service = await prisma.service.create({ data: { categoryId: category.id, name: "Interní služba", slug: `internal-${suffix}`, durationMinutes: 45, isActive: true, isPubliclyBookable: false, publicIntro: null } });
+  try {
+    await assert.rejects(() => setServiceOperationalFlag({ serviceId: service.id, actorUserId: actor.id, field: "isPubliclyBookable", value: true, expectedUpdatedAt: service.updatedAt }), /alespoň 12 znaků/);
+    const unchanged = await prisma.service.findUniqueOrThrow({ where: { id: service.id } });
+    assert.equal(unchanged.isPubliclyBookable, false);
+    assert.equal(await prisma.serviceChangeLog.count({ where: { serviceId: service.id } }), 0);
   } finally {
     await prisma.serviceChangeLog.deleteMany({ where: { serviceId: service.id } });
     await prisma.service.delete({ where: { id: service.id } });
