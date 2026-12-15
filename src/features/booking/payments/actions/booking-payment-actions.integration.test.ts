@@ -2,6 +2,7 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { Prisma } from "@/generated/prisma/client";
 
 process.env.NEXT_PUBLIC_APP_NAME ??= "PP Studio";
 process.env.NEXT_PUBLIC_APP_URL ??= "https://example.com";
@@ -14,6 +15,45 @@ process.env.ADMIN_STAFF_PASSWORD ??= "change-me-staff";
 process.env.EMAIL_DELIVERY_MODE ??= "log";
 
 const dbTest = process.env.RUN_DB_INTEGRATION_TESTS === "1" ? test : test.skip;
+
+function createPaymentReadGate(paymentId: string) {
+  let signalRead!: () => void;
+  let releaseRead!: () => void;
+  let blocked = false;
+  const readReached = new Promise<void>((resolve) => { signalRead = resolve; });
+  const release = new Promise<void>((resolve) => { releaseRead = resolve; });
+
+  function wrapTransaction(tx: Prisma.TransactionClient) {
+    const bookingPayment = new Proxy(tx.bookingPayment as object, {
+      get(target, property) {
+        const method = Reflect.get(target, property, target);
+        if (property === "findUnique" && typeof method === "function") {
+          return async (...args: unknown[]) => {
+            const result = await Reflect.apply(method, target, args);
+            const where = (args[0] as { where?: { id?: string } } | undefined)?.where;
+            if (!blocked && where?.id === paymentId) {
+              blocked = true;
+              signalRead();
+              await release;
+            }
+            return result;
+          };
+        }
+        return typeof method === "function" ? method.bind(target) : method;
+      },
+    });
+
+    return new Proxy(tx as object, {
+      get(target, property) {
+        if (property === "bookingPayment") return bookingPayment;
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as Prisma.TransactionClient;
+  }
+
+  return { readReached, releaseRead, wrapTransaction };
+}
 
 async function findIsolatedPaymentWindow(
   prisma: Awaited<typeof import("@/lib/prisma")>["prisma"],
@@ -318,6 +358,64 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
       voidedAt: voidedAt.toISOString(),
       voidReason: "Chybně zapsaná hotovost.",
     });
+
+    // Deterministic edit snapshot -> void commit -> stale edit continuation.
+    const racePaymentId = completionCreation.payment.id;
+    const beforeEditWins = await prisma.bookingPayment.findUniqueOrThrow({ where: { id: racePaymentId } });
+    const editReadGate = createPaymentReadGate(racePaymentId);
+    const delayedEdit = prisma.$transaction((tx) => paymentDomain.updateDirectBookingPayment(editReadGate.wrapTransaction(tx), {
+      bookingId: booking.id,
+      paymentId: racePaymentId,
+      expectedUpdatedAt: beforeEditWins.updatedAt.toISOString(),
+      amountCzk: 800,
+      method: prismaClient.BookingPaymentMethod.CARD,
+      paidAt,
+      note: "Syntetická souběžná editace před stornem",
+      actor: { area: "owner", email: `payment-audit-${suffix}@example.com`, role: prismaClient.AdminRole.OWNER },
+    }));
+    await editReadGate.readReached;
+    const voidAfterEditSnapshot = await paymentMutations.voidBookingPaymentWithAudit({
+      bookingId: booking.id, paymentId: racePaymentId, voidedByUserId: actor.id,
+      voidReason: "Syntetické souběžné storno po snapshotu editace.",
+    });
+    editReadGate.releaseRead();
+    assert.equal(voidAfterEditSnapshot.status, "voided");
+    assert.equal((await delayedEdit).status, "conflict");
+    const editFirstAudit = await prisma.bookingStatusHistory.findMany({ where: { bookingId: booking.id, reason: "Platba stornována" } });
+    const raceVoidAudit = editFirstAudit.find((entry) => (entry.metadata as { paymentId?: string }).paymentId === racePaymentId);
+    assert.ok(raceVoidAudit);
+    assert.equal((raceVoidAudit.metadata as { originalAmountCzk: number }).originalAmountCzk, beforeEditWins.amountCzk);
+
+    // Deterministic void snapshot -> edit commit -> stale void continuation.
+    const beforeVoidWins = await prisma.bookingPayment.findUniqueOrThrow({ where: { id: racePaymentId } });
+    const voidReadGate = createPaymentReadGate(racePaymentId);
+    const gatedDatabase = {
+      $transaction: (callback: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+        prisma.$transaction((tx) => callback(voidReadGate.wrapTransaction(tx))),
+    } as typeof prisma;
+    const delayedVoid = paymentMutations.voidBookingPaymentWithAudit({
+      bookingId: booking.id, paymentId: racePaymentId, voidedByUserId: actor.id,
+      voidReason: "Syntetické souběžné storno před editací.",
+    }, gatedDatabase);
+    await voidReadGate.readReached;
+    const editAfterVoidSnapshot = await prisma.$transaction((tx) => paymentDomain.updateDirectBookingPayment(tx, {
+      bookingId: booking.id,
+      paymentId: racePaymentId,
+      expectedUpdatedAt: beforeVoidWins.updatedAt.toISOString(),
+      amountCzk: 950,
+      method: prismaClient.BookingPaymentMethod.BANK_TRANSFER,
+      paidAt,
+      note: "Syntetická souběžná editace po snapshotu storna",
+      actor: { area: "owner", email: `payment-audit-${suffix}@example.com`, role: prismaClient.AdminRole.OWNER },
+    }));
+    voidReadGate.releaseRead();
+    assert.equal(editAfterVoidSnapshot.status, "updated");
+    assert.equal((await delayedVoid).status, "conflict");
+    const afterRace = await prisma.bookingPayment.findUniqueOrThrow({ where: { id: racePaymentId } });
+    assert.equal(afterRace.status, prismaClient.BookingPaymentStatus.ACTIVE);
+    assert.equal(afterRace.amountCzk, 950);
+    const allVoidAudits = await prisma.bookingStatusHistory.findMany({ where: { bookingId: booking.id, reason: "Platba stornována" } });
+    assert.equal(allVoidAudits.filter((entry) => (entry.metadata as { paymentId?: string }).paymentId === racePaymentId).length, 1);
   } finally {
     await prisma.bookingStatusHistory.deleteMany({ where: { bookingId: booking.id } });
     await prisma.bookingPayment.deleteMany({ where: { bookingId: booking.id } });

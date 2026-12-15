@@ -233,9 +233,11 @@ export async function updateDirectBookingPayment(
   if (!payment || payment.bookingId !== identifiers.data.bookingId) return { status: "not-found" };
   if (payment.status !== "ACTIVE") return { status: "voided" };
 
+  const updatedAt = new Date(Math.max(Date.now(), payment.updatedAt.getTime() + 1));
+
   const update = await db.bookingPayment.updateMany({
     where: { id: payment.id, bookingId: payment.bookingId, status: "ACTIVE", updatedAt: expectedUpdatedAt.data },
-    data: { amountCzk: parsed.data.amountCzk, method: parsed.data.method, paidAt: parsed.data.paidAt, note: parsed.data.note || null },
+    data: { amountCzk: parsed.data.amountCzk, method: parsed.data.method, paidAt: parsed.data.paidAt, note: parsed.data.note || null, updatedAt },
   });
   if (update.count !== 1) return { status: "conflict" };
 
@@ -246,7 +248,7 @@ export async function updateDirectBookingPayment(
       source: "admin-booking-payment-update-v1", bookingId: payment.bookingId, paymentId: payment.id,
       before: { amountCzk: payment.amountCzk, method: payment.method, paidAt: payment.paidAt.toISOString(), note: payment.note },
       after: { amountCzk: parsed.data.amountCzk, method: parsed.data.method, paidAt: parsed.data.paidAt.toISOString(), note: parsed.data.note || null },
-      changedByUserId: actor.id, changedAt: new Date().toISOString(),
+      changedByUserId: actor.id, changedAt: updatedAt.toISOString(),
     },
   } });
   return { status: "updated", payment: { id: payment.id, bookingId: payment.bookingId } };

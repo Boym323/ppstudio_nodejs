@@ -10,13 +10,13 @@ export async function voidBookingPaymentWithAudit(input: {
   voidedByUserId: string;
   voidReason: string;
   voidedAt?: Date;
-}): Promise<
+}, database: typeof prisma = prisma): Promise<
   | { status: "not-found" | "already-voided" | "conflict" }
   | { status: "voided"; bookingId: string }
 > {
   const voidedAt = input.voidedAt ?? new Date();
 
-  return prisma.$transaction(async (tx) => {
+  return database.$transaction(async (tx) => {
     const payment = await tx.bookingPayment.findUnique({
       where: { id: input.paymentId },
       select: {
@@ -45,6 +45,8 @@ export async function voidBookingPaymentWithAudit(input: {
       return { status: "already-voided" as const };
     }
 
+    const updatedAt = new Date(Math.max(Date.now(), payment.updatedAt.getTime() + 1));
+
     const voidUpdate = await tx.bookingPayment.updateMany({
       where: { id: payment.id, status: "ACTIVE", updatedAt: payment.updatedAt },
       data: {
@@ -52,6 +54,7 @@ export async function voidBookingPaymentWithAudit(input: {
         voidedAt,
         voidedByUserId: input.voidedByUserId,
         voidReason: input.voidReason,
+        updatedAt,
       },
     });
     if (voidUpdate.count !== 1) {
