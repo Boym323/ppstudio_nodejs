@@ -22,8 +22,13 @@ export function AnalyticsNavigationGuard() {
     ) {
       if (url !== undefined && url !== null) {
         const target = new URL(String(url), window.location.href);
+        const currentContextIsSafe = isSafeAnalyticsContext(
+          window.location.pathname,
+          new URLSearchParams(window.location.search),
+        );
         if (
-          target.origin === window.location.origin
+          currentContextIsSafe
+          && target.origin === window.location.origin
           && !isSafeAnalyticsContext(target.pathname, target.searchParams)
         ) {
           window.location.assign(target.href);
