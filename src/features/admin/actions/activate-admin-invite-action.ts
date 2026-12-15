@@ -76,6 +76,9 @@ async function precheckAdminInviteToken(tokenHash: string, now: Date): Promise<I
 }
 
 function getInviteActivationError(result: AdminInviteActivationAuditOutcome) {
+  if (result === "FINGERPRINT_UNAVAILABLE") {
+    return "Aktivaci teď není možné bezpečně ověřit. Zkuste to prosím později.";
+  }
   if (result === "RATE_LIMITED") {
     return "Příliš mnoho pokusů o aktivaci. Zkuste to prosím za chvíli znovu.";
   }
@@ -117,6 +120,14 @@ export async function activateAdminInviteAction(
 
   const rateLimit = await consumeAdminInviteActivationRateLimit(attemptMetadata.ipHash);
   const ipAttempts = rateLimit.attempts;
+
+  if (rateLimit.failure === "fingerprint-unavailable") {
+    await writeAdminInviteActivationAttemptLog({
+      auditOutcome: "FINGERPRINT_UNAVAILABLE",
+      ...attemptMetadata,
+    });
+    return { status: "error", formError: getInviteActivationError("FINGERPRINT_UNAVAILABLE") };
+  }
 
   if (!rateLimit.allowed) {
     await writeAdminInviteActivationAttemptLog({

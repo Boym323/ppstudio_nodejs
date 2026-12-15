@@ -309,6 +309,16 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
   });
 
   const ipAttempts = rateLimit.attempts;
+  if (rateLimit.failure === "fingerprint-unavailable") {
+    await writeVoucherPublicVerificationAttemptLog({
+      auditOutcome: "FINGERPRINT_UNAVAILABLE",
+      source,
+      ipHash: requestMetadata.ipHash,
+      userAgent: requestMetadata.userAgent,
+      metadata: { source, actor },
+    });
+    return { ok: false, reason: "UNKNOWN" };
+  }
   if (!rateLimit.allowed) {
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "RATE_LIMITED",

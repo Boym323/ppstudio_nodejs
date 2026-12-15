@@ -2,7 +2,7 @@ import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
 import { createHash } from "node:crypto";
 
 import { env } from "@/config/env";
-import { getTrustedClientIp } from "@/lib/http/trusted-client-ip";
+import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit, releaseAtomicRateLimitReservation } from "@/lib/security/atomic-rate-limit";
 
@@ -14,7 +14,7 @@ const ADMIN_LOGIN_FAILURE_CODE_PREFIX = "ADMIN_LOGIN_";
 const ADMIN_LOGIN_IP_SCOPE = "admin-login-ip";
 const ADMIN_LOGIN_EMAIL_SCOPE = "admin-login-email-failure";
 
-type AdminLoginOutcome = "SUCCESS" | "INVALID_PAYLOAD" | "INVALID_CREDENTIALS" | "RATE_LIMITED";
+type AdminLoginOutcome = "SUCCESS" | "INVALID_PAYLOAD" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "FINGERPRINT_UNAVAILABLE";
 
 const outcomeToLogMapping: Record<
   AdminLoginOutcome,
@@ -43,6 +43,11 @@ const outcomeToLogMapping: Record<
     outcome: BookingSubmissionOutcome.BLOCKED,
     failureCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}RATE_LIMITED`,
     failureReason: "Příliš mnoho pokusů o přihlášení v krátkém čase.",
+  },
+  FINGERPRINT_UNAVAILABLE: {
+    outcome: BookingSubmissionOutcome.BLOCKED,
+    failureCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}FINGERPRINT_UNAVAILABLE`,
+    failureReason: "Přihlášení bylo odmítnuto, protože chybí důvěryhodná identita klienta pro rate limit.",
   },
 };
 
@@ -88,7 +93,8 @@ export function isAdminLoginRateLimited({
 }
 
 export async function consumeAdminLoginRateLimit({ ipHash, emailHash }: { ipHash?: string; emailHash?: string }) {
-  const ip = await consumeAtomicRateLimit({ scope: ADMIN_LOGIN_IP_SCOPE, fingerprint: ipHash, limit: ADMIN_LOGIN_MAX_ATTEMPTS_PER_IP, windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS });
+  const ip = await consumeAtomicRateLimit({ scope: ADMIN_LOGIN_IP_SCOPE, fingerprint: ipHash, limit: ADMIN_LOGIN_MAX_ATTEMPTS_PER_IP, windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
+  if (ip.failure) return { allowed: false, ipAttempts: 0, emailFailures: 0, failure: ip.failure };
   if (!ip.allowed) return { allowed: false, ipAttempts: ip.attempts, emailFailures: 0 };
   const email = await consumeAtomicRateLimit({ scope: ADMIN_LOGIN_EMAIL_SCOPE, fingerprint: emailHash, limit: ADMIN_LOGIN_MAX_FAILED_ATTEMPTS_PER_EMAIL, windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS });
   return { allowed: email.allowed, ipAttempts: ip.attempts, emailFailures: email.attempts, emailReservationId: email.reservationId };

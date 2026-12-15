@@ -17,6 +17,7 @@ function getVoucherValidationMessage(reason: string) {
     case "EXPIRED": return "Voucher je propadlý.";
     case "NO_REMAINING_VALUE": return "Voucher už nemá žádný dostupný zůstatek.";
     case "RATE_LIMITED": return "Příliš mnoho pokusů o ověření. Počkejte prosím chvíli a zkuste to znovu.";
+    case "RATE_LIMIT_UNAVAILABLE": return "Ověření teď není dostupné. Zkuste to prosím znovu později.";
     default: return "Voucher se nepodařilo ověřit. Zkontrolujte prosím kód.";
   }
 }

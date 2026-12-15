@@ -6,7 +6,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 
 import { env } from "@/config/env";
-import { getTrustedClientIp } from "@/lib/http/trusted-client-ip";
+import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit, releaseAtomicRateLimitReservation } from "@/lib/security/atomic-rate-limit";
 import {
@@ -170,7 +170,21 @@ export async function createPublicBookingAction(
   const normalizedEmailForAudit = normalizeClientEmail(readFormString(formData, "email"));
   const emailHash = normalizedEmailForAudit ? hashSubmissionFingerprint(normalizedEmailForAudit) : undefined;
 
-  const ipRateLimit = await consumeAtomicRateLimit({ scope: BOOKING_IP_RATE_LIMIT_SCOPE, fingerprint: submissionMetadata.ipHash, limit: MAX_ATTEMPTS_PER_IP, windowMs: BOOKING_ATTEMPT_WINDOW_MS });
+  const ipRateLimit = await consumeAtomicRateLimit({ scope: BOOKING_IP_RATE_LIMIT_SCOPE, fingerprint: submissionMetadata.ipHash, limit: MAX_ATTEMPTS_PER_IP, windowMs: BOOKING_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
+  if (ipRateLimit.failure === "fingerprint-unavailable") {
+    await writeSubmissionLog({
+      outcome: BookingSubmissionOutcome.BLOCKED,
+      userAgent: submissionMetadata.userAgent,
+      failureCode: "RATE_LIMIT_FINGERPRINT_UNAVAILABLE",
+      failureReason: "Veřejná rezervace byla odmítnuta, protože chybí důvěryhodná identita klienta pro rate limit.",
+    });
+    return {
+      status: "error",
+      formError: "Rezervace teď není dostupná. Zkuste to prosím později.",
+      errorCode: "RATE_LIMIT_UNAVAILABLE",
+      suggestedStep: 4,
+    };
+  }
   const emailRateLimit = ipRateLimit.allowed
     ? await consumeAtomicRateLimit({ scope: BOOKING_EMAIL_RATE_LIMIT_SCOPE, fingerprint: emailHash, limit: MAX_FAILED_ATTEMPTS_PER_EMAIL, windowMs: BOOKING_ATTEMPT_WINDOW_MS })
     : { allowed: false, attempts: 0 };

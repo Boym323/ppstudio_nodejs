@@ -2,7 +2,7 @@ import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
 import { createHash } from "node:crypto";
 
 import { env } from "@/config/env";
-import { getTrustedClientIp } from "@/lib/http/trusted-client-ip";
+import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit } from "@/lib/security/atomic-rate-limit";
 
@@ -17,7 +17,8 @@ export type AdminInviteActivationAuditOutcome =
   | "ALREADY_USED"
   | "EXPIRED"
   | "USER_INACTIVE"
-  | "RATE_LIMITED";
+  | "RATE_LIMITED"
+  | "FINGERPRINT_UNAVAILABLE";
 
 const outcomeToLogMapping: Record<
   AdminInviteActivationAuditOutcome,
@@ -57,6 +58,11 @@ const outcomeToLogMapping: Record<
     failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}RATE_LIMITED`,
     failureReason: "Příliš mnoho pokusů o aktivaci administrátorské pozvánky v krátkém čase.",
   },
+  FINGERPRINT_UNAVAILABLE: {
+    outcome: BookingSubmissionOutcome.BLOCKED,
+    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}FINGERPRINT_UNAVAILABLE`,
+    failureReason: "Aktivace pozvánky byla odmítnuta, protože chybí důvěryhodná identita klienta pro rate limit.",
+  },
 };
 
 function hashInviteActivationFingerprint(value: string) {
@@ -78,7 +84,7 @@ export function isAdminInviteActivationRateLimited(ipAttempts: number) {
 }
 
 export async function consumeAdminInviteActivationRateLimit(ipHash?: string) {
-  return consumeAtomicRateLimit({ scope: ADMIN_INVITE_ACTIVATION_IP_SCOPE, fingerprint: ipHash, limit: ADMIN_INVITE_ACTIVATION_MAX_ATTEMPTS_PER_IP, windowMs: ADMIN_INVITE_ACTIVATION_ATTEMPT_WINDOW_MS });
+  return consumeAtomicRateLimit({ scope: ADMIN_INVITE_ACTIVATION_IP_SCOPE, fingerprint: ipHash, limit: ADMIN_INVITE_ACTIVATION_MAX_ATTEMPTS_PER_IP, windowMs: ADMIN_INVITE_ACTIVATION_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
 }
 
 export async function writeAdminInviteActivationAttemptLog({

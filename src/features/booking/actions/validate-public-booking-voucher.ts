@@ -29,6 +29,15 @@ export async function validatePublicBookingVoucherAction(input: {
   });
 
   const ipAttempts = rateLimit.attempts;
+  if (rateLimit.failure === "fingerprint-unavailable") {
+    await writeVoucherPublicVerificationAttemptLog({
+      auditOutcome: "FINGERPRINT_UNAVAILABLE",
+      source,
+      ...requestMetadata,
+      metadata: { source },
+    });
+    return { ok: false as const, reason: "RATE_LIMIT_UNAVAILABLE" as const };
+  }
   if (!rateLimit.allowed) {
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "RATE_LIMITED",

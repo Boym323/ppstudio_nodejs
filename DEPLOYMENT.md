@@ -142,6 +142,8 @@ Produkce musí předávat konzistentní:
 - `X-Forwarded-Host`
 - `X-Forwarded-Proto`
 
+Produkční IP-based rate limit navíc vyžaduje syntakticky validní přepsanou hlavičku `X-Real-IP`. Pokud chybí, login, aktivace pozvánky, veřejná rezervace a ověření voucheru odmítnou citlivou operaci a zaznamenají diagnostiku bez klientské IP; neobcházej tuto ochranu globálním sdíleným bucketem.
+
 Důvod:
 
 - admin login/logout používá explicitní origin kontrolu

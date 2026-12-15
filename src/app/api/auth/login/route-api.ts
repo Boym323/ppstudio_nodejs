@@ -100,6 +100,18 @@ export function createAdminLoginRouteApi(
       const { ipAttempts, emailFailures } = rateLimit;
 
       if (!rateLimit.allowed) {
+        if (rateLimit.failure === "fingerprint-unavailable") {
+          await dependencies.writeAdminLoginAttemptLog({
+            loginOutcome: "FINGERPRINT_UNAVAILABLE",
+            ipHash: loginAttemptMetadata.ipHash,
+            emailHash: loginAttemptMetadata.emailHash,
+            userAgent: loginAttemptMetadata.userAgent,
+          });
+          return NextResponse.redirect(
+            dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=rate_limit_unavailable"),
+            303,
+          );
+        }
         await dependencies.writeAdminLoginAttemptLog({
           loginOutcome: "RATE_LIMITED",
           ipHash: loginAttemptMetadata.ipHash,

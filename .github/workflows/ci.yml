@@ -27,6 +27,8 @@ env:
   DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ppstudio?schema=public
   SHADOW_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ppstudio_shadow?schema=public
   ADMIN_SESSION_SECRET: ci-secret-value-with-at-least-32-characters
+  # Playwright talks directly to Next.js; strict production behavior has unit/action regression coverage.
+  RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP: "false"
   ADMIN_OWNER_EMAIL: owner@example.com
   ADMIN_OWNER_PASSWORD: change-me-owner
   ADMIN_STAFF_EMAIL: staff@example.com
