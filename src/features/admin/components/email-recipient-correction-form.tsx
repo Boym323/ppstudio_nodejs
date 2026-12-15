@@ -6,9 +6,10 @@ import { useFormStatus } from "react-dom";
 import { correctEmailRecipientAction } from "@/features/admin/actions/email-log-actions";
 import { initialUpdateClientContactActionState } from "@/features/admin/actions/update-client-contact-action-state";
 
-export function EmailRecipientCorrectionForm({ emailLogId, clientId, email }: {
+export function EmailRecipientCorrectionForm({ emailLogId, clientId, expectedUpdatedAt, email }: {
   emailLogId: string;
   clientId: string;
+  expectedUpdatedAt: string;
   email: string;
 }) {
   const [state, action] = useActionState(correctEmailRecipientAction, initialUpdateClientContactActionState);
@@ -17,6 +18,7 @@ export function EmailRecipientCorrectionForm({ emailLogId, clientId, email }: {
     <form action={action} className="mt-4 space-y-3 rounded-xl border border-amber-300/20 bg-amber-400/[.05] p-4">
       <input type="hidden" name="area" value="owner" />
       <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
       <input type="hidden" name="incidentEmailLogId" value={emailLogId} />
       <p className="text-sm font-semibold text-white">Opravit e-mail a odeslat znovu</p>
       <p className="text-sm text-white/70">Adresa se uloží ke klientce a jejím aktivním rezervacím, ke kterým se mohou znovu odeslat aktuální informace. Původní e-mail zůstane v historii; problém se uzavře po potvrzení doručení.</p>

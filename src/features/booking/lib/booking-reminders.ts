@@ -61,6 +61,13 @@ export type EnqueueBookingReminder24hResult = {
   failed: number;
 };
 
+export function hasReminderAttemptInGeneration(
+  attempts: ReadonlyArray<{ communicationGeneration: number }>,
+  generation: number,
+) {
+  return attempts.some((attempt) => attempt.communicationGeneration === generation);
+}
+
 export function getBookingReminder24hWindow(now = new Date()): BookingReminder24hWindow {
   const windowStart = new Date(
     now.getTime() + BOOKING_REMINDER_24H_WINDOW_START_HOURS * 60 * 60 * 1000,
@@ -232,10 +239,11 @@ export async function enqueueBookingReminder24hForBooking(
       bookingId: booking.id,
       type: EmailLogType.BOOKING_REMINDER,
       audience: EmailAudience.CLIENT,
-      status: EmailLogStatus.PENDING,
+      status: { in: [EmailLogStatus.PENDING, EmailLogStatus.FAILED] },
     },
     select: {
       id: true,
+      status: true,
       communicationGeneration: true,
       recipientEmail: true,
       processingStartedAt: true,
@@ -246,7 +254,33 @@ export async function enqueueBookingReminder24hForBooking(
     },
   });
 
+  // Jakýkoli pokus aktuální komunikační generace blokuje automatické
+  // vytvoření dalšího jobu. Platí to i pro retry a terminální/nejistý výsledek;
+  // nový pokus vyžaduje změnu generace nebo explicitní ruční resend.
+  const currentGenerationAttempt = pendingReminders.find((reminder) => (
+    reminder.communicationGeneration === booking.communicationGeneration
+  ));
+  const canRefreshUnattemptedCurrentRow = Boolean(
+    pendingReminders.filter((reminder) => reminder.communicationGeneration === booking.communicationGeneration).length === 1
+    &&
+    options.existingPendingReminderId
+    && currentGenerationAttempt?.id === options.existingPendingReminderId
+    && currentGenerationAttempt.status === EmailLogStatus.PENDING
+    && currentGenerationAttempt.attemptCount === 0
+    && currentGenerationAttempt.deliverySnapshot === null
+    && currentGenerationAttempt.deliveryFirstAttemptAt === null
+    && currentGenerationAttempt.processingStartedAt === null
+  );
+  if (
+    hasReminderAttemptInGeneration(pendingReminders, booking.communicationGeneration)
+    && !canRefreshUnattemptedCurrentRow
+  ) {
+    return { created: false, reason: "Booking reminder already has an attempt in the current communication generation." };
+  }
+
   const currentPendingReminder = pendingReminders.find((reminder) => (
+    reminder.status === EmailLogStatus.PENDING
+    &&
     reminder.processingStartedAt === null
     && reminder.deliverySnapshot === null
     && reminder.deliveryFirstAttemptAt === null
@@ -256,6 +290,7 @@ export async function enqueueBookingReminder24hForBooking(
   const reusablePendingReminder = options.existingPendingReminderId
     ? pendingReminders.find((reminder) => (
         reminder.id === options.existingPendingReminderId
+        && reminder.status === EmailLogStatus.PENDING
         && reminder.processingStartedAt === null
         && reminder.deliverySnapshot === null
         && reminder.deliveryFirstAttemptAt === null

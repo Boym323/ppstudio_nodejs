@@ -1811,6 +1811,43 @@ dbTest("scheduler catch-up doplní reminder po úzkém okně, deduplikuje jej a 
   }
 });
 
+dbTest("scheduler nevytvoří duplicitní reminder po terminálním pokusu stejné generace", async () => {
+  const seed = randomUUID().slice(0, 8);
+  const { prisma, runBookingReminderSchedulerOnce } = await loadModules();
+  const window = await findIsolatedWorkerWindow(prisma, seed, 60);
+  const fixture = await createConfirmedManualBooking(seed, window.startsAt);
+  try {
+    const booking = await prisma.booking.findUniqueOrThrow({
+      where: { id: fixture.bookingId },
+      select: { clientId: true, clientEmailSnapshot: true, communicationGeneration: true },
+    });
+    const failedAttempt = await prisma.emailLog.create({
+      data: {
+        bookingId: fixture.bookingId,
+        clientId: booking.clientId,
+        type: EmailLogType.BOOKING_REMINDER,
+        audience: EmailAudience.CLIENT,
+        status: EmailLogStatus.FAILED,
+        attemptCount: 3,
+        communicationGeneration: booking.communicationGeneration,
+        recipientEmail: booking.clientEmailSnapshot,
+        subject: "Terminální připomínka",
+        templateKey: "booking-reminder-24h-v1",
+        payload: { bookingId: fixture.bookingId },
+      },
+    });
+
+    await runBookingReminderSchedulerOnce(addMinutes(window.startsAt, -(25 * 60 + 30)));
+
+    assert.equal(await prisma.emailLog.count({
+      where: { bookingId: fixture.bookingId, type: EmailLogType.BOOKING_REMINDER },
+    }), 1);
+    assert.equal((await prisma.emailLog.findUniqueOrThrow({ where: { id: failedAttempt.id } })).status, EmailLogStatus.FAILED);
+  } finally {
+    await cleanupBookingFixture(fixture);
+  }
+});
+
 dbTest("manual confirmed booking uvnitř catch-up window založí právě jeden reminder", async () => {
   const seed = randomUUID().slice(0, 8);
   const { prisma } = await loadModules();

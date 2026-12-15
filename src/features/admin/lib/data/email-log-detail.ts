@@ -40,6 +40,7 @@ export async function getEmailLogDetailData(emailLogId: string): Promise<EmailLo
       client: {
         select: {
           id: true,
+          updatedAt: true,
           fullName: true,
           email: true,
           phone: true,
@@ -162,6 +163,7 @@ export async function getEmailLogDetailData(emailLogId: string): Promise<EmailLo
       ? `${emailLog.client.fullName} • ${emailLog.client.email ?? "Bez e-mailu"}${emailLog.client.phone ? ` • ${formatClientPhoneForDisplay(emailLog.client.phone)}` : ""}`
       : "Bez navázaného klienta",
     clientContactEmail: emailLog.client?.email ?? null,
+    correctRecipientClientUpdatedAt: emailLog.client?.updatedAt.toISOString() ?? null,
     correctRecipientClientId: incidentIsActive && isEmailDeliveryFailure(emailLog)
       && emailLog.audience === EmailAudience.CLIENT && !isProcessing && emailLog.client
       && (!emailLog.bookingId || (emailLog.booking

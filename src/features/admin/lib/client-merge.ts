@@ -228,7 +228,7 @@ export async function mergeClientProfiles(input: {
       });
     }
     await refreshPendingClientBookingEmailNames(tx, {
-      bookingIds: activeFutureBookings.map((booking) => booking.id),
+      bookingIds: nameChangedBookingIds,
       clientName: selectedName,
     });
 

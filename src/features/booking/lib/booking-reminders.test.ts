@@ -26,6 +26,12 @@ test("getBookingReminder24hWindow returns a 25h to 26h selection window", async 
   assert.equal(window.windowEnd.toISOString(), "2026-04-24T12:00:00.000Z");
 });
 
+test("automatický plánovač považuje retry i terminální pokus stejné generace za existující připomínku", async () => {
+  const { hasReminderAttemptInGeneration } = await loadReminderModule();
+  assert.equal(hasReminderAttemptInGeneration([{ communicationGeneration: 4 }], 4), true);
+  assert.equal(hasReminderAttemptInGeneration([{ communicationGeneration: 3 }], 4), false);
+});
+
 test("getBookingReminder24hEnqueueWindowPosition rozlišuje před, uvnitř a po enqueue window", async () => {
   const { getBookingReminder24hEnqueueWindowPosition } = await loadReminderModule();
   const now = new Date("2026-04-23T10:00:00.000Z");

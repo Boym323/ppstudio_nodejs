@@ -8,6 +8,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Zabezpečení
 
+- E-mailový worker pozastaví zmrazený požadavek při nesouladu s aktuálním transportem; režim `log` tak nemůže odeslat starý SMTP/Resend job. Migrační odstavení nejednoznačných pokusů zároveň rediguje akční URL a Next Image nezapisuje optimalizovaná média do diskové cache.
+
 - Produkční IP-based limity odmítnou citlivou operaci, pokud proxy neposkytne validní klientskou IP; normalizace sjednocuje zápis IPv6, diagnostika neukládá surovou adresu a výjimka pro přímý CI server vyžaduje `CI=true`.
 - Admin relace mají serverové ID s individuálním odhlášením; změna role, aktivity nebo hesla revokuje relace účtu a databázový výpadek autorizaci bezpečně odmítne.
 - Externí GitHub Actions jsou ve všech workflows připnuté k ověřeným upstream commitům; stávající verze, oprávnění a spouštěcí události zůstávají stejné.
@@ -29,6 +31,9 @@ Formát je inspirovaný Keep a Changelog.
 - Diagnostika nekonzistentních voucherů nevypisuje jejich kódy; stránka ověření voucheru má hlavičky proti ukládání do cache, indexaci a předávání refereru.
 
 ### Opraveno
+
+- Plánovač připomínek neduplikuje automatický pokus během retry ani po terminálním výsledku v téže komunikační generaci; oprava kontaktu e-mailového incidentu přenáší revizi klienta a sloučení upravuje čekající e-mail pouze při skutečné změně jména.
+- Storno platby odmítá zastaralou revizi potvrzenou administrátorem, obnova konfliktovaného formuláře zachovává odškrtnuté checkboxy a PDF preflight kontroluje fonty podle identity PDF objektu.
 
 - Matomo reporting ověřuje každou odpověď, omezuje čekání a v administraci rozlišuje nulu od nedostupných dat; při výpadku detailů zachová platné agregované zdroje.
 - KPI přijímají vlastní období nejvýše 366 dní v podporovaných letech 2000–2099; neplatný rozsah se oznámí bez načtení jiného období a časové řady mají bezpečný limit.

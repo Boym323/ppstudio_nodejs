@@ -26,8 +26,8 @@ dbTest(`oprava kontaktu propojí resend s incidentem a uzavře jej až po doruč
   assert.equal(typeof t.mock?.module, "function", "Integrační test vyžaduje --experimental-test-module-mocks.");
   t.mock.module("@/lib/auth/session", { exports: { requireAdminArea: async () => ({ email: "owner@example.com" }) } });
   t.mock.module("next/cache", { exports: { revalidatePath: () => undefined } });
-  const [{ prisma }, { updateClientContactAction, updateClientNoteAction }, { applyResendWebhookEvent }] = await Promise.all([
-    import("@/lib/prisma"), import("./client-actions"), import("@/lib/email/resend-webhooks"),
+  const [{ prisma }, { updateClientContactAction, updateClientNoteAction }, { applyResendWebhookEvent }, { getEmailLogDetailData }] = await Promise.all([
+    import("@/lib/prisma"), import("./client-actions"), import("@/lib/email/resend-webhooks"), import("@/features/admin/lib/data/email-log-detail"),
   ]);
   const seed = randomUUID();
   const oldEmail = `old-${seed}@example.test`;
@@ -63,6 +63,9 @@ dbTest(`oprava kontaktu propojí resend s incidentem a uzavře jej až po doruč
     subject: "Přijetí rezervace", templateKey: "booking-confirmation-v1", trackingBouncedAt: new Date(),
     payload: { serviceId: service.id, scheduledStartsAt: startsAt.toISOString(), scheduledEndsAt: endsAt.toISOString() },
   } });
+  const incidentDetail = await getEmailLogDetailData(source.id);
+  assert.equal(incidentDetail?.correctRecipientClientId, client.id);
+  assert.equal(incidentDetail?.correctRecipientClientUpdatedAt, client.updatedAt.toISOString());
   const frozenPending = await prisma.emailLog.create({ data: {
     clientId: client.id, bookingId: booking.id, type: EmailLogType.BOOKING_RECEIVED,
     audience: EmailAudience.CLIENT, status: EmailLogStatus.PENDING, recipientEmail: oldEmail,

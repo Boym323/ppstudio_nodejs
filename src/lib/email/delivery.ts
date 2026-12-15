@@ -527,6 +527,22 @@ export async function deliverEmailLog(
     if (emailLog.deliveryTransport && !["log", "smtp", "resend"].includes(emailLog.deliveryTransport)) {
       throw new Error("Uložený transport e-mailu není podporován; automatické odeslání je zastaveno.");
     }
+    const configuredTransport = getConfiguredEmailTransport();
+    if (deliveryTransport !== configuredTransport) {
+      const pausedAt = new Date();
+      const paused = await prisma.emailLog.updateMany({
+        where: { id: emailLog.id, status: EmailLogStatus.PENDING, processingToken },
+        data: {
+          processingStartedAt: null,
+          processingToken: null,
+          nextAttemptAt: new Date(pausedAt.getTime() + 5 * 60 * 1000),
+          errorMessage: `Doručení pozastaveno: uložený transport ${deliveryTransport} neodpovídá aktuální konfiguraci ${configuredTransport}.`,
+        },
+      });
+      return paused.count === 1
+        ? { status: "deferred", errorMessage: "Uložený transport neodpovídá aktuální konfiguraci; e-mail nebyl odeslán." }
+        : { status: "skipped", errorMessage: "Claim e-mailu mezitím převzal jiný worker." };
+    }
     const retryWindowExpired = emailLog.deliveryFirstAttemptAt !== null && (
       deliveryTransport === "smtp"
       || (deliveryTransport === "resend"

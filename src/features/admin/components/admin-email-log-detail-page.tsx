@@ -60,7 +60,7 @@ export function AdminEmailLogDetailPage({ data, flashMessage }: AdminEmailLogDet
       <EmailDetailHeader data={data} />
       {data.errorSummary ? <EmailErrorPanel data={data} /> : null}
       <EmailQuickActions data={data} />
-      {data.correctRecipientClientId ? <EmailRecipientCorrectionForm emailLogId={data.id} clientId={data.correctRecipientClientId} email={data.clientContactEmail ?? data.recipientEmail} /> : null}
+      {data.correctRecipientClientId && data.correctRecipientClientUpdatedAt ? <EmailRecipientCorrectionForm emailLogId={data.id} clientId={data.correctRecipientClientId} expectedUpdatedAt={data.correctRecipientClientUpdatedAt} email={data.clientContactEmail ?? data.recipientEmail} /> : null}
 
       <div className="grid gap-4 xl:grid-cols-[1.08fr_0.92fr]">
         <div className="space-y-4">

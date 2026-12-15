@@ -122,6 +122,16 @@ test("deliverEmailLog handles missing, claimed, successful, and retryable jobs",
   const { updates, setLog } = setupMocks(t, { log: null });
   const { deliverEmailLog } = await import("./delivery");
 
+  setLog(createLog({ deliveryTransport: "resend" }));
+  let externalSendCount = 0;
+  const pausedResult = await deliverEmailLog("email-log-1", "processing-token-1", {
+    sendEmail: async () => { externalSendCount += 1; return { provider: "resend" }; },
+  });
+  assert.equal(pausedResult.status, "deferred");
+  assert.equal(externalSendCount, 0);
+  assert.match((updates[0] as { data: { errorMessage: string } }).data.errorMessage, /neodpovídá aktuální konfiguraci/);
+  setLog(null);
+
   assert.deepEqual(await deliverEmailLog("missing", "token"), {
     status: "skipped",
     errorMessage: "Email log nebyl nalezen.",
