@@ -17,6 +17,7 @@ import { VOUCHER_VALUE_MAX_CZK } from "@/features/vouchers/lib/voucher-value-lim
 
 type AdminVoucherFormProps = {
   data: AdminVoucherCreatePageData;
+  createRequestKey: string;
 };
 
 const czkFormatter = new Intl.NumberFormat("cs-CZ", {
@@ -25,7 +26,7 @@ const czkFormatter = new Intl.NumberFormat("cs-CZ", {
   currency: "CZK",
 });
 
-export function AdminVoucherForm({ data }: AdminVoucherFormProps) {
+export function AdminVoucherForm({ data, createRequestKey }: AdminVoucherFormProps) {
   const [serverState, formAction, pending] = useActionState(
     createAdminVoucherAction,
     initialCreateVoucherActionState,
@@ -38,12 +39,6 @@ export function AdminVoucherForm({ data }: AdminVoucherFormProps) {
   const [validFrom, setValidFrom] = useState(data.initialValues.validFrom ?? "");
   const [validUntil, setValidUntil] = useState(data.initialValues.validUntil ?? "");
   const [purchaserName, setPurchaserName] = useState("");
-  const [createRequestKey, setCreateRequestKey] = useState("");
-
-  useEffect(() => {
-    setCreateRequestKey((current) => current || crypto.randomUUID());
-  }, []);
-
   const availableTemplates = useMemo(
     () => data.templates.filter((template) => template.allowedTypes.includes(type)),
     [data.templates, type],

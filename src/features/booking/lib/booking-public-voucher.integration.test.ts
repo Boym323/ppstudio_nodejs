@@ -316,7 +316,7 @@ async function createVoucher(
       code: data.code,
       type: data.type,
       status: data.status ?? VoucherStatus.ACTIVE,
-      originalValueCzk: data.type === VoucherType.VALUE ? data.remainingValueCzk ?? 1200 : null,
+      originalValueCzk: data.type === VoucherType.VALUE ? Math.max(data.remainingValueCzk ?? 1200, 1200) : null,
       remainingValueCzk: data.type === VoucherType.VALUE ? data.remainingValueCzk ?? 1200 : null,
       serviceId: data.type === VoucherType.SERVICE ? data.serviceId ?? context.serviceId : null,
       serviceNameSnapshot: data.type === VoucherType.SERVICE ? "Veřejná služba voucher" : null,

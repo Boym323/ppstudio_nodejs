@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
 import { redirect } from "next/navigation";
 
@@ -190,7 +191,7 @@ export function createAdminVoucherCreateRoute(area: AdminArea) {
           compact={area === "salon"}
           denseHeader
         >
-          <AdminVoucherForm data={data} />
+          <AdminVoucherForm data={data} createRequestKey={randomUUID()} />
         </AdminPanel>
       </AdminPageShell>
     );
@@ -211,7 +212,7 @@ export function createAdminVoucherStockRoute(area: AdminArea) {
 export function createAdminVoucherStockCreateRoute() {
   return async function AdminVoucherStockCreateRoute() {
     await requireAdminSectionAccess("owner", "vouchery");
-    return <AdminVoucherStockCreatePage data={await getAdminVoucherStockCreatePageData()} />;
+    return <AdminVoucherStockCreatePage data={await getAdminVoucherStockCreatePageData()} createRequestKey={randomUUID()} />;
   };
 }
 

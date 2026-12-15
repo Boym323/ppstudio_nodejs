@@ -407,6 +407,19 @@ dbTest("Voucher Stock: souběžné batch creation zachová unikátní série, k�
   const now = new Date("2026-09-20T10:00:00.000Z");
 
   try {
+    const createRequestKey = randomUUID();
+    const sameBatchRetries = await Promise.all(Array.from({ length: 3 }, () => stock.createVoucherPrintBatch({
+      templateKey: "classic-v1",
+      quantity: 2,
+      createdByUserId: owner.id,
+      createRequestKey,
+      now,
+    })));
+    assert.equal(new Set(sameBatchRetries.map((batch) => batch.id)).size, 1);
+    assert.equal(await prisma.voucherPrintBatch.count({ where: { createRequestKey } }), 1);
+    assert.equal(await prisma.voucherStockItem.count({ where: { batchId: sameBatchRetries[0]!.id } }), 2);
+    assert.equal(await prisma.voucherStockAuditLog.count({ where: { batchId: sameBatchRetries[0]!.id, operation: "CREATE_VOUCHER_PRINT_BATCH" } }), 1);
+
     for (const requestCount of [2, 12, 50]) {
       const results = await Promise.allSettled(
         Array.from({ length: requestCount }, () => stock.createVoucherPrintBatch({

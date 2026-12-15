@@ -127,7 +127,7 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
         serviceId,
         serviceNameSnapshot: `KPI služba ${suffix}`,
         originalValueCzk: 1400,
-        remainingValueCzk: 0,
+        remainingValueCzk: null,
       },
       select: { id: true },
     });

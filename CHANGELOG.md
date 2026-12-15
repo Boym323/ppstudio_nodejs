@@ -32,7 +32,7 @@ Formát je inspirovaný Keep a Changelog.
 
 - Předtiskový preflight ověřuje použité fonty a mapování glyfů a dekóduje QR na každé stránce pro kontrolu kódu a cílové URL; strukturální výsledek nepředstavuje certifikaci PDF/X-4 ani fyzického tisku.
 
-- Opakované odeslání vystavení voucheru nebo tiskové série vrací původní výsledek jen při shodě normalizovaných parametrů; efektivní interval platnosti ověřuje i výchozí začátek.
+- Formulář vystavení voucheru či tiskové série drží klíč operace od prvního odeslání, takže opakování po ztracené odpovědi vrátí původní výsledek jen při shodě normalizovaných parametrů; efektivní interval platnosti ověřuje i výchozí začátek.
 
 - Opakovaný zápis platby se stejným klíčem ověřuje původní normalizované parametry; souběžná editace a storno používají monotonní compare-and-set verzi, audit zůstává atomický a databáze odmítá neplatné částky i duplicitní čerpání rezervace. Migrace se při nesouladu historických dat zastaví bez změny historie.
 

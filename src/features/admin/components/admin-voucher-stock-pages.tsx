@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { VoucherPrintBatchStatus, VoucherStockItemStatus, VoucherType } from "@/generated/prisma/browser";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 
 import { type AdminArea } from "@/config/navigation";
 import { VOUCHER_VALUE_MAX_CZK } from "@/features/vouchers/lib/voucher-value-limits";
@@ -138,12 +138,9 @@ export function AdminVoucherStockPage({ data }: { data: AdminVoucherStockPageDat
   );
 }
 
-export function AdminVoucherStockCreatePage({ data }: { data: AdminVoucherStockCreatePageData }) {
+export function AdminVoucherStockCreatePage({ data, createRequestKey }: { data: AdminVoucherStockCreatePageData; createRequestKey: string }) {
   const [state, formAction, pending] = useActionState(createVoucherPrintBatchAction, initialCreateVoucherPrintBatchState);
   const [quantity, setQuantity] = useState("50");
-  const [createRequestKey, setCreateRequestKey] = useState("");
-  useEffect(() => setCreateRequestKey((current) => current || crypto.randomUUID()), []);
-
   return (
     <AdminPageShell eyebrow="Předtištěné vouchery" title="Nová tisková série" description="Vytvořte sérii unikátních kódů pro copycentrum. Hodnota, služba a platnost se doplní až při prodeji." compact>
       <AdminPanel title="Parametry série" description="Každý kus dostane vlastní kód a QR, ale před tiskem zůstane bez hodnoty a platnosti." compact denseHeader>

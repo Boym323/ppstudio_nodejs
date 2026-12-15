@@ -325,7 +325,7 @@ dbTest("admin event feed potlačí jen booking audit kanonického voucherového 
   try {
     await prisma.voucherRedemption.createMany({ data: [
       { voucherId: voucher.id, bookingId: bookings[0].id, amountCzk: 500, redeemedAt: canonicalRedemptionAt },
-      { voucherId: secondVoucher.id, bookingId: bookings[2].id, amountCzk: 300 },
+      { voucherId: secondVoucher.id, bookingId: bookings[1].id, amountCzk: 300 },
       { voucherId: thirdVoucher.id, bookingId: bookings[2].id, amountCzk: 200 },
     ] });
     await prisma.bookingStatusHistory.createMany({ data: [
@@ -335,7 +335,7 @@ dbTest("admin event feed potlačí jen booking audit kanonického voucherového 
       { bookingId: bookings[1].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Dokončeno" },
       { bookingId: bookings[1].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: `LEGACY-${suffix}` } },
       { bookingId: bookings[0].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "legacy-completion-audit", voucherCode: voucher.code }, createdAt: duplicateAuditAt },
-      { bookingId: bookings[2].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: secondVoucher.code } },
+      { bookingId: bookings[1].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: secondVoucher.code } },
       { bookingId: bookings[2].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: thirdVoucher.code } },
       { bookingId: bookings[2].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Dokončeno" },
       ...Array.from({ length: 51 }, (_, index) => ({

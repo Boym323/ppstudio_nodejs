@@ -387,20 +387,30 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
     assert.equal((raceVoidAudit.metadata as { originalAmountCzk: number }).originalAmountCzk, beforeEditWins.amountCzk);
 
     // Deterministic void snapshot -> edit commit -> stale void continuation.
-    const beforeVoidWins = await prisma.bookingPayment.findUniqueOrThrow({ where: { id: racePaymentId } });
-    const voidReadGate = createPaymentReadGate(racePaymentId);
+    const voidWinsPayment = await prisma.bookingPayment.create({
+      data: {
+        bookingId: booking.id,
+        amountCzk: 850,
+        method: prismaClient.BookingPaymentMethod.CASH,
+        paidAt,
+        createdByUserId: actor.id,
+      },
+      select: { id: true },
+    });
+    const beforeVoidWins = await prisma.bookingPayment.findUniqueOrThrow({ where: { id: voidWinsPayment.id } });
+    const voidReadGate = createPaymentReadGate(voidWinsPayment.id);
     const gatedDatabase = {
       $transaction: (callback: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
         prisma.$transaction((tx) => callback(voidReadGate.wrapTransaction(tx))),
     } as typeof prisma;
     const delayedVoid = paymentMutations.voidBookingPaymentWithAudit({
-      bookingId: booking.id, paymentId: racePaymentId, voidedByUserId: actor.id,
+      bookingId: booking.id, paymentId: voidWinsPayment.id, voidedByUserId: actor.id,
       voidReason: "Syntetické souběžné storno před editací.",
     }, gatedDatabase);
     await voidReadGate.readReached;
     const editAfterVoidSnapshot = await prisma.$transaction((tx) => paymentDomain.updateDirectBookingPayment(tx, {
       bookingId: booking.id,
-      paymentId: racePaymentId,
+      paymentId: voidWinsPayment.id,
       expectedUpdatedAt: beforeVoidWins.updatedAt.toISOString(),
       amountCzk: 950,
       method: prismaClient.BookingPaymentMethod.BANK_TRANSFER,
@@ -411,11 +421,11 @@ dbTest("direct payment domain handles manual and completion flows idempotently",
     voidReadGate.releaseRead();
     assert.equal(editAfterVoidSnapshot.status, "updated");
     assert.equal((await delayedVoid).status, "conflict");
-    const afterRace = await prisma.bookingPayment.findUniqueOrThrow({ where: { id: racePaymentId } });
+    const afterRace = await prisma.bookingPayment.findUniqueOrThrow({ where: { id: voidWinsPayment.id } });
     assert.equal(afterRace.status, prismaClient.BookingPaymentStatus.ACTIVE);
     assert.equal(afterRace.amountCzk, 950);
     const allVoidAudits = await prisma.bookingStatusHistory.findMany({ where: { bookingId: booking.id, reason: "Platba stornována" } });
-    assert.equal(allVoidAudits.filter((entry) => (entry.metadata as { paymentId?: string }).paymentId === racePaymentId).length, 1);
+    assert.equal(allVoidAudits.filter((entry) => (entry.metadata as { paymentId?: string }).paymentId === voidWinsPayment.id).length, 0);
   } finally {
     await prisma.bookingStatusHistory.deleteMany({ where: { bookingId: booking.id } });
     await prisma.bookingPayment.deleteMany({ where: { bookingId: booking.id } });
