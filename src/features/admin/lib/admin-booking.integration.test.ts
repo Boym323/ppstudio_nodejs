@@ -3052,13 +3052,14 @@ dbTest("oznámení změny služby lze znovu odeslat s novými odkazy i po redakc
 (process.env.EMAIL_DELIVERY_MODE === "background" ? dbTest : test.skip)("background: oznámení změny služby projde frontou a workerem", async (t) => {
   const messages: import("@/lib/email/provider").EmailDeliveryMessage[] = [];
   let failDelivery = false;
+  let configuredTransport: "smtp" | "resend" = "smtp";
   t.mock.module("@/lib/email/provider", { exports: {
-    getConfiguredEmailTransport: () => "resend",
+    getConfiguredEmailTransport: () => configuredTransport,
     resolveEmailEnvelope: async () => ({ from: "PP Studio <studio@example.com>", replyTo: null }),
     sendEmail: async (message: import("@/lib/email/provider").EmailDeliveryMessage) => {
       messages.push(message);
       if (failDelivery) throw new Error("fake service-change transport failure");
-      return { provider: "resend", messageId: "fake-service-change" };
+      return { provider: configuredTransport, messageId: "fake-service-change" };
     },
   } });
   // Ani terminální chyba nesmí kontaktovat externí notifikační službu.
@@ -3076,6 +3077,7 @@ dbTest("oznámení změny služby lze znovu odeslat s novými odkazy i po redakc
       const fixture = await createAdminServiceChangeFixture(prisma, randomUUID().slice(0, 8));
       messages.length = 0;
       failDelivery = scenario === "retry" || scenario === "terminal-failure";
+      configuredTransport = failDelivery ? "resend" : "smtp";
       try {
         const result = await updateAdminBookingService({
           bookingId: fixture.booking.id, serviceId: fixture.replacementService.id,
