@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { useFormStatus } from "react-dom";
 
 import { type AdminArea } from "@/config/navigation";
@@ -13,6 +13,7 @@ import {
   initialUpdateServiceCategoryActionState,
 } from "@/features/admin/actions/update-service-category-action-state";
 import { AdminStatePill } from "@/features/admin/components/admin-state-pill";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 type BaseCategoryProps = {
   area: AdminArea;
@@ -59,14 +60,16 @@ type CreateCategoryProps = BaseCategoryProps & {
 };
 
 export function AdminServiceCategoryForm(props: EditCategoryProps | CreateCategoryProps) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     props.mode === "create" ? createServiceCategoryAction : updateServiceCategoryAction,
     initialUpdateServiceCategoryActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
     <div className="space-y-5">
-      <form action={formAction} className="space-y-5">
+      <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-5">
         <input type="hidden" name="area" value={props.area} />
         <input type="hidden" name="returnTo" value={props.returnTo} />
         {props.mode === "edit" ? <input type="hidden" name="categoryId" value={props.category.id} /> : null}

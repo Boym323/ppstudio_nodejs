@@ -17,6 +17,7 @@ import {
   pricingLayoutValues,
 } from "@/features/admin/lib/admin-service-category-validation";
 import { cn } from "@/lib/utils";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 import type { CategoryRecord } from "./types";
 
@@ -54,10 +55,12 @@ type Props = CreateProps | EditProps;
 
 export function CategoryDetailPanel(props: Props) {
   const { onSaved } = props;
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     props.mode === "create" ? createServiceCategoryAction : updateServiceCategoryAction,
     initialUpdateServiceCategoryActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
   const lastReportedId = useRef<string | null>(null);
   const [descriptionLength, setDescriptionLength] = useState(
     props.mode === "create" ? 0 : (props.category.description ?? "").length,
@@ -123,13 +126,16 @@ export function CategoryDetailPanel(props: Props) {
       </header>
 
       <form
+        ref={formRef}
         key={formKey}
         action={formAction}
+        onSubmit={preserveSubmittedDraft}
         className="flex min-h-0 flex-1 flex-col"
       >
         <input type="hidden" name="area" value={props.area} />
         <input type="hidden" name="returnTo" value={props.returnTo} />
         {props.mode === "edit" ? <input type="hidden" name="categoryId" value={props.category.id} /> : null}
+        {props.mode === "edit" ? <input type="hidden" name="expectedUpdatedAt" value={props.category.updatedAt.toISOString()} /> : null}
         {props.mode === "edit" ? (
           <input type="hidden" name="isActive" value={String(props.category.isActive)} />
         ) : null}
@@ -145,6 +151,7 @@ export function CategoryDetailPanel(props: Props) {
             {serverState.status === "error" && serverState.formError ? (
               <div className="rounded-2xl border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-50">
                 {serverState.formError}
+                {serverState.conflict ? <button type="button" className="ml-2 underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button> : null}
               </div>
             ) : null}
 

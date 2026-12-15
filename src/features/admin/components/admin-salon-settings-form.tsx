@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { useState } from "react";
 
 import * as Dialog from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import {
   initialUpdateSalonSettingsActionState,
 } from "@/features/admin/actions/update-salon-settings-action-state";
 import { updateSalonSettingsAction } from "@/features/admin/actions/settings-actions";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 import {
   SettingsField,
@@ -122,9 +123,11 @@ export function AdminSalonSettingsForm({
     updateSalonSettingsAction,
     initialUpdateSalonSettingsActionState,
   );
+  const formRef = useRef<HTMLFormElement>(null);
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-5">
       <input type="hidden" name="expectedRevision" value={JSON.stringify({ salonName: settings.salonName, addressLine: settings.addressLine, city: settings.city, postalCode: settings.postalCode, phone: settings.phone, contactEmail: settings.contactEmail, instagramUrl: settings.instagramUrl, contactPhotoMediaId: settings.contactPhotoMediaId, homePortraitMediaId: settings.homePortraitMediaId, aboutPortraitMediaId: settings.aboutPortraitMediaId })} />
       <SettingsFormMessages serverState={serverState} />
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 
 import {
   initialUpdateBookingSettingsActionState,
 } from "@/features/admin/actions/update-booking-settings-action-state";
 import { updateBookingSettingsAction } from "@/features/admin/actions/settings-actions";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 import {
   SettingsField,
@@ -25,13 +26,15 @@ export function AdminBookingSettingsForm({
     autoLunchEnabled: boolean;
   };
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     updateBookingSettingsAction,
     initialUpdateBookingSettingsActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-5">
       <input type="hidden" name="expectedRevision" value={JSON.stringify({ bookingMinAdvanceHours: settings.bookingMinAdvanceHours, bookingMaxAdvanceDays: settings.bookingMaxAdvanceDays, bookingCancellationHours: settings.bookingCancellationHours, autoLunchEnabled: settings.autoLunchEnabled })} />
       <SettingsFormMessages serverState={serverState} />
 

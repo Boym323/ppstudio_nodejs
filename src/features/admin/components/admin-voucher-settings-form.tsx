@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 
 import { updateVoucherSettingsAction } from "@/features/admin/actions/settings-actions";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 import {
   initialUpdateVoucherSettingsActionState,
 } from "@/features/admin/actions/update-voucher-settings-action-state";
@@ -31,13 +32,15 @@ export function AdminVoucherSettingsForm({
   voucherDefaultValidityMonths: number;
   voucherTemplates: VoucherTemplateOption[];
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     updateVoucherSettingsAction,
     initialUpdateVoucherSettingsActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-5">
       <input type="hidden" name="expectedRevision" value={JSON.stringify({ voucherDefaultTemplateId, voucherDefaultValidityMonths })} />
       <SettingsFormMessages serverState={serverState} />
 

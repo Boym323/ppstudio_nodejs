@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { useFormStatus } from "react-dom";
 
 import { updateClientNoteAction } from "@/features/admin/actions/client-actions";
 import { initialUpdateClientNoteActionState } from "@/features/admin/actions/update-client-note-action-state";
 import { type AdminArea } from "@/config/navigation";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 export function AdminClientNoteForm({
   area,
@@ -18,13 +19,15 @@ export function AdminClientNoteForm({
   initialValue: string;
   expectedUpdatedAt: string;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     updateClientNoteAction,
     initialUpdateClientNoteActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
-    <form action={formAction} className="space-y-2.5">
+    <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-2.5">
       <input type="hidden" name="area" value={area} />
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />

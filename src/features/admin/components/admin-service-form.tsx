@@ -27,6 +27,7 @@ import {
   serializeFormEntries,
 } from "@/features/admin/lib/admin-form-dirty-state";
 import { ChangeServiceSlugDialog } from "@/features/admin/components/change-service-slug-dialog";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 type CategoryOption = {
   id: string;
@@ -155,6 +156,7 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
     props.mode === "create" ? createServiceAction : updateServiceAction,
     initialUpdateServiceActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   const selectedCategory =
     props.categories.find((category) =>
@@ -253,6 +255,7 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
     <form
       ref={formRef}
       action={formAction}
+      onSubmit={preserveSubmittedDraft}
       className="space-y-5"
       data-unsaved-changes={isDirty ? "true" : "false"}
       onInput={updateDirtyState}
