@@ -72,6 +72,7 @@ const createManualBookingSchema = z.object({
   area: z.enum(["owner", "salon"]),
   selectionMode: z.enum(["slot", "manual"]),
   selectedClientId: z.string().trim().max(64).optional().or(z.literal("")),
+  expectedClientUpdatedAt: z.string().trim().optional().or(z.literal("")),
   serviceId: z.string().trim().min(1, "Vyberte službu.").max(64),
   slotId: z.string().trim().max(64).optional().or(z.literal("")),
   startsAt: z.string().trim().optional().or(z.literal("")),
@@ -112,6 +113,10 @@ const createManualBookingSchema = z.object({
     ),
   includeCalendarAttachment: z.enum(["0", "1"]).optional().default("0"),
   submitMode: z.enum(["create", "create-and-send"]),
+}).superRefine((value, context) => {
+  if (value.selectedClientId && !value.expectedClientUpdatedAt) {
+    context.addIssue({ code: "custom", path: ["selectedClientId"], message: "Obnovte výběr klientky před uložením rezervace." });
+  }
 });
 
 
@@ -123,6 +128,7 @@ export async function createManualBookingAction(
     area: readFormString(formData, "area"),
     selectionMode: readFormString(formData, "selectionMode"),
     selectedClientId: readFormString(formData, "selectedClientId"),
+    expectedClientUpdatedAt: readFormString(formData, "expectedClientUpdatedAt"),
     serviceId: readFormString(formData, "serviceId"),
     slotId: readFormString(formData, "slotId"),
     startsAt: readFormString(formData, "startsAt"),
@@ -193,6 +199,7 @@ export async function createManualBookingAction(
       allowManualOverride: parsed.data.selectionMode === "manual",
       startsAt,
       selectedClientId: parsed.data.selectedClientId || undefined,
+      expectedClientUpdatedAt: parsed.data.expectedClientUpdatedAt || undefined,
       fullName: parsed.data.fullName,
       email: parsed.data.email,
       phone: normalizeClientPhone(parsed.data.phone || undefined),

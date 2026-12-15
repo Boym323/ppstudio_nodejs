@@ -157,6 +157,7 @@ export async function createManualBooking(
     startsAt: input.startsAt,
     client: {
       selectedClientId: input.selectedClientId,
+      expectedUpdatedAt: input.expectedClientUpdatedAt,
       fullName: input.fullName,
       email: input.email,
       phone: input.phone,

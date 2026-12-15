@@ -82,6 +82,7 @@ export type CreateManualBookingInput = {
   slotId?: string;
   allowManualOverride: boolean;
   selectedClientId?: string;
+  expectedClientUpdatedAt?: string;
   fullName: string;
   email?: string;
   phone?: string;
@@ -275,6 +276,7 @@ export type BookingSlotRecord = {
 
 export type ClientResolutionInput = {
   selectedClientId?: string;
+  expectedUpdatedAt?: string;
   fullName: string;
   email?: string;
   phone?: string;

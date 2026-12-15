@@ -13,6 +13,7 @@ export async function getManualBookingClientById(clientId: string) {
       phone: true,
       internalNote: true,
       isActive: true,
+      updatedAt: true,
     },
   });
 
@@ -22,6 +23,7 @@ export async function getManualBookingClientById(clientId: string) {
 
   return {
     ...client,
+    updatedAt: client.updatedAt.toISOString(),
     email: client.email ?? "",
   };
 }

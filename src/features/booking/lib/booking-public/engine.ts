@@ -1,7 +1,6 @@
 import {
   AvailabilitySlotServiceRestrictionMode,
   AvailabilitySlotStatus,
-  BookingActorType,
   BookingStatus,
   Prisma,
 } from "@/generated/prisma/client";
@@ -177,7 +176,6 @@ async function resolveClientForBooking(
   tx: Prisma.TransactionClient,
   input: ClientResolutionInput,
   now: Date,
-  canUpdateExistingClientContact: boolean,
 ) {
   const normalizedFullName = normalizeWhitespace(input.fullName);
   const normalizedEmail = input.email ? normalizeClientEmail(input.email) : undefined;
@@ -187,6 +185,9 @@ async function resolveClientForBooking(
     : undefined;
 
   if (input.selectedClientId) {
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "Client" WHERE "id" = ${input.selectedClientId} FOR UPDATE
+    `);
     const selectedClient = await tx.client.findUnique({
       where: {
         id: input.selectedClientId,
@@ -195,6 +196,7 @@ async function resolveClientForBooking(
         id: true,
         isActive: true,
         internalNote: true,
+        updatedAt: true,
       },
     });
 
@@ -206,25 +208,24 @@ async function resolveClientForBooking(
       );
     }
 
+    if (
+      input.expectedUpdatedAt
+      && selectedClient.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()
+    ) {
+      throw new PublicBookingError(
+        publicBookingErrorCodes.bookingConflict,
+        "Profil klientky byl mezitím změněn. Obnovte jeho údaje a rezervaci odešlete znovu.",
+        3,
+      );
+    }
+
     const updatedClient = await tx.client.update({
       where: {
         id: selectedClient.id,
       },
       data: {
-        ...(canUpdateExistingClientContact
-          ? {
-              fullName: normalizedFullName,
-              email: normalizedEmail ?? undefined,
-              phone: normalizedPhone,
-            }
-          : {}),
         isActive: true,
         lastBookedAt: now,
-        ...(canUpdateExistingClientContact
-          ? {
-              internalNote: selectedClient.internalNote ?? normalizedClientProfileNote ?? undefined,
-            }
-          : {}),
       },
       select: {
         id: true,
@@ -287,25 +288,16 @@ async function resolveClientForBooking(
   const matchedClient = emailMatch ?? phoneMatch;
 
   if (matchedClient) {
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "Client" WHERE "id" = ${matchedClient.id} FOR UPDATE
+    `);
     const updatedClient = await tx.client.update({
       where: {
         id: matchedClient.id,
       },
       data: {
-        ...(canUpdateExistingClientContact
-          ? {
-              fullName: normalizedFullName,
-              email: normalizedEmail,
-              phone: normalizedPhone,
-            }
-          : {}),
         isActive: true,
         lastBookedAt: now,
-        ...(canUpdateExistingClientContact
-          ? {
-              internalNote: matchedClient.internalNote ?? normalizedClientProfileNote ?? undefined,
-            }
-          : {}),
       },
       select: {
         id: true,
@@ -716,7 +708,6 @@ export async function createBookingWithEngine(
             tx,
             input.client,
             now,
-            input.actorType === BookingActorType.USER,
           );
 
           const existingClientBooking = await tx.booking.findFirst({

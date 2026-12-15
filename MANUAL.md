@@ -691,6 +691,7 @@ npm run db:clear-booking-data
   - toolbar nově obsahuje CTA `Přidat rezervaci`, které pro `OWNER` i `SALON` otevírá pravý drawer pro plnohodnotné ruční vytvoření rezervace
   - ruční rezervace stále vzniká jako běžný `Booking`; používá stejnou doménovou create logiku jako veřejný booking a ukládá jen doplňková metadata `source`, `isManual`, `manualOverride`, `createdByUserId`
   - drawer umí vyhledat nebo propojit existující klientku podle jména, telefonu i e-mailu, případně rovnou založit novou
+  - kontakt zadaný pro ruční rezervaci se uloží do snapshotu této návštěvy; hlavní kontakt profilu mění pouze explicitní akce `Upravit kontakt` v detailu klientky
   - termín lze založit buď ze slotů respektujících veřejnou dostupnost, nebo ručně přes datum a čas; pokud ruční čas neleží ve veřejné dostupnosti, systém upozorní na interní výjimku a uloží ji auditovaně
   - sticky footer nabízí `Vytvořit rezervaci` a `Vytvořit a poslat potvrzení`; při odeslání e-mailu se používá stejné email/log/ICS flow jako u běžných rezervací
 - Sekce `Klienti` je nyní produkčně použitelná pro obě role na `/admin/klienti`, `/admin/provoz/klienti` a v detailu na `/admin/klienti/[clientId]`, `/admin/provoz/klienti/[clientId]`:

@@ -859,7 +859,7 @@ dbTest("createManualBooking zachová standardní coverage bez DRAFT override", a
   }
 });
 
-dbTest("createManualBooking keeps existing selected client email when manual booking form leaves it blank", async () => {
+dbTest("createManualBooking zachová profil a uloží i prázdný kontakt pouze do snapshotu návštěvy", async () => {
   const { prisma, createManualBooking } = await loadModules();
 
   const suffix = randomUUID().slice(0, 8);
@@ -907,19 +907,41 @@ dbTest("createManualBooking keeps existing selected client email when manual boo
       phone,
       isActive: true,
     },
-    select: { id: true },
+    select: { id: true, updatedAt: true },
   });
 
   let bookingId: string | null = null;
 
   try {
+    await prisma.client.update({ where: { id: client.id }, data: { internalNote: "Souběžná CRM změna" } });
+    await assert.rejects(
+      () => createManualBooking({
+        serviceId: service.id,
+        slotId: slot.id,
+        allowManualOverride: false,
+        startsAt: startsAt.toISOString(),
+        selectedClientId: client.id,
+        expectedClientUpdatedAt: client.updatedAt.toISOString(),
+        fullName: `Jméno pouze pro návštěvu ${suffix}`,
+        email: "",
+        phone: buildUniquePhone(`${suffix}1`),
+        source: BookingSource.PHONE,
+        status: BookingStatus.CONFIRMED,
+        actorUserId: null,
+        sendClientEmail: false,
+        includeCalendarAttachment: false,
+      }),
+      /Profil klientky byl mezitím změněn/,
+    );
+
     const result = await createManualBooking({
       serviceId: service.id,
       slotId: slot.id,
       allowManualOverride: false,
       startsAt: startsAt.toISOString(),
       selectedClientId: client.id,
-      fullName: `Aktualizovaná vybraná klientka ${suffix}`,
+      expectedClientUpdatedAt: (await prisma.client.findUniqueOrThrow({ where: { id: client.id }, select: { updatedAt: true } })).updatedAt.toISOString(),
+      fullName: `Jméno pouze pro návštěvu ${suffix}`,
       email: "",
       phone: buildUniquePhone(`${suffix}1`),
       source: BookingSource.PHONE,
@@ -941,9 +963,19 @@ dbTest("createManualBooking keeps existing selected client email when manual boo
     });
 
     assert.deepEqual(updatedClient, {
-      fullName: `Aktualizovaná vybraná klientka ${suffix}`,
+      fullName: `Vybraná klientka ${suffix}`,
       email: `selected-client-${suffix}@example.com`,
-      phone: buildUniquePhone(`${suffix}1`),
+      phone,
+    });
+    assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: client.id }, select: { internalNote: true } })).internalNote, "Souběžná CRM změna");
+    const savedBooking = await prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { clientNameSnapshot: true, clientEmailSnapshot: true, clientPhoneSnapshot: true },
+    });
+    assert.deepEqual(savedBooking, {
+      clientNameSnapshot: `Jméno pouze pro návštěvu ${suffix}`,
+      clientEmailSnapshot: "",
+      clientPhoneSnapshot: buildUniquePhone(`${suffix}1`),
     });
   } finally {
     if (bookingId) {

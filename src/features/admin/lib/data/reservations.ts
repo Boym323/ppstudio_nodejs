@@ -88,6 +88,7 @@ export type ReservationsDashboardData = {
       phone: string | null;
       internalNote: string | null;
       isActive: boolean;
+      updatedAt: string;
     }>;
   };
 };
