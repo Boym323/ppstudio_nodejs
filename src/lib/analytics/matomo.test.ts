@@ -736,13 +736,13 @@ test("marketing diagnostics retain raw campaigns, flag placeholders and correlat
   const time = event("Rezervace", "Čas vybrán", "2027-01-06 | 16:00–17:00 | skin-balance | 60min");
   const success = event("Rezervace", "Vytvořena", "skin-balance");
   const fixture = [
-    { idVisit: 1, lastActionTimestamp: stamp, provider: "Facebook, Inc.", operatingSystemCode: "LIN", referrerType: "campaign", referrerName: "skin_balance", actionDetails: [
+    { idVisit: 1, lastActionTimestamp: stamp, provider: "Facebook, Inc.", operatingSystemCode: "LIN", referrerType: "campaign", referrerName: "ppstudio_meta_skin_balance", actionDetails: [
       { type: "action", url: "https://ppstudio.cz/rezervace?mtm_source=%7B%7Bsite_source_name%7D%7D&mtm_content=%7B%7Bplacement" }, click, time, success,
     ] },
-    { idVisit: 2, lastActionTimestamp: stamp, provider: "Facebook, Inc.", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "skin_balance", actionDetails: [
+    { idVisit: 2, lastActionTimestamp: stamp, provider: "Facebook, Inc.", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "ppstudio_meta_skin_balance", actionDetails: [
       { type: "action", url: "https://ppstudio.cz/sluzby/skin-balance?mtm_source=ig" }, detail, click, click, time, success,
     ] },
-    { idVisit: 3, lastActionTimestamp: stamp, provider: "Vodafone", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "skin_balance", actionDetails: [
+    { idVisit: 3, lastActionTimestamp: stamp, provider: "Vodafone", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "ppstudio_meta_skin_balance", actionDetails: [
       { type: "action", url: "https://ppstudio.cz/rezervace?mtm_source=fb" }, success, click, event("Rezervace", "Čas vybrán", "2027-01-06 | 16:00–17:00 | skin-ritual | 60min"),
     ] },
   ];
@@ -760,8 +760,8 @@ test("marketing diagnostics retain raw campaigns, flag placeholders and correlat
   const result = await report();
   assert.equal(result.rawVisits, 3);
   assert.equal(result.excludedVisits, 1);
-  assert.deepEqual(result.details?.campaigns, [{ label: "skin_balance", rawVisits: 3, filteredVisits: 2, unresolvedVisits: 1,
-    direct: { visits: 1, timeSelected: 1, created: 1 }, detail: { visits: 1, timeSelected: 1, created: 1 } }]);
+  assert.deepEqual(result.details?.campaigns, [{ label: "ppstudio_meta_skin_balance", rawVisits: 3, filteredVisits: 2, unresolvedVisits: 1,
+    total: { visits: 2, started: 0, timeSelected: 2, created: 2 }, direct: { visits: 1, started: 0, timeSelected: 1, created: 1 }, detail: { visits: 1, started: 0, timeSelected: 1, created: 1 }, other: { visits: 0, started: 0, timeSelected: 0, created: 0 } }]);
   assert.deepEqual(result.details?.tags.find(t => t.key === "mtm_source"), { key: "mtm_source", visits: 3, unresolved: 1 });
   assert.deepEqual(result.details?.ctas, [{ label: "service_detail | hero | skin-balance", visits: 2, timeSelected: 1, created: 1 }]);
   assert.deepEqual(result.details?.detailClicks, [{ label: "sluzby | karta | skin-balance", visits: 1, reservationClicked: 1 }]);
@@ -771,4 +771,39 @@ test("marketing diagnostics retain raw campaigns, flag placeholders and correlat
   assert.deepEqual(await report(), { rawVisits: 3, excludedVisits: null, details: null });
   rows = [fixture[0], fixture[0], fixture[2]];
   assert.deepEqual(await report(), { rawVisits: 3, excludedVisits: null, details: null });
+});
+
+test("marketing diagnostics suppress unapproved campaigns and retain all entry paths and validated website hosts", async () => {
+  const { summarizeMarketingVisits } = await import("./marketing-diagnostics");
+  const event = (eventAction: string, eventName: string) => ({ type: "event", eventCategory: "Rezervace", eventAction, eventName });
+  const start = event("Rezervace zahájena", "Detail služby");
+  const time = event("Čas vybrán", "2027-01-06 | 16:00–17:00 | skin-balance | 60min");
+  const success = event("Vytvořena", "skin-balance");
+  const visit = (referrerType: string, referrerName: string, path: string, actionDetails: Record<string, unknown>[] = []) => ({
+    provider: "Vodafone", operatingSystemCode: "IOS", referrerType, referrerName,
+    actionDetails: [{ type: "action", url: "https://ppstudio.cz" + path }, ...actionDetails],
+  });
+  const result = summarizeMarketingVisits([
+    visit("campaign", "ppstudio_meta_skin_balance", "/sluzby", [start, time, success, success]),
+    visit("campaign", "ppstudio_meta_skin_balance", "/rezervace", [start]),
+    visit("campaign", "Synthetic_Person", "/"),
+    visit("campaign", "Synthetic_Identifier", "/"),
+    visit("website", "alpha.example", "/"),
+    visit("website", "beta.example", "/", [start, time]),
+    visit("website", "https://private.example/path", "/"),
+    visit("website", "192.0.2.1", "/"),
+  ], 8);
+  assert.equal(result.excludedVisits, 0);
+  assert.equal(JSON.stringify(result).includes("Synthetic_"), false);
+  assert.equal(JSON.stringify(result).includes("private.example"), false);
+  assert.equal(JSON.stringify(result).includes("192.0.2.1"), false);
+  const known = result.details?.campaigns.find(c => c.label === "ppstudio_meta_skin_balance");
+  assert.deepEqual(known?.total, { visits: 2, started: 2, timeSelected: 1, created: 1 });
+  assert.deepEqual(known?.other, { visits: 1, started: 1, timeSelected: 1, created: 1 });
+  assert.equal(known?.direct.visits, 1);
+  assert.equal(known?.detail.visits, 0);
+  assert.equal(result.details?.campaigns.find(c => c.label === "Ostatní / skryto")?.rawVisits, 2);
+  assert.equal(result.details?.sources.find(c => c.label === "website / alpha.example")?.rawVisits, 1);
+  assert.deepEqual(result.details?.sources.find(c => c.label === "website / beta.example")?.total, { visits: 1, started: 1, timeSelected: 1, created: 0 });
+  assert.equal(result.details?.sources.find(c => c.label === "website / Ostatní / skryto")?.rawVisits, 2);
 });
