@@ -889,7 +889,7 @@ async function collectDashboardAnalytics(reportDate: string): Promise<DashboardA
     if (availabilityDiagnostics.coverageStatus === "partial" || availabilityDiagnostics.coverageStatus === "unavailable") {
       reportingMessages.push("Diagnostika výběru termínu je částečná nebo dočasně nedostupná.");
     }
-    const hasAnyReport = [visitsAvailable, bookingGoal !== null, pageUrls !== null, bookingEventsAvailable, sourcesAvailable].some(Boolean);
+    const hasAnyReport = [visitsAvailable, bookingGoal !== null, pageUrls !== null, bookingEventsAvailable, sourcesAvailable, marketingDiagnostics.rawVisits !== null].some(Boolean);
 
     return {
       bookingGoalAvailable: bookingGoal !== null,
