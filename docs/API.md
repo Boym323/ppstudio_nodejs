@@ -250,6 +250,24 @@ Vysvětlení polí:
 Implementace:
 - [src/app/api/admin/analytics/route.ts](../src/app/api/admin/analytics/route.ts#L1)
 
+## `GET /api/admin/analytics/marketing?days=7`
+
+Samostatný historický report načítaný až na vyžádání. Vyžaduje session role `OWNER` nebo `SALON`; odpověď má `Cache-Control: private, no-store`. Parametr `days` musí být právě jednou uvedené `7` nebo `30`. Nepovoluje libovolné segmenty, datum ani rozsah. `403` bez oprávnění, `400` neplatné období, `503` neočekávaná chyba, `200` strukturovaný report včetně označeného výpadku dat.
+
+```json
+{
+  "days": 7,
+  "startDate": "2026-12-09",
+  "endDate": "2026-12-15",
+  "status": "ok",
+  "totals": { "label": "Celkem", "rawVisits": 20, "filteredVisits": 18, "started": 7, "timeSelected": 5, "created": 2 },
+  "campaigns": [],
+  "sources": [{ "label": "Přímý vstup", "rawVisits": 20, "filteredVisits": 18, "started": 7, "timeSelected": 5, "created": 2 }]
+}
+```
+
+Datum je inkluzivní a používá poslední ukončené pražské dny. `totals`, `campaigns`, `sources` jsou `null` při neověřené úplnosti; `[]` je platný prázdný rozpad. `status=partial` zachovává validní celkové počty, ale nejméně jeden rozpad není ověřen; `status=error` znamená nedostupné celkové počty. Události jsou nezávislé počty návštěv ve filtrované kohortě, nikoli sekvenční funnel ani počet osob. Historické zahájení zahrnuje starší pasivní předvyplnění. Výsledky kampaní jsou pro všechny vstupní stránky, ne pouze `/rezervace`. Nefiltrované a filtrované počty i jejich rozpady se kontrolují proti `VisitsSummary.get`; žádné Live záznamy, hodnoty MTM, IP nebo tokeny se nevracejí. Podrobnosti viz `docs/CONVERSION_OPTIMIZATION.md`.
+
 ## Interní Admin API
 
 Následující endpointy jsou aktivně používané admin UI, ale jejich kontrakt je internější než u čistě veřejných integračních route. Dokumentujeme je proto hlavně kvůli bezpečné údržbě a provozu.
