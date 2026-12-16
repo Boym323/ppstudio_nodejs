@@ -75,6 +75,9 @@ export type DashboardAnalytics = {
 
 const BOOKING_GOAL_ID = "1";
 const BOOKING_EVENT_CATEGORY = "Rezervace";
+// Conservative, visit-scoped heuristic: exclude only the observed Meta/Linux combination.
+// A comma is Matomo OR; a semicolon is AND. The provider name itself must be escaped.
+const DASHBOARD_TRAFFIC_SEGMENT = `provider!=${encodeURIComponent("Facebook, Inc.")},operatingSystemCode!=LIN`;
 const DASHBOARD_ANALYTICS_PERIOD_LABEL = "Dnes";
 const MATOMO_REQUEST_TIMEOUT_MS = 2_500;
 const MATOMO_REPORT_TIMEOUT_MS = 5_000;
@@ -225,6 +228,8 @@ function buildMatomoApiUrl(
       apiUrl.searchParams.set(key, value);
     }
 
+    const reportSegment = extraSearchParams?.segment;
+    apiUrl.searchParams.set("segment", reportSegment ? `${DASHBOARD_TRAFFIC_SEGMENT};${reportSegment}` : DASHBOARD_TRAFFIC_SEGMENT);
     apiUrl.searchParams.set("date", reportDate);
     return apiUrl;
   } catch (error) {
@@ -243,7 +248,9 @@ function toFiniteNumber(value: unknown) {
 }
 
 function toFinitePercent(value: unknown) {
-  return toFiniteNumber(typeof value === "string" ? value.replace(/\s*%$/, "") : value);
+  if (typeof value !== "string") return toFiniteNumber(value);
+  const normalized = value.replace(/\s*%$/, "").trim();
+  return toFiniteNumber(/^\d+,\d+$/.test(normalized) ? normalized.replace(",", ".") : normalized);
 }
 
 function isMatomoApiErrorPayload(value: unknown): value is MatomoApiErrorPayload {
@@ -879,7 +886,7 @@ const getCachedDashboardAnalytics = unstable_cache(
     if (report.reportingStatus === "error") throw new MatomoUnavailableReportError();
     return report;
   },
-  ["matomo-dashboard-report-v5"],
+  ["matomo-dashboard-report-v6"],
   { revalidate: MATOMO_REVALIDATE_SECONDS },
 );
 
