@@ -55,7 +55,7 @@ test("registr obsahuje jednoznačná reklamní ID, schválené popisky a konzist
 test("reklamní atribuce používá první stránku, deduplikuje události a sdílí denní filtr", () => {
   const visits = [
     visit([page(tagged(skin, "/sluzby")), start, time, time, created, created, page(tagged(voucher, "/vouchery"))]),
-    visit([page(tagged(voucher, "/vouchery")), start], { referrerName: "ppstudio_meta_vouchery" }),
+    visit([page(tagged(voucher, "/vouchery")), start], { referrerName: "ppstudio_meta_vouchery", provider: "Facebook, Inc." }),
     visit([page(tagged(story, "/vouchery")), created], { referrerName: "ppstudio_meta_vouchery" }),
     visit([page(tagged(skin)), start, created], { provider: "Facebook, Inc.", operatingSystemCode: "LIN" }),
     visit([page("/"), start], { referrerType: "direct", referrerName: "" }),
@@ -96,6 +96,9 @@ test("neúplná, cizí a nekonzistentní ID se nepropíší jako reklama", () =>
     [visit([page(tagged(skin, "/", { mtm_adset: voucher.adsetId }))]), "mismatch"],
     [visit([page(tagged(skin, "/", { mtm_cid: voucher.campaignId }))]), "mismatch"],
     [visit([page(tagged(skin, "/", { mtm_medium: "email" }))]), "incomplete"],
+    [visit([page(tagged(skin, "/", { mtm_source: "tiktok" }))]), "incomplete"],
+    [visit([page(tagged(skin) + "&mtm_source=ig")]), "incomplete"],
+    [visit([page("/?mtm_medium=paid_social&mtm_source=%7B%7Bsite_source_name%7D%7D")], { referrerName: "unknown_campaign" }), "missing"],
     [visit([page("https://other.example/?mtm_medium=paid_social"), page(tagged(skin))]), "missing"],
     [visit([page(tagged(skin))], { referrerType: "direct", referrerName: "" }), "incomplete"],
   ] as const;
