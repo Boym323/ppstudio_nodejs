@@ -16,6 +16,11 @@ const ID = /^120\d{15}$/;
 const keys = ["mtm_cid", "mtm_adset", "mtm_ad"] as const;
 const isMacro = (value: string) => /\{\{|%7b%7b/i.test(value);
 const metaSources = new Set(["fb", "ig", "msg", "an", "meta", "facebook", "instagram", "messenger", "audience_network"]);
+function isMetaSource(value: string) {
+  const name = value.toLowerCase();
+  return metaSources.has(name) || name === "{{site_source_name}}" ||
+    /^(?:www\.|m\.|l\.|lm\.)?(?:facebook|instagram)\.com$/.test(name);
+}
 const emptyCounts = (): MetaAdCounts => ({ visits: 0, started: 0, timeSelected: 0, created: 0 });
 function landingUrl(actions: Row[]): URL | null {
   // First recorded pageview only. Do not select a later page if the first
@@ -37,11 +42,12 @@ export function resolveMetaAd(visit: MetaAttributionVisit): Resolution {
   const ids = keys.map(key => url?.searchParams.getAll(key) ?? []);
   const hasId = ids.some(values => values.length > 0);
   // Meta candidates are a diagnostic cohort, not proof of an authentic ad click.
-  const taggedCandidate = media.includes("paid_social") && (hasId || sources.some(source => metaSources.has(source.toLowerCase())));
+  const taggedCandidate = media.includes("paid_social") && (hasId || sources.some(isMetaSource));
   if (!knownCampaign && !taggedCandidate) return { kind: "outside" };
   if (ids.flat().some(isMacro)) return { kind: "unassigned", reason: "macro" };
   if (!hasId) return { kind: "unassigned", reason: "missing" };
-  if (media.length !== 1 || media[0] !== "paid_social" || ids.some(values => values.length !== 1 || !ID.test(values[0]))) {
+  if (media.length !== 1 || media[0] !== "paid_social" || sources.length > 1 ||
+      (sources.length === 1 && !isMetaSource(sources[0])) || ids.some(values => values.length !== 1 || !ID.test(values[0]))) {
     return { kind: "unassigned", reason: "incomplete" };
   }
   const [campaignId, adsetId, adId] = ids.map(values => values[0]);
