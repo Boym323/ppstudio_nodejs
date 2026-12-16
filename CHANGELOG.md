@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+- Denní marketingová analytika rozlišuje reklamní kampaně, sestavy a reklamy Meta podle ověřené trojice MTM identifikátorů; zobrazuje také pokrytí a důvody nepřiřazení. Nevymýšlí atribuci pro staré nebo neúplné odkazy.
+
 - Výhradně Matomo zachovává vymezená číselná ID kampaní, sad a reklam Meta v označených paid_social odkazech; Google Ads tyto identifikátory ani makra nepřebírá do explicitního page_path. Běžná ochrana osobních údajů zůstává zachována.
 
 - Marketingový přehled započítává výsledky kampaní i při vstupu přes katalog, homepage či jinou stránku, zobrazuje zahájení a výběr času podle zdrojů a odlišuje validované webové domény. Neznámé názvy kampaní se v administraci nezobrazují jednotlivě.
