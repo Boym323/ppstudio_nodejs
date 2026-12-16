@@ -6,6 +6,11 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Zabezpečení
+
+- Next.js 16.5.2 opravuje zveřejněné bezpečnostní zranitelnosti ve směrování App Routeru, Server Actions, middleware a optimalizaci obrázků.
+- Zranitelné tranzitivní verze semver byly aktualizovány na opravená vydání; odstraněno riziko ReDoS při parsování rozsahů verzí.
+
 - Výhradně Matomo zachovává vymezená číselná ID kampaní, sad a reklam Meta v označených paid_social odkazech; Google Ads tyto identifikátory ani makra nepřebírá do explicitního page_path. Běžná ochrana osobních údajů zůstává zachována.
 
 - Marketingový přehled započítává výsledky kampaní i při vstupu přes katalog, homepage či jinou stránku, zobrazuje zahájení a výběr času podle zdrojů a odlišuje validované webové domény. Neznámé názvy kampaní se v administraci nezobrazují jednotlivě.
