@@ -7,6 +7,8 @@ export type MarketingDiagnostics = {
   details: {
     campaigns: Array<{ label: string; rawVisits: number; filteredVisits: number; unresolvedVisits: number; direct: Counts; detail: Counts }>;
     tags: Array<{ key: string; visits: number; unresolved: number }>;
+    sources: Array<{ label: string; rawVisits: number; filteredVisits: number }>;
+    detailClicks: Array<{ label: string; visits: number; reservationClicked: number }>;
     ctas: Array<{ label: string; visits: number; timeSelected: number; created: number }>;
   } | null;
 };
@@ -36,6 +38,8 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
   const tags = MTM_KEYS.map(key => ({ key, visits: 0, unresolved: 0 }));
   const campaigns = new Map<string, NonNullable<MarketingDiagnostics["details"]>["campaigns"][number]>();
   const ctas = new Map<string, NonNullable<MarketingDiagnostics["details"]>["ctas"][number]>();
+  const sources = new Map<string, NonNullable<MarketingDiagnostics["details"]>["sources"][number]>();
+  const detailClicks = new Map<string, NonNullable<MarketingDiagnostics["details"]>["detailClicks"][number]>();
   for (const visit of visits) {
     const urls = visit.actionDetails.filter(a => a.type === "action").map(a => safeUrl(a.url)).filter((u): u is URL => u !== null);
     let unresolved = false;
@@ -45,6 +49,12 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
       if (values.some(value => /\{\{|%7b%7b/i.test(value))) { tag.unresolved++; unresolved = true; }
     }
     const excluded = isExcluded(visit);
+    const sourceType = ["campaign", "social", "socialnetwork", "search", "searchengine", "website", "direct"].includes(visit.referrerType.toLowerCase()) ? visit.referrerType.toLowerCase() : "other";
+    const sourceLabel = sourceType === "direct" ? "direct" : `${sourceType} / ${safeCampaign(visit.referrerName)}`;
+    const source = sources.get(sourceLabel) ?? { label: sourceLabel, rawVisits: 0, filteredVisits: 0 };
+    source.rawVisits++;
+    if (!excluded) source.filteredVisits++;
+    sources.set(sourceLabel, source);
     const actions = visit.actionDetails;
     const time = actions.some(a => a.eventAction === "Čas vybrán" && actionSlug(a));
     const created = actions.some(a => a.eventAction === "Vytvořena" && actionSlug(a));
@@ -63,12 +73,18 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
     }
     if (excluded) continue;
     const seen = new Map<string, { slug: string | null; time: boolean; created: boolean }>();
+    const detailSeen = new Map<string, { slug: string; reservationClicked: boolean }>();
     for (const action of actions) {
-      if (action.type === "event" && action.eventCategory === "CTA" && action.eventAction === "Rezervace klik" && typeof action.eventName === "string") {
+      if (action.type === "event" && action.eventCategory === "CTA" && (action.eventAction === "Rezervace klik" || action.eventAction === "Detail služby klik") && typeof action.eventName === "string") {
         const parts = action.eventName.split(" | ");
         if (parts.length < 2 || parts.length > 3 || !/^[a-zA-ZÀ-ž0-9 _-]{1,40}$/.test(parts[0]) || !/^[a-zA-ZÀ-ž0-9 _-]{1,40}$/.test(parts[1]) || (parts.length === 3 && !slug.test(parts[2]))) continue;
         const label = parts.join(" | ");
-        if (!seen.has(label)) seen.set(label, { slug: parts[2] ?? null, time: false, created: false });
+        if (action.eventAction === "Detail služby klik") {
+          if (parts[2] && !detailSeen.has(label)) detailSeen.set(label, { slug: parts[2], reservationClicked: false });
+        } else {
+          if (!seen.has(label)) seen.set(label, { slug: parts[2] ?? null, time: false, created: false });
+          for (const entry of detailSeen.values()) if (entry.slug === parts[2]) entry.reservationClicked = true;
+        }
       }
       const service = actionSlug(action);
       if (!service) continue;
@@ -78,6 +94,12 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
         if (action.eventAction === "Vytvořena") entry.created = true;
       }
     }
+    for (const [label, entry] of detailSeen) {
+      const row = detailClicks.get(label) ?? { label, visits: 0, reservationClicked: 0 };
+      row.visits++;
+      if (entry.reservationClicked) row.reservationClicked++;
+      detailClicks.set(label, row);
+    }
     for (const [label, entry] of seen) {
       const row = ctas.get(label) ?? { label, visits: 0, timeSelected: 0, created: 0 };
       row.visits++;
@@ -86,5 +108,5 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
       ctas.set(label, row);
     }
   }
-  return { rawVisits, excludedVisits, details: { campaigns: [...campaigns.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), tags, ctas: [...ctas.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)) } };
+  return { rawVisits, excludedVisits, details: { sources: [...sources.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), detailClicks: [...detailClicks.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)), campaigns: [...campaigns.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), tags, ctas: [...ctas.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)) } };
 }
