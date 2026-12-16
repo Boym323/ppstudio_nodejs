@@ -329,6 +329,7 @@ export function AnalyticsWidget({
                 {state.data.reportingMessage || "Některé údaje o rezervacích mohou být neúplné."}
               </div>
             ) : null}
+            <p className="text-xs leading-5 text-white/52">Přehled vylučuje podezřelé návštěvy ze sítě Facebook, Inc. s Linuxem. Jde o odhad, nikoli spolehlivou identifikaci robotů; úplná data zůstávají v Matomu.</p>
             <div className="grid grid-cols-3 gap-2">
               <AnalyticsMetric label="návštěv" value={getAnalyticsMetricDisplay(state.data.visits, state.data.visitsAvailable !== false)} />
               <AnalyticsMetric label="konverze cíle" value={getAnalyticsMetricDisplay(state.data.conversions, state.data.bookingGoalAvailable !== false)} />
@@ -355,6 +356,8 @@ export function AnalyticsWidget({
                     Počty jsou nezávislé agregáty, nikoli průchod stejných návštěv jednotlivými kroky.
                     Z jejich rozdílů nelze určit, kolik lidí rezervaci opustilo. Zobrazení stránky se mohou
                     při jedné návštěvě opakovat; ostatní řádky počítají návštěvy s danou událostí.
+                    Služba zahrnuje i předvyplnění z odkazu; v historických datech mohlo samotné předvyplnění
+                    znamenat také zahájení rezervace. Nově zahájení vyžaduje interakci v rezervačním toku.
                   </p>
                   <div className="grid gap-2">
                     <AnalyticsRow
@@ -364,7 +367,7 @@ export function AnalyticsWidget({
                     {state.data.bookingEventsAvailable !== false && (
                       <>
                         <AnalyticsRow label="Rezervace zahájena" value={state.data.bookingActivity.started} />
-                        <AnalyticsRow label="Služba vybrána" value={state.data.bookingActivity.service} />
+                        <AnalyticsRow label="Služba zvolena nebo předvyplněna" value={state.data.bookingActivity.service} />
                         <AnalyticsRow label="Čas vybrán" value={state.data.bookingActivity.term} />
                         <AnalyticsRow label="Kontakt zahájen" value={state.data.bookingActivity.contact} />
                         <AnalyticsRow label="Odeslána rezervace" value={state.data.bookingActivity.submitted} />
