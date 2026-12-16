@@ -1,10 +1,13 @@
 // Only aggregate, non-personal marketing diagnostics leave the reporting layer.
+import { summarizeMetaAdAttribution } from "./meta-ad-attribution";
+import type { MetaAdAttribution } from "./meta-ad-attribution-contract";
 export const MTM_KEYS = ["mtm_campaign", "mtm_source", "mtm_medium", "mtm_content", "mtm_placement", "mtm_cid", "mtm_adset", "mtm_ad"] as const;
 type Counts = { visits: number; started: number; timeSelected: number; created: number };
 export type MarketingDiagnostics = {
   rawVisits: number | null;
   excludedVisits: number | null;
   details: {
+    metaAds?: MetaAdAttribution;
     campaigns: Array<{ label: string; rawVisits: number; filteredVisits: number; unresolvedVisits: number; total: Counts; direct: Counts; detail: Counts; other: Counts }>;
     tags: Array<{ key: string; visits: number; unresolved: number }>;
     sources: Array<{ label: string; rawVisits: number; filteredVisits: number; total: Counts }>;
@@ -61,6 +64,15 @@ function actionSlug(action: Row) {
   if (action.eventAction !== "Čas vybrán") return null;
   return action.eventName.match(/^\d{4}-\d{2}-\d{2} \| \d{2}:\d{2}–\d{2}:\d{2} \| ([a-z0-9]+(?:-[a-z0-9]+)*)(?: \| \d+min)?$/)?.[1] ?? null;
 }
+function getMarketingVisitSignals(visit: MarketingVisit) {
+  const actions = visit.actionDetails;
+  return {
+    started: actions.some(a => a.type === "event" && a.eventCategory === "Rezervace" && a.eventAction === "Rezervace zahájena"),
+    time: actions.some(a => a.eventAction === "Čas vybrán" && actionSlug(a)),
+    created: actions.some(a => a.eventAction === "Vytvořena" && actionSlug(a)),
+  };
+}
+
 export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFiltered: number | null): MarketingDiagnostics {
   const rawVisits = visits.length;
   const isExcluded = (visit: MarketingVisit) => visit.provider === "Facebook, Inc." && visit.operatingSystemCode === "LIN";
@@ -84,9 +96,7 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
     const sourceLabel = sourceType === "direct" ? "direct" : `${sourceType} / ${sourceName(sourceType, visit.referrerName)}`;
     const source = sources.get(sourceLabel) ?? { label: sourceLabel, rawVisits: 0, filteredVisits: 0, total: counts() };
     const actions = visit.actionDetails;
-    const started = actions.some(a => a.type === "event" && a.eventCategory === "Rezervace" && a.eventAction === "Rezervace zahájena");
-    const time = actions.some(a => a.eventAction === "Čas vybrán" && actionSlug(a));
-    const created = actions.some(a => a.eventAction === "Vytvořena" && actionSlug(a));
+    const { started, time, created } = getMarketingVisitSignals(visit);
     source.rawVisits++;
     if (!excluded) { source.filteredVisits++; addVisit(source.total, started, time, created); }
     sources.set(sourceLabel, source);
@@ -141,5 +151,5 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
       ctas.set(label, row);
     }
   }
-  return { rawVisits, excludedVisits, details: { sources: [...sources.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), detailClicks: [...detailClicks.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)), campaigns: [...campaigns.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), tags, ctas: [...ctas.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)) } };
+  return { rawVisits, excludedVisits, details: { metaAds: summarizeMetaAdAttribution(visits, getMarketingVisitSignals), sources: [...sources.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), detailClicks: [...detailClicks.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)), campaigns: [...campaigns.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), tags, ctas: [...ctas.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)) } };
 }
