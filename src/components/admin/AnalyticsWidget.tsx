@@ -80,9 +80,10 @@ function isMarketingDiagnostics(value: unknown): value is MarketingDiagnostics {
   if (!row(value) || !["rawVisits", "excludedVisits"].every(k => value[k] === null || count(value[k]))) return false;
   const details = value.details;
   if (details === null) return true;
+  const counts = (v: unknown) => fields(v, ["visits", "started", "timeSelected", "created"]);
   return row(details)
-    && Array.isArray(details.campaigns) && details.campaigns.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits","unresolvedVisits"]) && fields(c.direct, ["visits","timeSelected","created"]) && fields(c.detail, ["visits","timeSelected","created"]))
-    && Array.isArray(details.sources) && details.sources.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits"]))
+    && Array.isArray(details.campaigns) && details.campaigns.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits","unresolvedVisits"]) && counts(c.total) && counts(c.direct) && counts(c.detail) && counts(c.other))
+    && Array.isArray(details.sources) && details.sources.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits"]) && counts(c.total))
     && Array.isArray(details.detailClicks) && details.detailClicks.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","reservationClicked"]))
     && Array.isArray(details.tags) && details.tags.every(t => row(t) && typeof t.key === "string" && fields(t, ["visits","unresolved"]))
     && Array.isArray(details.ctas) && details.ctas.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","timeSelected","created"]));
@@ -474,14 +475,18 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
       <p className="text-sm font-medium text-white">Marketingová diagnostika</p>
       {data.details === null ? <p className="text-xs text-white/60">Úplnost podrobné diagnostiky nebylo možné ověřit.</p> : (
         <>
-          <p className="text-xs font-medium text-white">Zdroje (všechny / po filtraci)</p>
-          {data.details.sources.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.rawVisits} / {c.filteredVisits}</p>)}
-          <p className="text-xs text-white/60">Kampaně: všechny / po filtraci / s nerozbalenou MTM značkou. Cesty: návštěvy / výběr času / vytvoření rezervace po filtraci.</p>
+          <p className="text-xs font-medium text-white">Výsledky kampaní – všechny vstupní stránky</p>
+          <p className="text-xs text-white/60">Návštěvy po filtraci / zahájení / výběr času / vytvoření. Jde o nezávislé počty návštěv s událostí, nikoliv sekvenční funnel. Starší zahájení zahrnuje i pasivní předvyplnění.</p>
+          <MarketingTable rows={data.details.campaigns.map(c => ({ label: c.label, rawVisits: c.rawVisits, total: c.total }))} />
+          <p className="text-xs font-medium text-white">Výsledky zdrojů</p>
+          <MarketingTable rows={data.details.sources} />
+          <p className="text-xs text-white/60">Kampaně: všechny / po filtraci / s nerozbalenou MTM značkou. Cesty: návštěvy / zahájení / výběr času / vytvoření rezervace po filtraci. Neznámé názvy kampaní jsou skryty pouze v tomto přehledu; úplné názvy jsou v Matomu.</p>
           {data.details.campaigns.map(c => (
             <div key={c.label} className="rounded-lg border border-white/8 p-2 text-xs text-white/72 break-words">
               <p className="font-medium">{c.label}: {c.rawVisits} / {c.filteredVisits} / {c.unresolvedVisits}</p>
-              <p>Přímý vstup do rezervace: {c.direct.visits} / {c.direct.timeSelected} / {c.direct.created}</p>
-              <p>Vstup na detail služby: {c.detail.visits} / {c.detail.timeSelected} / {c.detail.created}</p>
+              <p>Přímý vstup do rezervace: {c.direct.visits} / {c.direct.started} / {c.direct.timeSelected} / {c.direct.created}</p>
+              <p>Vstup na detail služby: {c.detail.visits} / {c.detail.started} / {c.detail.timeSelected} / {c.detail.created}</p>
+              <p>Ostatní vstupy: {c.other.visits} / {c.other.started} / {c.other.timeSelected} / {c.other.created}</p>
             </div>
           ))}
           <p className="text-xs font-medium text-white">MTM v dostupných URL (všechny návštěvy / nerozbalené)</p>
@@ -494,6 +499,20 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
           {data.details.ctas.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.visits} / {c.timeSelected} / {c.created}{c.visits > 0 ? " · " + formatPercent(100 * c.created / c.visits) : ""}</p>)}
         </>
       )}
+    </div>
+  );
+}
+
+function MarketingTable({ rows }: { rows: Array<{ label: string; rawVisits: number; total: { visits: number; started: number; timeSelected: number; created: number } }> }) {
+  if (rows.length === 0) return <p className="text-xs text-white/60">Zatím bez návštěv.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-xs text-white/72">
+        <thead><tr className="border-b border-white/10"><th scope="col" className="p-1">Zdroj</th><th scope="col" className="p-1">Celkem</th><th scope="col" className="p-1">Po filtraci</th><th scope="col" className="p-1">Zahájeno</th><th scope="col" className="p-1">Čas</th><th scope="col" className="p-1">Vytvořeno</th></tr></thead>
+        <tbody>{rows.map(row => (
+          <tr key={row.label} className="border-b border-white/8"><th scope="row" className="p-1 font-normal break-all">{row.label}</th><td className="p-1 tabular-nums">{row.rawVisits}</td><td className="p-1 tabular-nums">{row.total.visits}</td><td className="p-1 tabular-nums">{row.total.started}</td><td className="p-1 tabular-nums">{row.total.timeSelected}</td><td className="p-1 tabular-nums">{row.total.created}</td></tr>
+        ))}</tbody>
+      </table>
     </div>
   );
 }
