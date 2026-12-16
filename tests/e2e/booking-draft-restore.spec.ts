@@ -25,7 +25,11 @@ test.describe("obnova rozpracované rezervace v prohlížeči", () => {
     await expect(page.locator('input[name="slotId"]')).not.toHaveValue("");
     const originalSlotId = await page.locator('input[name="slotId"]').inputValue();
 
-    await page.getByLabel("Jméno a příjmení").fill(fixture.clientName);
+    const fullNameInput = page.getByLabel("Jméno a příjmení");
+    // Výběr termínu může po scrollu dokončit odložený focus až po animaci.
+    // Nezačínejme vyplňovat kontakt, dokud fokus nepřevezme slíbené pole jména.
+    await expect(fullNameInput).toBeFocused();
+    await fullNameInput.fill(fixture.clientName);
     await page.getByRole("textbox", { name: "E-mail" }).fill(fixture.clientEmail);
     await page.getByRole("textbox", { name: "Telefon" }).fill("+420 777 000 000");
 
