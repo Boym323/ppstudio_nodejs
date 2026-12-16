@@ -28,7 +28,30 @@
 
 Administrace načítá na vyžádání posledních 7 nebo 30 celých kalendářních dní v Europe/Prague; dnešek není součástí intervalů, protože ještě není ukončený. Denní přehled zůstává beze změny včetně MTM a CTA. Historický report zahrnuje všechny vstupní stránky a používá agregované `VisitsSummary.get` a reporty `Referrers` v režimu `period=range`; nejde o vzorek Live ani součet unikátních osob. Pro každou z pěti kohort (raw, filtrovaná, zahájení, čas, vytvoření) ověří nadřazený součet návštěv, součet kanálů a součet příslušného rozpadu kampaní nebo pojmenovaných zdrojů. Neúplný rozpad vrací `null`, nikoli nulu; při chybě nebo nesouladu celkových počtů je celý historický report nedostupný. Historické zahájení může zahrnovat pasivní předvyplnění a jednotlivé kroky nejsou sekvenční funnel. Podíl vytvoření = návštěvy s událostí Vytvořena / filtrované návštěvy; nejde o počet rezervací ani přímo o cíl 1. Názvy kampaní používají stejný explicitní seznam jako denní report. Zdroje zahrnují kanály, pojmenované vyhledávače, sociální sítě a validované odkazující domény; kampaně jsou v tabulce zdrojů jedním kanálem a v samostatné tabulce podrobně, nesčítat obě tabulky. Při nulovém jmenovateli se procento nezobrazuje.
 
-Na vyžádání se volá oddělené admin API, nejvýše 30 agregovaných požadavků v šesti vlnách po pěti, jednotlivý požadavek nejvýše 2,5 s a rozpočet reportu 12 s. Pětiminutová cache agregátů podle konfigurace a pevného rozsahu neobsahuje URL návštěv, ID nebo autentizační token; částečný report je explicitně označen. Celkový výpadek se necachuje. Den ani algoritmus rezervací nejsou tímto reportem ovlivněny. Dlouhodobý trend po dnech, vlastní interval, porovnání s předchozím intervalem a výsledky jednotlivých reklam nejsou součástí této etapy; reklamní ID řeší #183.
+Na vyžádání se volá oddělené admin API, nejvýše 30 agregovaných požadavků v šesti vlnách po pěti, jednotlivý požadavek nejvýše 2,5 s a rozpočet reportu 12 s. Po první vlně pěti souhrnů se ověří jejich úplnost a vzájemné meze; při chybě se dalších 25 dotazů neodesílá. Pětiminutová procesová cache (nejvýše 8 úplných výsledků) je klíčovaná otiskem konfigurace a pevným rozsahem, neobsahuje URL návštěv, ID ani autentizační token. Pouze `ok` obnoví cache; `partial` a `error` se vrátí bez uložení a lze je hned znovu načíst. Předchozí kompletní výsledek se nepřepisuje neúplným; po expiraci se ale starý report nevydává jako aktuální. Souběžné požadavky stejného klíče sdílejí jeden běh v rámci procesu. Cache není sdílená mezi procesy a po restartu je prázdná. Den ani algoritmus rezervací nejsou tímto reportem ovlivněny. Dlouhodobý trend po dnech, vlastní interval, porovnání s předchozím intervalem a výsledky jednotlivých reklam nejsou součástí této etapy; reklamní ID řeší #183.
+
+### Provozní akceptace historického reportu
+
+Po nasazení kandidáta do izolovaného DEV/staging s oprávněným read-only Matomo reportingem otevřít přihlášenou administraci. Nepouštět testovací rezervace na produkci. V konzoli prohlížeče lze změřit autorizovaný endpoint bez kopírování session nebo API tokenu:
+
+```js
+for (const days of [7, 30]) {
+  for (const attempt of [1, 2]) {
+    const start = performance.now();
+    const response = await fetch('/api/admin/analytics/marketing?days=' + days, { cache: 'no-store' });
+    const data = await response.json();
+    console.log({
+      days, attempt, elapsedMs: Math.round(performance.now() - start),
+      http: response.status, status: data.status,
+      startDate: data.startDate, endDate: data.endDate, totals: data.totals,
+      campaignsAvailable: Array.isArray(data.campaigns),
+      sourcesAvailable: Array.isArray(data.sources),
+    });
+  }
+}
+```
+
+První načtení měřit s prázdnou či přirozeně expirovanou aplikační cache (nejde nutně o studenou archivaci Matomo), druhé ihned. Očekávat HTTP 200, status ok, shodu s agregáty Matomo pro tentýž rozsah/segment, úplné kampaně a zdroje, první v rozpočtu 12 s plus HTTP režie a opakované výrazně rychlejší. Přesná data a latence zapsat do DokuWiki. Při partial/error ověřit okamžitou možnost nového pokusu, bez vynucení výpadku produkčního Matoma. Ověřit i denní widget, neautorizovaný 403 a neplatné období 400. Datum skutečného nasazení změny zahájení zaznamenat; porovnávat celé dny před a po něm odděleně a ověřit nové `Služba předvyplněna` versus historické `Služba vybrána | předvybraná`. Samotná absence nové události neprokazuje starou verzi. Bez ověřeného přechodu nelze interpretovat trend zahájení jako změnu zákaznického chování. Tato akceptace zatím není provedena.
 
 ## Kampaň `homepage`
 
