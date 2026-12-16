@@ -29,14 +29,23 @@ export function isMetaAdAttribution(value: unknown): value is MetaAdAttribution 
     return count(visits) && count(started) && count(timeSelected) && count(created) &&
       visits <= v.rawVisits && started <= visits && timeSelected <= visits && created <= visits;
   };
-  function validRows(v: unknown, raw: number, filtered: number) {
+  function validRows(v: unknown, raw: number, filtered: number): v is MetaAdRow[] {
     return Array.isArray(v) && v.every(row) && new Set(v.map(r => r.label)).size === v.length &&
       v.reduce((sum, r) => sum + r.rawVisits, 0) === raw && v.reduce((sum, r) => sum + r.total.visits, 0) === filtered;
   }
-  return validRows(value.campaigns, assignedRaw, assignedFiltered) &&
-    validRows(value.adsets, assignedRaw, assignedFiltered) &&
-    validRows(value.ads, assignedRaw, assignedFiltered) &&
-    validRows(value.unassigned, rawVisits - assignedRaw, filteredVisits - assignedFiltered) &&
-    Array.isArray(value.unassigned) && value.unassigned.every(r => Object.prototype.hasOwnProperty.call(META_ATTRIBUTION_REASONS, r.reason) && r.label === META_ATTRIBUTION_REASONS[r.reason as MetaAttributionReason]) &&
-    new Set(value.unassigned.map(r => r.reason)).size === value.unassigned.length;
+  if (!validRows(value.campaigns, assignedRaw, assignedFiltered) ||
+      !validRows(value.adsets, assignedRaw, assignedFiltered) ||
+      !validRows(value.ads, assignedRaw, assignedFiltered) ||
+      !validRows(value.unassigned, rawVisits - assignedRaw, filteredVisits - assignedFiltered)) return false;
+  const unassigned = value.unassigned;
+  if (!unassigned.every(r => {
+    const reason = (r as Record<string, unknown>).reason;
+    return typeof reason === "string" && Object.prototype.hasOwnProperty.call(META_ATTRIBUTION_REASONS, reason)
+      && r.label === META_ATTRIBUTION_REASONS[reason as MetaAttributionReason];
+  })) return false;
+  for (const key of ["started", "timeSelected", "created"] as const) {
+    const total = (rows: MetaAdRow[]) => rows.reduce((sum, r) => sum + r.total[key], 0);
+    if (total(value.campaigns) !== total(value.adsets) || total(value.campaigns) !== total(value.ads)) return false;
+  }
+  return true;
 }
