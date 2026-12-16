@@ -531,8 +531,14 @@ export async function deliverEmailLog(
     if (deliveryTransport !== configuredTransport) {
       const pausedAt = new Date();
       const paused = await prisma.emailLog.updateMany({
-        where: { id: emailLog.id, status: EmailLogStatus.PENDING, processingToken },
+        where: {
+          id: emailLog.id,
+          status: EmailLogStatus.PENDING,
+          processingToken,
+          attemptCount: { gt: 0 },
+        },
         data: {
+          attemptCount: { decrement: 1 },
           processingStartedAt: null,
           processingToken: null,
           nextAttemptAt: new Date(pausedAt.getTime() + 5 * 60 * 1000),

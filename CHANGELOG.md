@@ -32,6 +32,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Pozastavený e-mail při změně transportu už nespotřebuje retry pokus; kompenzace je podmíněna stále platným worker claimem a po obnovení transportu lze použít retry.
 - Plánovač připomínek neduplikuje automatický pokus během retry ani po terminálním výsledku v téže komunikační generaci; oprava kontaktu e-mailového incidentu přenáší revizi klienta a sloučení upravuje čekající e-mail pouze při skutečné změně jména.
 - Storno platby odmítá zastaralou revizi potvrzenou administrátorem, obnova konfliktovaného formuláře zachovává odškrtnuté checkboxy a PDF preflight kontroluje fonty podle identity PDF objektu.
 
