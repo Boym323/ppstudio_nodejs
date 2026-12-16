@@ -6,8 +6,9 @@ import { unstable_cache } from "next/cache";
 import { env } from "@/config/env";
 import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
 import { buildSourceRows, mapReferrerTypeLabel } from "./matomo-sources";
+import { createMarketingPeriodCache } from "./marketing-period-cache";
 import { summarizeMarketingVisits, type MarketingDiagnostics, type MarketingVisit } from "./marketing-diagnostics";
-import { getMarketingPeriodRange, MARKETING_METRICS, summarizeMarketingPeriod, type MarketingMetric, type MarketingPeriodDays, type MarketingPeriodRange, type MarketingPeriodReport, type MarketingScopePayload } from "./marketing-period";
+import { getMarketingPeriodRange, MARKETING_METRICS, summarizeMarketingPeriod, summarizeMarketingTotals, type MarketingMetric, type MarketingPeriodDays, type MarketingPeriodRange, type MarketingPeriodReport, type MarketingScopePayload } from "./marketing-period";
 
 export type MatomoVisits = { nb_visits: number };
 export type MatomoReferrer = { label: string; nb_visits: number; nb_conversions: number };
@@ -1012,21 +1013,14 @@ export async function collectMarketingPeriod(range: MarketingPeriodRange): Promi
         ...(segment ? { segment } : {}),
       }, deadlineAt, metric === "rawVisits");
     }));
+    if (key === "summary" && !summarizeMarketingTotals(payloads)) {
+      return { ...range, status: "error", totals: null, campaigns: null, sources: null };
+    }
   }
   return summarizeMarketingPeriod(range, payloads);
 }
 
-const getCachedMarketingPeriod = unstable_cache(
-  async (configurationFingerprint: string, range: MarketingPeriodRange) => {
-    void configurationFingerprint;
-    const report = await collectMarketingPeriod(range);
-    // Partial reports retain explicit nulls; a total failure is not cached.
-    if (report.status === "error") throw new MatomoUnavailableReportError();
-    return report;
-  },
-  ["matomo-marketing-period-v1"],
-  { revalidate: MATOMO_REVALIDATE_SECONDS },
-);
+const marketingPeriodCache = createMarketingPeriodCache({ ttlMs: MATOMO_REVALIDATE_SECONDS * 1000 });
 
 export async function getMarketingPeriodReport(days: MarketingPeriodDays, today = getPragueLocalDate(new Date())): Promise<MarketingPeriodReport> {
   const range = getMarketingPeriodRange(today, days);
@@ -1036,7 +1030,8 @@ export async function getMarketingPeriodReport(days: MarketingPeriodDays, today 
   if (process.env.NODE_ENV !== "production") return collectMarketingPeriod(range);
   const fingerprint = createHash("sha256").update(config.url + "\n" + config.siteId + "\n" + config.authToken).digest("hex");
   try {
-    return await getCachedMarketingPeriod(fingerprint, range);
+    const key = JSON.stringify([fingerprint, range.days, range.startDate, range.endDate]);
+    return await marketingPeriodCache.get(key, () => collectMarketingPeriod(range));
   } catch {
     // No repeated full report on cache or upstream failure.
     return unavailable;
