@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.48.1] - 2026-12-16
+
 ### Opraveno
 
 - Unit testy vždy používají izolované testovací prostředí a syntetickou konfiguraci Matomo i při spuštění na serveru s produkčním prostředím.
