@@ -1487,6 +1487,30 @@ test.describe("rezervační toky", () => {
     await clickUntilFocused(firstSlotButton, page.getByLabel("Jméno a příjmení"));
   });
 
+  test("Matomo measures campaign entry, catalog detail and booking CTA without passive start", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    const requests = await installMatomoRequestSpy(page);
+    await page.goto("/sluzby?mtm_campaign=e2e_campaign&mtm_source=ig&mtm_medium=paid_social&mtm_content=e2e_creative&mtm_placement=story");
+    await expect.poll(() => requests.some(({ params }) => !params.e_a && params.url?.includes("mtm_campaign=e2e_campaign") && params.url?.includes("mtm_source=ig") && params.url?.includes("mtm_medium=paid_social") && params.url?.includes("mtm_content=e2e_creative") && params.url?.includes("mtm_placement=story"))).toBe(true);
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { name: fixture.serviceName, exact: true }) });
+    await card.getByRole("link", { name: "Detail služby" }).click();
+    await expect(page).toHaveURL(new RegExp("/sluzby/" + fixture.serviceSlug + "$"));
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Detail služby klik").map(({ params }) => params.e_n))
+      .toEqual(["sluzby | karta | " + fixture.serviceSlug]);
+    await page.getByRole("link", { name: "Rezervovat službu" }).click();
+    await expect(page).toHaveURL(new RegExp("/rezervace\\?service=" + fixture.serviceSlug + "&source=service_detail$"));
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Rezervace klik").map(({ params }) => params.e_n))
+      .toEqual(["service_detail | hero | " + fixture.serviceSlug]);
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Služba předvyplněna").map(({ params }) => params.e_n))
+      .toEqual([fixture.serviceSlug]);
+    expect(requests.some(({ params }) => params.e_a === "Rezervace zahájena" || params.e_a === "Služba vybrána")).toBe(false);
+    await clickUntilFocused(page.getByRole("button", { name: /^Vybrat termín / }).first(), page.getByLabel("Jméno a příjmení"));
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Rezervace zahájena").map(({ params }) => params.e_n)).toEqual(["Detail služby"]);
+    await expect.poll(() => requests.some(({ params }) => params.e_a === "Čas vybrán" && params.e_n?.includes(fixture.serviceSlug))).toBe(true);
+    expect(requests.every(({ params }) => params._id === "e2e-visitor-id" && params.new_visit === undefined)).toBe(true);
+  });
+
   test("service detail CTA drives the Meta Pixel funnel through booking success", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);
