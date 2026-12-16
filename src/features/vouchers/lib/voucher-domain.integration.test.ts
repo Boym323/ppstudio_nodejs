@@ -311,6 +311,28 @@ describe("voucher domain", () => {
     }
   });
 
+  dbTest("createVoucher vrátí stejný výsledek při souběžném retry stejného idempotentního požadavku", async () => {
+    assert.ok(seed);
+    const context = seed;
+    const { prisma, createVoucher } = await loadModules();
+    const createRequestKey = randomUUID();
+    const input = {
+      type: VoucherType.VALUE,
+      ...baseVoucherMeta,
+      originalValueCzk: 1700,
+    };
+
+    const results = await Promise.all([
+      createVoucher(input, context.actorUserId, createRequestKey),
+      createVoucher(input, context.actorUserId, createRequestKey),
+      createVoucher(input, context.actorUserId, createRequestKey),
+    ]);
+
+    assert.equal(new Set(results.map((voucher) => voucher.id)).size, 1);
+    assert.equal(new Set(results.map((voucher) => voucher.code)).size, 1);
+    assert.equal(await prisma.voucher.count({ where: { createRequestKey } }), 1);
+  });
+
   dbTest("creates VALUE voucher with remaining value", async () => {
     assert.ok(seed);
     const context = seed;

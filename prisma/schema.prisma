@@ -251,12 +251,14 @@ model AdminUser {
   name                           String
   role                           AdminRole
   passwordHash                   String?
+  authVersion                    Int                       @default(0)
   isActive                       Boolean                   @default(true)
   invitedAt                      DateTime?
   lastLoginAt                    DateTime?
   createdAt                      DateTime                  @default(now())
   updatedAt                      DateTime                  @updatedAt
   inviteTokens                   AdminUserInviteToken[]
+  sessions                       AdminSession[]
   createdAvailabilitySlots       AvailabilitySlot[]        @relation("AvailabilitySlotCreatedBy")
   createdBookings                Booking[]                 @relation("BookingCreatedBy")
   bookingStatusHistoryItems      BookingStatusHistory[]    @relation("BookingStatusHistoryActor")
@@ -291,6 +293,19 @@ model AdminUser {
   publishedVoucherTemplates      VoucherTemplate[]         @relation("VoucherTemplatePublishedBy")
   inactivatedVoucherTemplates    VoucherTemplate[]         @relation("VoucherTemplateInactivatedBy")
   voucherTemplateAuditLogs       VoucherTemplateAuditLog[] @relation("VoucherTemplateAuditActor")
+}
+
+model AdminSession {
+  id                 String    @id @db.Uuid
+  userId             String
+  authVersion        Int
+  createdAt          DateTime  @default(now())
+  absoluteExpiresAt  DateTime
+  revokedAt          DateTime?
+  user               AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([absoluteExpiresAt])
 }
 
 model AdminUserAuditEvent {
@@ -653,6 +668,7 @@ model BookingPayment {
   voidedByUserId  String?
   voidReason      String?
   idempotencyKey  String?              @unique
+  createRequestFingerprint String?
   createdByUserId String?
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
@@ -670,6 +686,8 @@ model BookingPayment {
 model Voucher {
   id                      String              @id @default(cuid())
   code                    String              @unique
+  createRequestKey        String?             @unique
+  createRequestFingerprint String?
   type                    VoucherType
   templateKey             String              @default("classic-v1")
   templateId              String?
@@ -724,6 +742,8 @@ model Voucher {
 model VoucherPrintBatch {
   id                String                  @id @default(cuid())
   batchNumber       String                  @unique
+  createRequestKey  String?                 @unique
+  createRequestFingerprint String?
   templateKey       String
   templateId        String?
   quantity          Int
@@ -960,6 +980,9 @@ model EmailLog {
   subject                        String
   templateKey                    String
   payload                        Json?
+  deliverySnapshot               Json?
+  deliveryTransport              String?
+  deliveryFirstAttemptAt         DateTime?
   provider                       String?
   providerMessageId              String?
   trackingLastEvent              String?
@@ -1020,6 +1043,13 @@ model EmailProviderWebhookEvent {
   @@unique([provider, providerEventId])
   @@index([providerMessageId])
   @@index([receivedAt])
+  @@index([provider, outcome, processedAt])
+}
+
+model EmailWorkerHeartbeat {
+  id          String   @id
+  heartbeatAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model BookingSubmissionLog {
@@ -1110,6 +1140,7 @@ model SiteSettings {
   contactPhotoMediaId      String?
   homePortraitMediaId      String?
   aboutPortraitMediaId     String?
+  snapshotRevision         Int                     @default(1)
   updatedByUserId          String?
   createdAt                DateTime                @default(now())
   updatedAt                DateTime                @updatedAt

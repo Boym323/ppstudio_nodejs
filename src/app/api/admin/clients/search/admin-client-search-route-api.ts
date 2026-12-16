@@ -75,13 +75,14 @@ export function createAdminClientSearchRouteApi(deps?: {
           phone: true,
           internalNote: true,
           isActive: true,
+          updatedAt: true,
         },
       });
 
       return NextResponse.json(
         {
           status: "success",
-          clients: clients.map((client) => ({ ...client, email: client.email ?? "" })),
+          clients: clients.map((client) => ({ ...client, updatedAt: client.updatedAt.toISOString(), email: client.email ?? "" })),
         },
         { status: 200, headers: privateNoStoreHeaders },
       );

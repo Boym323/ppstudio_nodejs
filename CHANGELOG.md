@@ -6,14 +6,96 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
-### Přidáno
+## [3.46.0] - 2026-12-16
 
-- Matomo měří nabídku skutečně rezervovatelných časů podle služby a dne; opakované výběry stejné sady se deduplikují a viditelnost se potvrzuje na konkrétním tlačítku.
-- Administrativní analytika zobrazuje diagnostické počty návštěv i průniky výběru data či viditelné nabídky s výběrem času; pro období bez těchto událostí uvádí „Neměřeno“.
+### Zabezpečení
+
+- E-mailový worker pozastaví zmrazený požadavek při nesouladu s aktuálním transportem; režim `log` tak nemůže odeslat starý SMTP/Resend job. Migrační odstavení nejednoznačných pokusů zároveň rediguje akční URL a Next Image nezapisuje optimalizovaná média do diskové cache.
+
+- Produkční IP-based limity odmítnou citlivou operaci, pokud proxy neposkytne validní klientskou IP; normalizace sjednocuje zápis IPv6, diagnostika neukládá surovou adresu a výjimka pro přímý CI server vyžaduje `CI=true`.
+- Admin relace mají serverové ID s individuálním odhlášením; změna role, aktivity nebo hesla revokuje relace účtu a databázový výpadek autorizaci bezpečně odmítne.
+- Externí GitHub Actions jsou ve všech workflows připnuté k ověřeným upstream commitům; stávající verze, oprávnění a spouštěcí události zůstávají stejné.
+- Při načtení stránky ověření voucheru, administrace nebo URL s voucherem, tokenem či kontaktními údaji se nespouštějí externí analytická SDK; citlivá SPA navigace načtená SDK převede na plné načtení stránky dříve, než SDK uvidí cílovou URL.
+- Reportingové požadavky do Matoma posílají autentizační token v těle POST požadavku, nikoli v URL.
+
+- Integrační DB testy a příprava testovacích dat odmítají neizolovanou databázi a skutečný e-mailový transport; dílčí testy používají stejnou ochranu jako hlavní runner. Smoke test prvního nasazení voucherů používá vlastní dočasnou databázi a úložiště pro každý běh.
+
+- Neplatné, vypršené, použité nebo revokované rezervační odkazy již nepředávají údaje o rezervaci ani interní odkaz do administrace.
+
+- OWNER s chybějícím nebo neplatným hashem hesla se nezapočítává do ochrany posledního použitelného účtu; neznámý administrační scope je odmítnut.
+
+- Servisní importy a opravy vyžadují výslovné potvrzení cílové DB, mazání testovacích rezervací kontroluje finanční vazby a náhledy e-mailů ve výchozím stavu nic neodesílají.
+
+- Nahrávané obrázky se před zpracováním ověřují podle skutečného formátu, rozměrů a počtu snímků; rozměry jsou omezené na 12 000 px na stranu a 40 megapixelů a varianty vznikají postupně.
+
+- Veřejné originální i optimalizované obrázky nepoužívají dlouhodobou cache; audit úložiště zahrnuje i privátní soubory šablon voucherů a jejich obsah hashujeme streamem bez načítání celého souboru do paměti.
+
+- Diagnostika nekonzistentních voucherů nevypisuje jejich kódy; stránka ověření voucheru má hlavičky proti ukládání do cache, indexaci a předávání refereru.
 
 ### Opraveno
 
-- Diagnostika výběru termínu počítá skutečné průniky na úrovni veřejných návštěv z úplných stránkovaných dat Matomo Live, rozlišuje aktivní, historické, částečné a nedostupné pokrytí a měří jednu událost zobrazení až po souvislé 400ms viditelnosti kteréhokoli nezakrytého rezervovatelného času.
+- Pozastavený e-mail při změně transportu už nespotřebuje retry pokus; kompenzace je podmíněna stále platným worker claimem a po obnovení transportu lze použít retry.
+- Plánovač připomínek neduplikuje automatický pokus během retry ani po terminálním výsledku v téže komunikační generaci; oprava kontaktu e-mailového incidentu přenáší revizi klienta a sloučení upravuje čekající e-mail pouze při skutečné změně jména.
+- Storno platby odmítá zastaralou revizi potvrzenou administrátorem, obnova konfliktovaného formuláře zachovává odškrtnuté checkboxy a PDF preflight kontroluje fonty podle identity PDF objektu.
+
+- Matomo reporting ověřuje každou odpověď, omezuje čekání a v administraci rozlišuje nulu od nedostupných dat; při výpadku detailů zachová platné agregované zdroje.
+- KPI přijímají vlastní období nejvýše 366 dní v podporovaných letech 2000–2099; neplatný rozsah se oznámí bez načtení jiného období a časové řady mají bezpečný limit.
+- Opakovaný pokus e-mailu používá uložený obsah včetně odesílatele a příloh; předmigrační pending pokusy bez bezpečného ACK času se zastaví, bezpečné neodeslané připomínky se při opravě kontaktu aktualizují a zmrazené požadavky nahrazují novou zprávou místo přepsání mezi komunikačními generacemi.
+- E-mailový worker obnovuje uložené nespárované Resend webhooky, pravidelně zapisuje heartbeat a mezi jednotlivými zprávami plánuje připomínky; diagnostika odděluje splatnou frontu od budoucích retry.
+- Voucherový e-mail se před odesláním znovu autorizuje podle aktuálního stavu a platnosti poukazu; storno, expirace nebo vyčerpání zruší čekající zprávu bez provider volání.
+- Ruční rezervace zachovává jednorázový kontakt návštěvy; explicitní CRM oprava propisuje hlavní kontakt jen do rezervací, které stále dědí původní hodnoty profilu.
+- Snapshot provozního nastavení se obnovuje pod řádkovým zámkem pouze při chybějící či zastaralé kopii nebo po zápisu; běžná veřejná čtení návštěvníky zámkem neserializují. Výpadek úložiště nevrací úspěšný DB commit a další čtení může kopii obnovit. Změny rezervací se při použití fallback pravidel bezpečně odmítnou.
+- Administrace odmítá uložit zastaralé změny služeb, kategorií, CRM, voucherů a kolidujících nastavení; formuláře zachovají rozepsané údaje a nabídnou načtení aktuálního stavu. Veřejná rezervovatelnost služby se ověřuje jednotně při každé změně.
+- Předtiskový preflight ověřuje použité fonty a mapování glyfů a dekóduje QR na každé stránce pro kontrolu kódu a cílové URL; PDF.js načítá fontová data z instalovaných závislostí i v produkčním buildu. Strukturální výsledek nepředstavuje certifikaci PDF/X-4 ani fyzického tisku.
+
+- Formulář vystavení voucheru či tiskové série drží klíč operace od prvního odeslání, takže opakování po ztracené odpovědi vrátí původní výsledek jen při shodě normalizovaných parametrů; efektivní interval platnosti ověřuje i výchozí začátek.
+
+- Opakovaný zápis platby se stejným klíčem ověřuje původní normalizované parametry; souběžná editace a storno používají monotonní compare-and-set verzi, audit zůstává atomický a databáze odmítá neplatné částky i duplicitní čerpání rezervace. Všech šest nových migrací je výslovně transakčních a kontrola historických rozporů zastaví změnu bez částečného schématu či přepisu finanční historie.
+
+- Souběžná náhrada média mění pouze obsahové soubory; novější publikace a metadata zůstávají zachované a úklid vychází z cesty uzamčené při atomickém přepnutí.
+
+## [3.45.0] - 2026-12-13
+
+### Změněno
+
+- Aktualizace knihoven pro ověřování tokenů, vykreslování e-mailů a časové výpočty opravují chyby; aktualizované nástroje Next.js a Tailwind CSS zahrnují opravy kompatibility a zpracování stylů.
+
+### Opraveno
+
+- Doporučení v dosud prázdném pracovním dni zachovávají první tři chronologické časy a zbývající místa vybírají podle využitelnosti rozvrhu; úplná rezervovatelná nabídka kalendáře zůstává stejná.
+- Automatický oběd v doporučených termínech a plánovači zohledňuje využitelnost volného času podle délek služeb a úklidu.
+- Veřejná rezervace po úspěšném vytvoření vrátí potvrzení i při chybě úklidu dočasného omezení počtu pokusů.
+- Plánovač po výpadku spojení při změně režimu oběda umožní obnovit uložený stav, i když původní požadavek stále čeká na odpověď, a zachová vybraný den. Opožděný zápis už nepřepíše obnovený stav ani novější změnu režimu.
+
+- Administrace po uložení ruční rezervace správně potvrzuje její vytvoření i při chybě doručení e-mailu nebo následného obnovení dat a upozorní na neověřený stav e-mailu.
+
+- Rezervační kalendář nenabízí termíny, jejichž služba nebo následný úklid zasahuje do interně blokovaného času. Kontrola zahrnuje i konflikty za koncem rezervačního horizontu. Při přesunu vychází z délky úklidu uložené v rezervaci.
+- Načtení QR kódu voucheru připraveného k aktivaci přihlášeným správcem se nezapočítává do veřejného limitu pokusů ani se neeviduje jako neúspěšné ověření.
+- Export voucherů zachovává původní tabulky písma Noto Sans a nastavuje přesný rozměr tiskového PDF i u podkladů s drobnou rozměrovou odchylkou.
+
+## [3.44.0] - 2026-12-04
+
+### Zabezpečení
+
+- Aktualizace závislostí odstraňuje zranitelnosti hlášené bezpečnostním auditem.
+
+### Změněno
+
+- Systémové záznamy veřejných rezervací a ověření voucherů zobrazují přesnější známé důvody a označují chybějící příčinu interní chyby.
+- Aktualizace knihovny pro vykreslování náhledů voucherů.
+
+### Přidáno
+
+- Veřejná rezervace umožňuje filtrovat dostupné termíny podle části dne. Matomo zaznamená použití filtru, počet výsledků a výsledek rezervace podle zvolené části dne.
+- Evidence veřejného ověření voucherů nově rozlišuje přihlášeného správce a návštěvu bez platného přihlášení.
+- Matomo měří nabídku skutečně rezervovatelných časů podle služby, dne a délky ošetření; opakované výběry stejné sady se deduplikují a viditelnost se potvrzuje po souvislé viditelnosti konkrétního tlačítka.
+- Administrativní analytika rozlišuje počty návštěv, skutečné průniky kroků výběru, historické neměřené období i neúplné a nedostupné výsledky; rozpad služeb uvádí počty událostí.
+
+### Opraveno
+
+- Průnik výběru data a viditelné nabídky s výběrem času se počítá z deduplikovaných návštěv v úplném stránkovaném Matomo Live reportu; sběr je omezen počtem požadavků a časem, neúplné výsledky nejsou prezentovány jako úplné.
+- Administrace počítá návštěvy v jednotlivých krocích rezervace přímo ze segmentů Matoma a upozorní na nedostupné počty.
+- Rezervační analytika přesněji označuje otevření souhrnu tlačítkem a rozlišuje zobrazení stránky od návštěv s událostí; hlavní kontakt pro poukazy má jednoznačné označení v Matomo.
 
 ## [3.43.0] - 2026-11-26
 

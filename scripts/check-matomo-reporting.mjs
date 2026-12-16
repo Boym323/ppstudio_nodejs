@@ -16,9 +16,11 @@ url.searchParams.set("idSite", process.env.MATOMO_SITE_ID);
 url.searchParams.set("period", "day");
 url.searchParams.set("date", "today");
 url.searchParams.set("format", "JSON");
-url.searchParams.set("token_auth", process.env.MATOMO_AUTH_TOKEN);
-
-const response = await fetch(url);
+const response = await fetch(url, {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
+  body: new URLSearchParams({ token_auth: process.env.MATOMO_AUTH_TOKEN }),
+});
 const responseText = await response.text();
 
 let payload = null;

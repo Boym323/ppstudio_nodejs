@@ -24,6 +24,7 @@ import {
   writeVoucherPublicVerificationAttemptLog,
 } from "@/features/vouchers/lib/voucher-public-verification-rate-limit";
 import { getPublicSalonProfile } from "@/lib/site-settings";
+import { getSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Ověření dárkového poukazu",
@@ -72,9 +73,10 @@ export default async function VoucherVerificationPage({
   const requestHeaders = await headers();
   const codeInput = Array.isArray(codeParam) ? codeParam[0] : codeParam;
   const normalizedCode = normalizeVoucherCode(codeInput ?? "");
+  const activationPromise = normalizedCode ? getPublicVoucherAdminActivation(normalizedCode) : Promise.resolve(null);
   const [result, adminActivation, salonProfile] = await Promise.all([
-    normalizedCode ? loadVerificationResult(normalizedCode, requestHeaders) : Promise.resolve(null),
-    normalizedCode ? getPublicVoucherAdminActivation(normalizedCode) : Promise.resolve(null),
+    normalizedCode ? loadVerificationResult(normalizedCode, requestHeaders, activationPromise) : Promise.resolve(null),
+    activationPromise,
     getPublicSalonProfile(),
   ]);
   const studioMessageHref = `mailto:${salonProfile.email}?subject=${encodeURIComponent("Domluva termínu k dárkovému poukazu")}`;
@@ -292,8 +294,14 @@ function getPublicReasonMessage(reason: VoucherValidationReasonCode) {
   }
 }
 
-async function loadVerificationResult(code: string, requestHeaders: Headers): Promise<VoucherVerificationViewResult> {
+async function loadVerificationResult(code: string, requestHeaders: Headers, activationPromise: Promise<PublicVoucherAdminActivation | null>): Promise<VoucherVerificationViewResult> {
   const requestMetadata = getVoucherPublicVerificationMetadata(requestHeaders);
+  const session = await getSession().catch(() => undefined);
+  const actor = session === undefined
+    ? { kind: "unknown" as const }
+    : session
+      ? { kind: "admin" as const, name: session.name }
+      : { kind: "anonymous" as const };
   const source = publicVoucherVerificationSources.publicPage;
   const rateLimit = await consumeVoucherPublicVerificationRateLimit({
     ...requestMetadata,
@@ -301,6 +309,16 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
   });
 
   const ipAttempts = rateLimit.attempts;
+  if (rateLimit.failure === "fingerprint-unavailable") {
+    await writeVoucherPublicVerificationAttemptLog({
+      auditOutcome: "FINGERPRINT_UNAVAILABLE",
+      source,
+      ipHash: requestMetadata.ipHash,
+      userAgent: requestMetadata.userAgent,
+      metadata: { source, actor },
+    });
+    return { ok: false, reason: "UNKNOWN" };
+  }
   if (!rateLimit.allowed) {
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "RATE_LIMITED",
@@ -310,6 +328,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
       metadata: {
         ipAttempts,
         source,
+        actor,
       },
     });
 
@@ -318,8 +337,11 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
 
   try {
     const verificationResult = await verifyVoucherPublic({ code });
+    const isAdminActivation = !verificationResult.ok
+      && verificationResult.reason === voucherValidationReasonCodes.notActivated
+      && (await activationPromise)?.kind === "available";
 
-    await writeVoucherPublicVerificationAttemptLog({
+    if (!isAdminActivation) await writeVoucherPublicVerificationAttemptLog({
       auditOutcome:
         verificationResult.ok ? "SUCCESS" : "NOT_FOUND_OR_INVALID",
       validationReason: verificationResult.ok ? undefined : verificationResult.reason,
@@ -329,10 +351,11 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
       metadata: {
         ipAttempts,
         source,
+        actor,
       },
     });
 
-    if (verificationResult.ok) {
+    if (verificationResult.ok || isAdminActivation) {
       await releaseVoucherPublicVerificationReservation(rateLimit.reservationId);
     }
     return verificationResult;
@@ -347,6 +370,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers): Pr
       metadata: {
         ipAttempts,
         source,
+        actor,
       },
     });
 

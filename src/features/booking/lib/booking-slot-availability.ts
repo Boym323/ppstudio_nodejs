@@ -34,6 +34,7 @@ export type BookingAvailabilityCatalogSlot = {
     startsAt: string;
     endsAt: string;
   }>;
+  internalBlockedIntervals?: Array<{ startsAt: string; endsAt: string }>;
   segments?: Array<{
     id: string;
     startsAt: string;
@@ -103,6 +104,7 @@ export function buildMergedAvailabilityCatalogSlots(
   slots: CatalogSlotRecord[],
   bookings: BookingIntervalRecord[],
   bookingLookaheadMinutes = 0,
+  internalBlocks: BookingIntervalRecord[] = [],
 ): BookingAvailabilityCatalogSlot[] {
   const normalizedSlots = slots
     .map((slot) => ({
@@ -166,6 +168,9 @@ export function buildMergedAvailabilityCatalogSlots(
         serviceRestrictionMode: slot.serviceRestrictionMode,
         allowedServiceIds: slot.allowedServiceIds,
         bookedIntervals,
+        internalBlockedIntervals: internalBlocks
+          .filter((block) => overlaps(slot.startsAt, bookingLookaheadEnd, block.startsAt, block.endsAt))
+          .map((block) => ({ startsAt: block.startsAt.toISOString(), endsAt: block.endsAt.toISOString() })),
         segments: segments.length > 1
           ? segments.map((segment) => ({
               id: segment.id,

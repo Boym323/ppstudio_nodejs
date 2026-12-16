@@ -14,6 +14,7 @@ test("opakovaný pokus service flagu zachová požadovaný stav a vytvoří jedi
     import("./service-change-operations"),
   ]);
   let currentValue = true;
+  const updatedAt = new Date("2026-12-01T10:00:00.000Z");
   let attempts = 0;
   const audits: Array<{ before: boolean; after: boolean }> = [];
 
@@ -31,8 +32,8 @@ test("opakovaný pokus service flagu zachová požadovaný stav a vytvoří jedi
       let audit: { before: boolean; after: boolean } | undefined;
       const tx = {
         service: {
-          findUnique: async () => ({ id: "service-1", isActive: currentValue, isPubliclyBookable: true }),
-          update: async ({ data }: { data: { isActive?: boolean } }) => { nextValue = data.isActive ?? nextValue; },
+          findUnique: async () => ({ id: "service-1", isActive: currentValue, isPubliclyBookable: true, publicIntro: "Dostatečně dlouhý úvod", updatedAt }),
+          updateMany: async ({ data }: { data: { isActive?: boolean } }) => { nextValue = data.isActive ?? nextValue; return { count: 1 }; },
         },
         serviceChangeLog: {
           create: async ({ data }: { data: { before: { isActive: boolean }; after: { isActive: boolean } } }) => {
@@ -59,7 +60,7 @@ test("opakovaný pokus service flagu zachová požadovaný stav a vytvoří jedi
     writable: true,
   }));
 
-  assert.equal(await setServiceOperationalFlag({ serviceId: "service-1", actorUserId: "admin-1", field: "isActive", value: false }), true);
+  assert.equal(await setServiceOperationalFlag({ serviceId: "service-1", actorUserId: "admin-1", field: "isActive", value: false, expectedUpdatedAt: updatedAt }), true);
   assert.equal(currentValue, false);
   assert.equal(attempts, 2);
   assert.deepEqual(audits, []);

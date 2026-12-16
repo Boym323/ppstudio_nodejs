@@ -43,6 +43,10 @@ function mapUploadErrorToFlash(error: unknown) {
     case 'MEDIA_FILE_TYPE_UNSUPPORTED':
     case 'MEDIA_FILE_EXTENSION_UNSUPPORTED':
       return 'media-upload-invalid-type';
+    case 'MEDIA_FILE_INVALID_OR_UNSAFE':
+      return 'media-upload-invalid-image';
+    case 'MEDIA_IMAGE_DIMENSIONS_TOO_LARGE':
+      return 'media-upload-image-too-large';
     default:
       return 'media-upload-failed';
   }

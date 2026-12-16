@@ -21,7 +21,9 @@ function buildListQueryString(searchParams?: Record<string, string | string[] | 
       value.length > 0 &&
       key !== "serviceId" &&
       key !== "mobileDetail" &&
-      key !== "mode"
+      key !== "mode" &&
+      key !== "revisionConflict" &&
+      key !== "validationError"
     ) {
       params.set(key, value);
     }
@@ -42,6 +44,8 @@ export async function AdminServicesPage({
   searchParams?: Record<string, string | string[] | undefined>;
 }) {
   const data = await getAdminServicesPageData(area, searchParams);
+  const revisionConflict = typeof searchParams?.revisionConflict === "string";
+  const validationError = typeof searchParams?.validationError === "string" ? searchParams.validationError : null;
   const queryString = buildListQueryString(searchParams);
   const returnTo = buildReturnTo(data.currentPath, queryString);
   const createHref = `${returnTo}${queryString ? "&" : "?"}mode=create${data.filters.mobileDetail === "1" ? "&mobileDetail=1" : ""}`;
@@ -103,6 +107,7 @@ export async function AdminServicesPage({
         returnTo={returnTo}
         service={{
           id: data.selectedService.id,
+          updatedAt: data.selectedService.updatedAt,
           name: data.selectedService.name,
           publicName: data.selectedService.publicName,
           description: data.selectedService.description,
@@ -169,6 +174,12 @@ export async function AdminServicesPage({
       slimStats
       compact={area === "salon"}
     >
+      {revisionConflict || validationError ? (
+        <div className="mb-4 rounded-[1.25rem] border border-amber-300/20 bg-amber-400/10 px-4 py-3 text-sm leading-6 text-amber-50">
+          {revisionConflict ? "Služba byla mezitím změněna. Rychlá akce se neprovedla." : validationError}
+          {revisionConflict ? <a href={returnTo} className="ml-2 underline">Načíst aktuální stav</a> : null}
+        </div>
+      ) : null}
       <div className="xl:hidden">
         {showMobileDetail ? (
           <AdminPanel

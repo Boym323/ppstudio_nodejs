@@ -130,7 +130,11 @@ export async function reissueAdminInviteTokenWithAudit(input: {
 
     await tx.adminUser.update({
       where: { id: input.userId },
-      data: { invitedAt: now, isActive: true },
+      data: { invitedAt: now, isActive: true, authVersion: { increment: 1 } },
+    });
+    await tx.adminSession.updateMany({
+      where: { userId: input.userId, revokedAt: null },
+      data: { revokedAt: now },
     });
     await tx.adminUserInviteToken.updateMany({
       where: { userId: input.userId, usedAt: null, revokedAt: null },
@@ -168,12 +172,14 @@ export async function reissueAdminInviteTokenWithAudit(input: {
 }
 
 export async function markAdminUserAsInvited(userId: string) {
+  const now = new Date();
   try {
     await prisma.adminUser.update({
       where: { id: userId },
       data: {
-        invitedAt: new Date(),
+        invitedAt: now,
         isActive: true,
+        authVersion: { increment: 1 },
       },
     });
   } catch (error) {
@@ -185,7 +191,12 @@ export async function markAdminUserAsInvited(userId: string) {
       where: { id: userId },
       data: {
         isActive: true,
+        authVersion: { increment: 1 },
       },
     });
   }
+  await prisma.adminSession.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: now },
+  });
 }

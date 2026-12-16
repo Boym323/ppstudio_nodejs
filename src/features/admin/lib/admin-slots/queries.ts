@@ -1,11 +1,14 @@
 import {
   AvailabilitySlotStatus,
+  AvailabilitySlotServiceRestrictionMode,
   BookingStatus,
 } from "@/generated/prisma/browser";
 
 import { type AdminArea } from "@/config/navigation";
+import { AUTO_LUNCH_AUDIT_SOURCE } from "../admin-auto-lunch";
 import { prisma } from "@/lib/prisma";
 import { loadAutoLunchPolicySnapshot } from "@/features/booking/lib/booking-auto-lunch-policy";
+import { roundUpToQuarterHour } from "@/features/booking/lib/booking-cleanup";
 import { findBestAutoLunch, generateLunchCandidates, shouldApplyAutoLunch } from "@/features/booking/lib/booking-schedule-optimization";
 
 import {
@@ -87,7 +90,7 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
   const todayKey = formatDateKey(now);
   const dateKeys = Array.from({ length: 7 }, (_, index) => formatDateKey(addDays(weekStart, index)));
 
-  const [slots, bookings, autoLunchPolicy] = await Promise.all([
+  const [slots, bookings, autoLunchPolicy, services] = await Promise.all([
     prisma.availabilitySlot.findMany({
       where: {
         startsAt: {
@@ -154,7 +157,21 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
         serviceNameSnapshot: true,
       },
     }),
-    loadAutoLunchPolicySnapshot(prisma, dateKeys),
+    (async () => {
+      // Read the revision first so a concurrent write can only make it stale.
+      const revisions = await prisma.availabilityAuditEvent.findMany({
+        where: { dateKey: { in: dateKeys }, source: AUTO_LUNCH_AUDIT_SOURCE },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        distinct: ["dateKey"],
+        select: { dateKey: true, id: true },
+      });
+      const policy = await loadAutoLunchPolicySnapshot(prisma, dateKeys);
+      return { ...policy, revisions: new Map(revisions.map(({ dateKey, id }) => [dateKey, id])) };
+    })(),
+    prisma.service.findMany({
+      where: { isActive: true, isPubliclyBookable: true, category: { is: { isActive: true } } },
+      select: { durationMinutes: true, cleanupMinutes: true },
+    }),
   ]);
 
   const days: PlannerDay[] = [];
@@ -243,6 +260,9 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
       active: lunchActive,
       availability: rawAvailability,
       lunchCandidates,
+      serviceBlockOptions: daySlots.every((slot) => slot.status !== AvailabilitySlotStatus.PUBLISHED || slot.serviceRestrictionMode === AvailabilitySlotServiceRestrictionMode.ANY)
+        ? services.map((service) => ({ durationMinutes: service.durationMinutes, cleanupBlockMinutes: roundUpToQuarterHour(service.cleanupMinutes) }))
+        : undefined,
       bookedBlocks: dayBookingRows.map((booking) => ({
         startsAt: booking.scheduledStartsAt.getTime(),
         endsAt: (booking.blockedUntil ?? booking.scheduledEndsAt).getTime(),
@@ -589,6 +609,7 @@ export async function getAdminPlannerWeek(area: AdminArea, week?: string | null)
       bookings: dayBookings,
       autoLunch: {
         mode: dayLunchMode,
+        revision: autoLunchPolicy.revisions.get(dateKey) ?? null,
         startsAt: lunch ? new Date(lunch.startsAt).toISOString() : null,
         endsAt: lunch ? new Date(lunch.endsAt).toISOString() : null,
         warning: eligibleWithoutCandidate && !lunch,

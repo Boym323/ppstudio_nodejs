@@ -36,6 +36,7 @@ const deleteBookingPaymentSchema = z.object({
   area: z.enum(["owner", "salon"]),
   bookingId: z.string().trim().min(1).max(64),
   paymentId: z.string().trim().min(1).max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   voidReason: z.string().trim().min(1, "Uveďte důvod storna.").max(500, "Důvod storna je příliš dlouhý."),
 });
 
@@ -91,7 +92,11 @@ export async function createBookingPaymentAction(
   }
 
   const session = await requireRole([AdminRole.OWNER, AdminRole.SALON]);
-  if (parsed.data.confirmSimilarPayment !== "true") {
+  const requestAlreadyExists = await prisma.bookingPayment.findUnique({
+    where: { idempotencyKey: parsed.data.idempotencyKey },
+    select: { id: true },
+  });
+  if (!requestAlreadyExists && parsed.data.confirmSimilarPayment !== "true") {
     const amountCzk = Number(parsed.data.amountCzk);
     const paidAt = new Date(String(parsed.data.paidAt));
     if (Number.isFinite(amountCzk) && !Number.isNaN(paidAt.getTime())) {
@@ -170,6 +175,7 @@ export async function deleteBookingPaymentAction(
     area: readFormString(formData, "area"),
     bookingId: readFormString(formData, "bookingId"),
     paymentId: readFormString(formData, "paymentId"),
+    expectedUpdatedAt: readFormString(formData, "expectedUpdatedAt"),
     voidReason: readFormString(formData, "voidReason"),
   });
 
@@ -184,6 +190,7 @@ export async function deleteBookingPaymentAction(
   const result = await voidBookingPaymentWithAudit({
     bookingId: parsed.data.bookingId,
     paymentId: parsed.data.paymentId,
+    expectedUpdatedAt: new Date(parsed.data.expectedUpdatedAt),
     voidedByUserId: session.sub,
     voidReason: parsed.data.voidReason,
   });
@@ -196,6 +203,12 @@ export async function deleteBookingPaymentAction(
   }
   if (result.status === "already-voided") {
     return { status: "error", formError: "Tato platba už byla stornována." };
+  }
+  if (result.status === "conflict") {
+    return { status: "error", formError: "Platba se mezitím změnila. Obnovte stránku a storno zopakujte." };
+  }
+  if (result.status !== "voided") {
+    return { status: "error", formError: "Platbu se nepodařilo stornovat." };
   }
 
   revalidateBookingAdminPaths(result.bookingId);

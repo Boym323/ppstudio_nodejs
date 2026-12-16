@@ -1,4 +1,5 @@
 import { AdminRole, BookingActorType, BookingPaymentMethod, Prisma } from "@/generated/prisma/client";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { type AdminArea } from "@/config/navigation";
@@ -70,6 +71,22 @@ function isRoleAllowedInArea(role: AdminRole, area: AdminArea) {
   return area === "owner" ? role === AdminRole.OWNER : role === AdminRole.OWNER || role === AdminRole.SALON;
 }
 
+function directPaymentRequestFingerprint(input: {
+  bookingId: string;
+  amountCzk: number;
+  method: BookingPaymentMethod;
+  paidAt: Date;
+  note?: string | null;
+}) {
+  return createHash("sha256").update(JSON.stringify([
+    input.bookingId,
+    input.amountCzk,
+    input.method,
+    input.paidAt.toISOString(),
+    input.note || null,
+  ])).digest("hex");
+}
+
 /**
  * Creates one direct booking payment and its audit record. The caller may pass
  * either PrismaClient or an interactive transaction client.
@@ -122,14 +139,15 @@ export async function createDirectBookingPayment(
 
   const existingPayment = await db.bookingPayment.findUnique({
     where: { idempotencyKey: parsed.data.idempotencyKey },
-    select: { id: true, bookingId: true },
+    select: { id: true, bookingId: true, createRequestFingerprint: true },
   });
 
   if (existingPayment) {
-    if (existingPayment.bookingId !== booking.id) {
+    const fingerprint = directPaymentRequestFingerprint({ ...parsed.data, bookingId: booking.id });
+    if (existingPayment.bookingId !== booking.id || existingPayment.createRequestFingerprint !== fingerprint) {
       return { status: "idempotency-conflict" };
     }
-    return { status: "existing", payment: existingPayment };
+    return { status: "existing", payment: { id: existingPayment.id, bookingId: existingPayment.bookingId } };
   }
 
   const createResult = await db.bookingPayment.createMany({
@@ -141,19 +159,21 @@ export async function createDirectBookingPayment(
       note: parsed.data.note || null,
       createdByUserId: actor.id,
       idempotencyKey: parsed.data.idempotencyKey,
+      createRequestFingerprint: directPaymentRequestFingerprint({ ...parsed.data, bookingId: booking.id }),
     },
     skipDuplicates: true,
   });
   const payment = await db.bookingPayment.findUniqueOrThrow({
     where: { idempotencyKey: parsed.data.idempotencyKey },
-    select: { id: true, bookingId: true },
+    select: { id: true, bookingId: true, createRequestFingerprint: true },
   });
 
   if (createResult.count === 0) {
-    if (payment.bookingId !== booking.id) {
+    const fingerprint = directPaymentRequestFingerprint({ ...parsed.data, bookingId: booking.id });
+    if (payment.bookingId !== booking.id || payment.createRequestFingerprint !== fingerprint) {
       return { status: "idempotency-conflict" };
     }
-    return { status: "existing", payment };
+    return { status: "existing", payment: { id: payment.id, bookingId: payment.bookingId } };
   }
 
   await db.bookingStatusHistory.create({
@@ -213,9 +233,11 @@ export async function updateDirectBookingPayment(
   if (!payment || payment.bookingId !== identifiers.data.bookingId) return { status: "not-found" };
   if (payment.status !== "ACTIVE") return { status: "voided" };
 
+  const updatedAt = new Date(Math.max(Date.now(), payment.updatedAt.getTime() + 1));
+
   const update = await db.bookingPayment.updateMany({
     where: { id: payment.id, bookingId: payment.bookingId, status: "ACTIVE", updatedAt: expectedUpdatedAt.data },
-    data: { amountCzk: parsed.data.amountCzk, method: parsed.data.method, paidAt: parsed.data.paidAt, note: parsed.data.note || null },
+    data: { amountCzk: parsed.data.amountCzk, method: parsed.data.method, paidAt: parsed.data.paidAt, note: parsed.data.note || null, updatedAt },
   });
   if (update.count !== 1) return { status: "conflict" };
 
@@ -226,7 +248,7 @@ export async function updateDirectBookingPayment(
       source: "admin-booking-payment-update-v1", bookingId: payment.bookingId, paymentId: payment.id,
       before: { amountCzk: payment.amountCzk, method: payment.method, paidAt: payment.paidAt.toISOString(), note: payment.note },
       after: { amountCzk: parsed.data.amountCzk, method: parsed.data.method, paidAt: parsed.data.paidAt.toISOString(), note: parsed.data.note || null },
-      changedByUserId: actor.id, changedAt: new Date().toISOString(),
+      changedByUserId: actor.id, changedAt: updatedAt.toISOString(),
     },
   } });
   return { status: "updated", payment: { id: payment.id, bookingId: payment.bookingId } };

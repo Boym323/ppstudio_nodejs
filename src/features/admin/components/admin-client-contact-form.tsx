@@ -1,32 +1,38 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { useFormStatus } from "react-dom";
 
 import { type AdminArea } from "@/config/navigation";
 import { updateClientContactAction } from "@/features/admin/actions/client-actions";
 import { initialUpdateClientContactActionState } from "@/features/admin/actions/update-client-contact-action-state";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 export function AdminClientContactForm({
   area,
   clientId,
   email,
   phone,
+  expectedUpdatedAt,
 }: {
   area: AdminArea;
   clientId: string;
   email: string;
   phone: string;
+  expectedUpdatedAt: string;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     updateClientContactAction,
     initialUpdateClientContactActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
-    <form action={formAction} className="space-y-2">
+    <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-2">
       <input type="hidden" name="area" value={area} />
       <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
 
       {serverState.status === "success" && serverState.successMessage ? (
         <div className="rounded-[0.85rem] border border-emerald-300/14 bg-emerald-400/8 px-2.5 py-1.5 text-xs leading-5 text-emerald-100">
@@ -37,6 +43,7 @@ export function AdminClientContactForm({
       {serverState.status === "error" && serverState.formError ? (
         <div className="rounded-[0.85rem] border border-red-300/14 bg-red-400/8 px-2.5 py-1.5 text-xs leading-5 text-red-100">
           {serverState.formError}
+          {serverState.conflict ? <button type="button" className="ml-1 underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button> : null}
         </div>
       ) : null}
 

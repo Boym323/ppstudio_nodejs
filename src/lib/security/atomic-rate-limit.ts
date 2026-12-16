@@ -6,7 +6,18 @@ export type AtomicRateLimitResult = {
   allowed: boolean;
   attempts: number;
   reservationId?: string;
+  failure?: "fingerprint-unavailable";
 };
+
+const fingerprintDiagnosticAt = new Map<string, number>();
+const FINGERPRINT_DIAGNOSTIC_INTERVAL_MS = 60_000;
+
+function logMissingFingerprint(scope: string, now: Date) {
+  const lastLoggedAt = fingerprintDiagnosticAt.get(scope) ?? 0;
+  if (now.getTime() - lastLoggedAt < FINGERPRINT_DIAGNOSTIC_INTERVAL_MS) return;
+  fingerprintDiagnosticAt.set(scope, now.getTime());
+  console.error("Rate limit requires a trusted client fingerprint.", { scope });
+}
 
 /**
  * Sliding-window gate. The advisory transaction lock serializes only one
@@ -19,14 +30,20 @@ export async function consumeAtomicRateLimit({
   limit,
   windowMs,
   now = new Date(),
+  requireFingerprint = false,
 }: {
   scope: string;
   fingerprint?: string;
   limit: number;
   windowMs: number;
   now?: Date;
+  requireFingerprint?: boolean;
 }): Promise<AtomicRateLimitResult> {
   if (!fingerprint) {
+    if (requireFingerprint) {
+      logMissingFingerprint(scope, now);
+      return { allowed: false, attempts: 0, failure: "fingerprint-unavailable" };
+    }
     return { allowed: true, attempts: 0 };
   }
 

@@ -24,12 +24,14 @@ export function ChangeServiceSlugDialog({
   area,
   returnTo,
   serviceId,
+  expectedUpdatedAt,
   currentSlug,
   aliases,
 }: {
   area: AdminArea;
   returnTo: string;
   serviceId: string;
+  expectedUpdatedAt: string;
   currentSlug: string;
   aliases: Array<{ id: string; slug: string; createdAt: string }>;
 }) {
@@ -66,6 +68,7 @@ export function ChangeServiceSlugDialog({
             <form action={formAction} className="mt-5 space-y-4">
               <input type="hidden" name="area" value={area} />
               <input type="hidden" name="serviceId" value={serviceId} />
+              <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
               <input type="hidden" name="returnTo" value={returnTo} />
               <div className="text-sm text-white/72">Aktuální slug: <code className="text-white">{currentSlug}</code></div>
               <label className="block text-sm text-white/78">Nový slug

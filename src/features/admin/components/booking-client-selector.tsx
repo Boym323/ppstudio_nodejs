@@ -10,6 +10,7 @@ type ClientOption = {
   phone: string | null;
   internalNote: string | null;
   isActive: boolean;
+  updatedAt: string;
 };
 
 type BookingClientSelectorProps = {

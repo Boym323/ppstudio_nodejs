@@ -12,7 +12,7 @@ process.env.ADMIN_STAFF_EMAIL ??= "staff@example.com";
 process.env.ADMIN_STAFF_PASSWORD ??= "change-me-staff";
 process.env.EMAIL_DELIVERY_MODE ??= "log";
 
-test("GET returns independent booking aggregates and contactStepQuality when reporting is blocked", async () => {
+test("GET zachová dostupné agregáty i při problému health sondy Matomo", async () => {
   const { createAdminAnalyticsRouteApi } = await import("./admin-analytics-route-api");
 
   const api = createAdminAnalyticsRouteApi({
@@ -28,9 +28,20 @@ test("GET returns independent booking aggregates and contactStepQuality when rep
       status: "blocked",
       message: "Matomo lockout",
     }),
-    getDashboardAnalytics: async () => {
-      throw new Error("getDashboardAnalytics should not run when reporting is blocked");
-    },
+    getDashboardAnalytics: async () => ({
+      reportingStatus: "partial", reportingMessage: "Některá data jsou neúplná.",
+      visits: 8, conversions: 2, conversionRate: 25, topSource: "Přímý vstup",
+      sources: [{ label: "Přímý vstup", visits: 8, conversions: 2 }], bookingPageviews: 4,
+      bookingActivity: { started: 4, service: 3, term: 2, contact: 2, submitted: 1, created: 1 },
+      availabilityDiagnostics: {
+        available: false, coverageStatus: "unavailable", dateSelected: null, availabilityOffered: null,
+        availabilityVisible: null, timeSelected: null, dateWithoutTimeRate: null,
+        visibleWithoutTimeRate: null, averageOfferedTimes: null, services: null,
+      },
+      contactStepQuality: { started: 2, fieldFocus: 1, fieldInputStarted: 1, fieldError: 0, focusRate: 50, inputRate: 50, errorRate: 0 },
+      visitsAvailable: true, sourcesAvailable: true, sourceDetailsAvailable: false,
+      bookingGoalAvailable: true, bookingEventsAvailable: true, bookingPageviewsAvailable: true, periodLabel: "Dnes",
+    }),
     notifySystemError: async () => {
       throw new Error("notifySystemError should not run when reporting is blocked");
     },
@@ -44,25 +55,12 @@ test("GET returns independent booking aggregates and contactStepQuality when rep
 
   assert.equal(response.status, 200);
   assert.equal(payload.reportingStatus, "blocked");
-  assert.equal(payload.bookingPageviews, 0);
-  assert.deepEqual(payload.funnel, { viewed: 0, service: 0, term: 0, contact: 0, submitted: 0, created: 0 });
-  assert.deepEqual(payload.bookingActivity, {
-    started: 0,
-    service: 0,
-    term: 0,
-    contact: 0,
-    submitted: 0,
-    created: 0,
-  });
-  assert.deepEqual(payload.contactStepQuality, {
-    started: 0,
-    fieldFocus: 0,
-    fieldInputStarted: 0,
-    fieldError: 0,
-    focusRate: 0,
-    inputRate: 0,
-    errorRate: 0,
-  });
+  assert.equal(payload.visits, 8);
+  assert.equal(payload.bookingPageviews, 4);
+  assert.deepEqual(payload.funnel as object, { viewed: 4, service: 3, term: 2, contact: 2, submitted: 1, created: 1 });
+  assert.equal((payload.bookingActivity as { started: number }).started, 4);
+  assert.equal((payload.contactStepQuality as { fieldFocus: number }).fieldFocus, 1);
+  assert.match(payload.reportingMessage as string, /Matomo lockout/);
 });
 
 test("GET notifies owner when analytics backend throws unexpected error", async () => {

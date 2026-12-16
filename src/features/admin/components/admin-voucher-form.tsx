@@ -17,6 +17,7 @@ import { VOUCHER_VALUE_MAX_CZK } from "@/features/vouchers/lib/voucher-value-lim
 
 type AdminVoucherFormProps = {
   data: AdminVoucherCreatePageData;
+  createRequestKey: string;
 };
 
 const czkFormatter = new Intl.NumberFormat("cs-CZ", {
@@ -25,7 +26,7 @@ const czkFormatter = new Intl.NumberFormat("cs-CZ", {
   currency: "CZK",
 });
 
-export function AdminVoucherForm({ data }: AdminVoucherFormProps) {
+export function AdminVoucherForm({ data, createRequestKey }: AdminVoucherFormProps) {
   const [serverState, formAction, pending] = useActionState(
     createAdminVoucherAction,
     initialCreateVoucherActionState,
@@ -38,7 +39,6 @@ export function AdminVoucherForm({ data }: AdminVoucherFormProps) {
   const [validFrom, setValidFrom] = useState(data.initialValues.validFrom ?? "");
   const [validUntil, setValidUntil] = useState(data.initialValues.validUntil ?? "");
   const [purchaserName, setPurchaserName] = useState("");
-
   const availableTemplates = useMemo(
     () => data.templates.filter((template) => template.allowedTypes.includes(type)),
     [data.templates, type],
@@ -75,6 +75,7 @@ export function AdminVoucherForm({ data }: AdminVoucherFormProps) {
       <input type="hidden" name="area" value={data.area} />
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="templateKey" value={selectedTemplateKey} />
+      <input type="hidden" name="createRequestKey" value={createRequestKey} />
 
       {serverState.status === "error" && serverState.formError ? (
         <div className="rounded-[1.25rem] border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-50">

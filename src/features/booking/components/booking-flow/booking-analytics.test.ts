@@ -46,6 +46,7 @@ test("nabídka časů používá bezpečný slug a deduplikuje jen bezprostředn
   const changedSetSameCount = getAvailableTimesSetKey("skin-balance", "2026-12-08", [{ key: "slot-a" }, { key: "slot-c" }]);
   const anotherService = getAvailableTimesSetKey("lash-lifting", "2026-12-08", [{ key: "slot-a" }, { key: "slot-b" }]);
   assert.equal(formatAvailableTimesMatomoName("skin-balance", "2026-12-08"), "skin-balance | 2026-12-08");
+  assert.equal(formatAvailableTimesMatomoName("skin-balance", "2026-12-08", 60), "skin-balance | 2026-12-08 | 60min");
   assert.equal(formatAvailableTimesMatomoName("someone@example.com", "not-a-date"), "unknown-service | unknown-date");
   assert.equal(shouldTrackAvailableTimesSelection(null, a), true);
   assert.equal(shouldTrackAvailableTimesSelection(a, a), false);
@@ -70,6 +71,10 @@ test("formatBookingMatomoSlotName keeps the local Prague date, time and public s
 
   assert.equal(unsafeEventName, "2026-09-03 | 10:00–11:15 | unknown-service");
   assert.doesNotMatch(unsafeEventName, /email|telefon|jméno|voucher|booking token|@/i);
+  assert.equal(
+    formatBookingMatomoSlotName("2026-09-03T08:00:00.000Z", "2026-09-03T09:15:00.000Z", "skin-balance", 60),
+    "2026-09-03 | 10:00–11:15 | skin-balance | 60min",
+  );
 });
 
 test("shouldTrackBookingTimeSelection ignores a re-rendered slot and tracks a real slot change", () => {

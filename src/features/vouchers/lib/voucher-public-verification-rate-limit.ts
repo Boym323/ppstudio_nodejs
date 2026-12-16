@@ -2,7 +2,7 @@ import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
 import { createHash } from "node:crypto";
 
 import { env } from "@/config/env";
-import { getTrustedClientIp } from "@/lib/http/trusted-client-ip";
+import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit, releaseAtomicRateLimitReservation } from "@/lib/security/atomic-rate-limit";
 import type { VoucherValidationReasonCode } from "./voucher-validation";
@@ -23,6 +23,7 @@ export type PublicVoucherVerificationAuditOutcome =
   | "SUCCESS"
   | "NOT_FOUND_OR_INVALID"
   | "RATE_LIMITED"
+  | "FINGERPRINT_UNAVAILABLE"
   | "UNKNOWN_ERROR";
 
 const outcomeToLogMapping: Record<
@@ -47,6 +48,11 @@ const outcomeToLogMapping: Record<
     outcome: BookingSubmissionOutcome.BLOCKED,
     failureCode: "RATE_LIMITED",
     failureReason: "Příliš mnoho pokusů o veřejné ověření voucheru v krátkém čase.",
+  },
+  FINGERPRINT_UNAVAILABLE: {
+    outcome: BookingSubmissionOutcome.BLOCKED,
+    failureCode: "FINGERPRINT_UNAVAILABLE",
+    failureReason: "Veřejné ověření bylo odmítnuto, protože chybí důvěryhodná identita klienta pro rate limit.",
   },
   UNKNOWN_ERROR: {
     outcome: BookingSubmissionOutcome.FAILED,
@@ -122,7 +128,7 @@ export function isVoucherPublicVerificationRateLimited(ipAttempts: number) {
 }
 
 export function consumeVoucherPublicVerificationRateLimit({ ipHash, source }: { ipHash?: string; source: PublicVoucherVerificationSource }) {
-  return consumeAtomicRateLimit({ scope: `public-voucher-verification-${source}`, fingerprint: ipHash, limit: VOUCHER_VERIFICATION_MAX_ATTEMPTS_PER_IP, windowMs: VOUCHER_VERIFICATION_ATTEMPT_WINDOW_MS });
+  return consumeAtomicRateLimit({ scope: `public-voucher-verification-${source}`, fingerprint: ipHash, limit: VOUCHER_VERIFICATION_MAX_ATTEMPTS_PER_IP, windowMs: VOUCHER_VERIFICATION_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
 }
 
 export const releaseVoucherPublicVerificationReservation = releaseAtomicRateLimitReservation;
@@ -154,7 +160,9 @@ export async function writeVoucherPublicVerificationAttemptLog({
           : mapping.failureReason,
         ipHash,
         userAgent,
-        metadata,
+        metadata: auditOutcome === "NOT_FOUND_OR_INVALID" && validationReason
+          ? { ...(metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : {}), validationReason }
+          : metadata,
       },
     });
   } catch (error) {

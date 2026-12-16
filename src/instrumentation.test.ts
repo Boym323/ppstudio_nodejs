@@ -55,3 +55,26 @@ test("onRequestError redacts access tokens from request paths and referer header
     console.error = originalConsoleError;
   }
 });
+
+test("onRequestError redacts voucher codes, query secrets, and email from errors", async () => {
+  const originalConsoleError = console.error;
+  const loggedArguments: unknown[][] = [];
+  console.error = (...args: unknown[]) => loggedArguments.push(args);
+
+  try {
+    await onRequestError(
+      new Error("Voucher PP-2026-ABCDEF failed at https://example.com/vouchery/overeni?code=PP-2026-ABCDEF&token_auth=secret user@example.com"),
+      { method: "GET", path: "/vouchery/overeni?code=PP-2026-ABCDEF", headers: {} } as Parameters<typeof onRequestError>[1],
+      {} as Parameters<typeof onRequestError>[2],
+    );
+
+    const log = JSON.stringify(loggedArguments.at(-1));
+    assert.ok(!log.includes("PP-2026-ABCDEF"));
+    assert.ok(!log.includes("secret"));
+    assert.ok(!log.includes("user@example.com"));
+    assert.ok(log.includes("[voucher-redacted]"));
+    assert.ok(log.includes("[email-redacted]"));
+  } finally {
+    console.error = originalConsoleError;
+  }
+});

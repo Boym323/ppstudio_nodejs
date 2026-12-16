@@ -1,7 +1,6 @@
 import {
   AvailabilitySlotServiceRestrictionMode,
   AvailabilitySlotStatus,
-  BookingActorType,
   BookingStatus,
   Prisma,
 } from "@/generated/prisma/client";
@@ -177,7 +176,6 @@ async function resolveClientForBooking(
   tx: Prisma.TransactionClient,
   input: ClientResolutionInput,
   now: Date,
-  canUpdateExistingClientContact: boolean,
 ) {
   const normalizedFullName = normalizeWhitespace(input.fullName);
   const normalizedEmail = input.email ? normalizeClientEmail(input.email) : undefined;
@@ -187,6 +185,9 @@ async function resolveClientForBooking(
     : undefined;
 
   if (input.selectedClientId) {
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "Client" WHERE "id" = ${input.selectedClientId} FOR UPDATE
+    `);
     const selectedClient = await tx.client.findUnique({
       where: {
         id: input.selectedClientId,
@@ -195,6 +196,7 @@ async function resolveClientForBooking(
         id: true,
         isActive: true,
         internalNote: true,
+        updatedAt: true,
       },
     });
 
@@ -206,25 +208,24 @@ async function resolveClientForBooking(
       );
     }
 
+    if (
+      input.expectedUpdatedAt
+      && selectedClient.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()
+    ) {
+      throw new PublicBookingError(
+        publicBookingErrorCodes.bookingConflict,
+        "Profil klientky byl mezitím změněn. Obnovte jeho údaje a rezervaci odešlete znovu.",
+        3,
+      );
+    }
+
     const updatedClient = await tx.client.update({
       where: {
         id: selectedClient.id,
       },
       data: {
-        ...(canUpdateExistingClientContact
-          ? {
-              fullName: normalizedFullName,
-              email: normalizedEmail ?? undefined,
-              phone: normalizedPhone,
-            }
-          : {}),
         isActive: true,
         lastBookedAt: now,
-        ...(canUpdateExistingClientContact
-          ? {
-              internalNote: selectedClient.internalNote ?? normalizedClientProfileNote ?? undefined,
-            }
-          : {}),
       },
       select: {
         id: true,
@@ -287,25 +288,16 @@ async function resolveClientForBooking(
   const matchedClient = emailMatch ?? phoneMatch;
 
   if (matchedClient) {
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "Client" WHERE "id" = ${matchedClient.id} FOR UPDATE
+    `);
     const updatedClient = await tx.client.update({
       where: {
         id: matchedClient.id,
       },
       data: {
-        ...(canUpdateExistingClientContact
-          ? {
-              fullName: normalizedFullName,
-              email: normalizedEmail,
-              phone: normalizedPhone,
-            }
-          : {}),
         isActive: true,
         lastBookedAt: now,
-        ...(canUpdateExistingClientContact
-          ? {
-              internalNote: matchedClient.internalNote ?? normalizedClientProfileNote ?? undefined,
-            }
-          : {}),
       },
       select: {
         id: true,
@@ -462,9 +454,10 @@ export async function createBookingWithEngine(
     );
   }
 
+  let transactionResult: SharedCreateBookingResult | undefined;
   for (let attempt = 1; attempt <= MAX_BOOKING_TRANSACTION_RETRIES; attempt += 1) {
     try {
-      const transactionResult = await prisma.$transaction(
+      transactionResult = await prisma.$transaction(
         async (tx) => {
           const now = new Date();
           const service = await loadServiceForBooking(tx, input.serviceId);
@@ -715,7 +708,6 @@ export async function createBookingWithEngine(
             tx,
             input.client,
             now,
-            input.actorType === BookingActorType.USER,
           );
 
           const existingClientBooking = await tx.booking.findFirst({
@@ -892,26 +884,7 @@ export async function createBookingWithEngine(
         },
       );
 
-      if (input.isManual && input.sendClientEmail && input.deliverEmailImmediately) {
-        for (const emailLogId of transactionResult.createdEmailLogIds) {
-          const processingToken = await claimEmailLogForImmediateDelivery(emailLogId);
-          if (processingToken) {
-            await deliverEmailLog(emailLogId, processingToken);
-          }
-        }
-      }
-
-      await sendOwnerBookingPushover({
-        type: input.status === BookingStatus.CONFIRMED
-          ? "BOOKING_CONFIRMED"
-          : input.isManual
-            ? "BOOKING_PENDING"
-            : "NEW_BOOKING",
-        bookingId: transactionResult.bookingId,
-        sourceLabel: input.isManual ? input.source : "Web",
-      });
-
-      return transactionResult;
+      break;
     } catch (error) {
       if (error instanceof PublicBookingError) {
         throw error;
@@ -934,9 +907,40 @@ export async function createBookingWithEngine(
     }
   }
 
-  throw new PublicBookingError(
-    publicBookingErrorCodes.temporaryFailure,
-    "Rezervaci se teď nepodařilo dokončit kvůli souběžné změně. Zkuste to prosím znovu za chvíli.",
-    4,
-  );
+  if (!transactionResult) {
+    throw new PublicBookingError(
+      publicBookingErrorCodes.temporaryFailure,
+      "Rezervaci se teď nepodařilo dokončit kvůli souběžné změně. Zkuste to prosím znovu za chvíli.",
+      4,
+    );
+  }
+
+  if (input.isManual && input.sendClientEmail && input.deliverEmailImmediately && transactionResult.createdEmailLogIds.length > 0) {
+    transactionResult.immediateEmailDeliveryStatus = "unknown";
+    try {
+      for (const emailLogId of transactionResult.createdEmailLogIds) {
+        const processingToken = await claimEmailLogForImmediateDelivery(emailLogId);
+        if (processingToken) {
+          const delivery = await deliverEmailLog(emailLogId, processingToken);
+          if (delivery.status === "sent") transactionResult.immediateEmailDeliveryStatus = "sent";
+        }
+      }
+    } catch (error) {
+      console.error("Immediate booking email delivery failed after commit", error);
+    }
+  }
+
+  try {
+    await sendOwnerBookingPushover({
+      type: input.status === BookingStatus.CONFIRMED
+        ? "BOOKING_CONFIRMED"
+        : input.isManual ? "BOOKING_PENDING" : "NEW_BOOKING",
+      bookingId: transactionResult.bookingId,
+      sourceLabel: input.isManual ? input.source : "Web",
+    });
+  } catch (error) {
+    console.error("Booking notification failed after commit", error);
+  }
+
+  return transactionResult;
 }

@@ -72,7 +72,7 @@ test("template mutation rollbackne při chybě auditu a DELETE_DRAFT nese snapsh
   const domain = await import("./voucher-template-domain");
 
   await assert.rejects(
-    () => domain.updateVoucherTemplateDraft("template-1", { layout: defaultVoucherTemplateLayout, allowedTypes: ["VALUE"], label: "Změna", actorUserId: "owner-1" }),
+    () => domain.updateVoucherTemplateDraft("template-1", { layout: defaultVoucherTemplateLayout, allowedTypes: ["VALUE"], label: "Změna", actorUserId: "owner-1", expectedUpdatedAt: new Date("2026-09-26T08:00:00.000Z") }),
     /audit failure/,
   );
   assert.equal(template?.label, "Audit test");

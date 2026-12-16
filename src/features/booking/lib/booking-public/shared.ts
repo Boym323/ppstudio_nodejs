@@ -82,6 +82,7 @@ export type CreateManualBookingInput = {
   slotId?: string;
   allowManualOverride: boolean;
   selectedClientId?: string;
+  expectedClientUpdatedAt?: string;
   fullName: string;
   email?: string;
   phone?: string;
@@ -97,6 +98,7 @@ export type CreateManualBookingInput = {
 };
 
 export type CreateManualBookingResult = CreatePublicBookingResult & {
+  immediateEmailDeliveryStatus?: "sent" | "unknown";
   status: "PENDING" | "CONFIRMED";
   manualOverride: boolean;
 };
@@ -274,6 +276,7 @@ export type BookingSlotRecord = {
 
 export type ClientResolutionInput = {
   selectedClientId?: string;
+  expectedUpdatedAt?: string;
   fullName: string;
   email?: string;
   phone?: string;
@@ -314,6 +317,7 @@ export type SharedCreateBookingInput = {
 };
 
 export type SharedCreateBookingResult = {
+  immediateEmailDeliveryStatus?: "sent" | "unknown";
   bookingId: string;
   serviceName: string;
   scheduledStartsAt: string;

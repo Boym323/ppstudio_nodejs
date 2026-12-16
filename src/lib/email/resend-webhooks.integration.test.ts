@@ -141,6 +141,50 @@ dbTest("Resend reconciliation zpracuje dříve uložené UNMATCHED eventy práv�
   }
 });
 
+dbTest("periodická obnova zpracuje opožděný UNMATCHED webhook bez nového e-mailu", async () => {
+  const [{ prisma }, { applyResendWebhookEvent }, { runUnmatchedResendWebhookRecoveryOnce }] = await Promise.all([
+    import("@/lib/prisma"),
+    import("@/lib/email/resend-webhooks"),
+    import("@/lib/email/worker"),
+  ]);
+  const seed = randomUUID();
+  const messageId = `resend-periodic-${seed}`;
+  const providerEventId = `msg_periodic_${seed}`;
+  let emailLogId: string | null = null;
+
+  try {
+    const stored = await applyResendWebhookEvent({
+      event: { type: "email.delivered", created_at: new Date().toISOString(), data: { email_id: messageId } },
+      providerEventId,
+    });
+    assert.equal(stored.outcome, "UNMATCHED");
+    const emailLog = await createEmailLog(messageId);
+    emailLogId = emailLog.id;
+    await prisma.emailProviderWebhookEvent.updateMany({
+      where: { provider: "resend", providerEventId },
+      data: { processedAt: new Date(Date.now() - 10 * 60 * 1000) },
+    });
+
+    const recovered = await runUnmatchedResendWebhookRecoveryOnce(new Date());
+    const [storedEvent, storedLog] = await Promise.all([
+      prisma.emailProviderWebhookEvent.findUniqueOrThrow({
+        where: { provider_providerEventId: { provider: "resend", providerEventId } },
+      }),
+      prisma.emailLog.findUniqueOrThrow({ where: { id: emailLog.id } }),
+    ]);
+    const secondRecovery = await runUnmatchedResendWebhookRecoveryOnce(new Date());
+
+    assert.equal(recovered.reconciled, 1);
+    assert.equal(storedEvent.outcome, "RECONCILED");
+    assert.ok(storedLog.trackingDeliveredAt);
+    assert.equal(await prisma.emailLog.count({ where: { id: emailLog.id } }), 1);
+    assert.equal(secondRecovery.candidates, 0);
+  } finally {
+    await prisma.emailProviderWebhookEvent.deleteMany({ where: { providerEventId } });
+    if (emailLogId) await prisma.emailLog.delete({ where: { id: emailLogId } });
+  }
+});
+
 dbTest("Resend webhook rozlišuje různé eventy a nededuplikuje podle provider message ID", async () => {
   const [{ prisma }, { applyResendWebhookEvent }] = await Promise.all([
     import("@/lib/prisma"),

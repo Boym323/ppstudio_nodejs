@@ -2,6 +2,8 @@
 
 Tento dokument popisuje veřejnou rezervaci, self-service správu rezervace a navázané side-effecty.
 
+Bezpečnostní invariant veřejných rezervačních odkazů: neplatný, nesprávného typu, vypršelý, použitý nebo revokovaný token vrací pouze obecný stav a zprávu, bez osobních údajů, identifikátoru rezervace a odkazu na její administrační detail. Platný token zachovává dosavadní potvrzovací workflow.
+
 ## Veřejný booking flow
 
 Hlavní route:

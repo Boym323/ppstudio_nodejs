@@ -4,6 +4,28 @@ Postup nasazení aplikace do produkce.
 
 Stručný architektonický a provozní přehled nasazení na Proxmox/LXC je v kořenovém [`DEPLOYMENT.md`](../DEPLOYMENT.md). Tento soubor zůstává detailním release checklistem.
 
+## Předprodukční kontrola databázových změn 3.45.0 → aktuální main
+
+Před schválením releasu ověř přesný commit v povinných GitHub CI jobech a proveď zkoušku všech šesti migrací na obnovené, izolované kopii databáze. Produkční migraci nespouštěj z pracovního prostředí. Nové PostgreSQL migrace mají explicitní `BEGIN`/`COMMIT`, protože Prisma 7.10 nemusí rollbackovat částečně provedený SQL soubor.
+
+1. Vytvoř čerstvý PostgreSQL dump a zálohu `MEDIA_STORAGE_ROOT`; ověř seznam obsahu dumpu a úspěšně obnov jej do izolované DB. Zkontroluj, že záloha i uploady spadají do stejného časového bodu.
+2. Na izolované kopii spusť všech šest nových migrací, `prisma migrate status`, `prisma validate` a DB integrační CI. Neopravuj historické finanční nebo voucherové záznamy automaticky.
+3. Před nasazením ověř produkční queue: pending e-maily bez předchozích pokusů zůstanou způsobilé k lazy snapshotu; pending záznamy s `attemptCount > 0` migrace ukončí jako `FAILED` pro ruční ověření nejasného ACK. Počet a související incidenty zaznamenej pro následnou kontrolu.
+4. V release okně zastav `ppstudio-web` i `ppstudio-email-worker` a ověř oba jako neaktivní. Zastav také případné staré PM2/container instance a jiné plánované či ruční procesy zapisující do stejné DB. Teprve potom spusť `npx prisma migrate deploy`.
+5. Migrace jsou aditivní, ale šestá sada invariantů může zastavit rollout při nekonzistentní historické platbě, voucheru nebo čerpání. Při chybě ponech writery zastavené, ulož redigovaný výstup a nejprve porovnej stav schématu s `prisma migrate status`; neopravuj ho ručním `db push` ani `migrate resolve` bez schváleného recovery postupu.
+6. Po migraci proveď nový admin login: staré cookies bez nového serverového ID relace jsou záměrně odmítnuté. Ověř nové přihlášení každé role a dostupnou offline obnovu OWNERa.
+7. Po startu ověř health webu, čerstvý heartbeat `ppstudio-email-worker`, splatnou i odloženou e-mailovou frontu a obnovu ověřených nespárovaných Resend webhooků. Ověř worker bez odesílání skutečné klientské zprávy.
+8. Rollback aplikace migrace nevrací. Před spuštěním starší aplikace ověř její kompatibilitu s novými sloupci a omezeními; pokud nelze bezpečnostně potvrdit kompatibilitu, nech služby zastavené. Obnova databáze vyžaduje souhlas s odpovídající obnovou uploadů a časové osy e-mailových side effectů.
+
+| Migrace | Dopad a podmínka |
+| --- | --- |
+| `20261215120000_admin_session_revocation` | Přidá `authVersion` a `AdminSession`; žádný backfill, všichni administrátoři se znovu přihlásí. |
+| `20261215120000_payment_and_redemption_invariants` | Přidá otisk idempotentního zápisu a CHECK/unique omezení; historický rozpor migraci atomicky zastaví. |
+| `20261215123000_voucher_issue_idempotency` | Nullable idempotency klíče a unique indexy zachovají existující poukazy i série. |
+| `20261215140000_site_settings_snapshot_revision` | Nastaví počáteční revizi 1 a trigger monotónního zvýšení při změně řádku nastavení. |
+| `20261215150000_email_delivery_snapshot` | Přidá nullable snapshot/transport/čas prvního pokusu a odstaví staré pending řádky s předchozím pokusem. |
+| `20261215152000_email_worker_recovery` | Přidá jeden přepisovaný heartbeat workeru a úzký index obnovy ověřených webhooků. |
+
 ## Databázová preflight kontrola
 
 ## Voucher Template Manager rollout
@@ -47,6 +69,7 @@ Rollout musí držet následující pořadí; nový web ani worker nesmí mezi m
 7. `npm run db:check-migrations`
    - Známý historický stav: kontrola může upozornit na rollbacknuté migrace `20260419140000_site_settings_singleton`, `20260419103000_service_public_bookability` a `20260428133959_voucher_pdf_logo_settings`. Každá má následný úspěšný záznam stejného názvu; pokud výstup končí `Migration history check: OK`, jde o auditní stopu staršího recover postupu a ne o blocker releasu.
 8. Pro běžný rollout spusť `./deploy/release.sh`; přesné pořadí quality gates je `git pull --ff-only` -> kontrola lokálních migrací a deployment env -> staging `npm ci --include=dev` -> `npm run db:generate` -> `npm run db:check-migrations` -> `npx prisma validate` -> `npm run lint` -> `npm run typecheck` -> `npm run test:release` -> obnovení kompilační cache -> `npm --ignore-scripts run build` -> uložení cache -> zápis `.release-env`, finalizace staging release a příprava jeho runtime oprávnění -> stop webu i workeru a ověření neaktivního stavu -> záloha a synchronizace systemd unitů, příprava runtime storage -> `npx prisma migrate deploy` -> `npm run voucher:templates:bootstrap` z nového release -> atomické přepnutí `current`, start webu i workeru a health + homepage smoke validace. Bootstrap je povinný a při chybě release skončí bez aktivace; `test:release` je bez DB integrací a `test`/E2E zůstávají CI branou.
+   - Po nasazení konfigurace s `images.maximumDiskCacheSize: 0` odstraň staré optimalizované obrázky pouze z `<release>/.next/cache/images` u předchozích releasů, které obsluhovaly veřejná média. Nový release jejich obsah nepřebírá; cache čistě v prohlížečích nebo proxy vyžaduje samostatné provozní ověření.
 9. Před releasem ověř úspěšné GitHub Actions CI kontroly pro přesný commit: `lint`, `typecheck` (TypeScript 7), `typecheck (TypeScript 6 compatibility)`, `test`, `build`, `e2e`, `e2e chromium shard 2`, `e2e mobile (mobile-chrome)`, `e2e mobile (mobile-safari)`, `e2e mobile shard 2 (mobile-chrome)` a `e2e mobile shard 2 (mobile-safari)`. Pomocný job `e2e build` připravuje build; `coverage` je krok a artefakt jobu `test`, nikoli samostatný check. To, které status checky jsou technicky *required* pro merge, určuje GitHub branch protection / rulesets mimo verzované soubory a je nutné je ověřit v nastavení repozitáře. Nespouštěj `test` ani E2E proti produkčnímu `.env`, protože obsahují databázové či zapisující scénáře.
 10. Pokud build výjimečně spouštíš mimo `deploy/release.sh`, postupuj v uvedeném pořadí: po úspěšném buildu, stopu writerů a `npx prisma migrate deploy` spusť z nového release `npm run voucher:templates:bootstrap`; teprve potom aktivuj release a startuj služby.
     - Doporučený `deploy/release.sh` po úspěšném buildu a zastavení služeb automaticky synchronizuje `deploy/systemd/*.service` do `/etc/systemd/system/` a spouští `systemctl daemon-reload`, takže změny unitů není potřeba releasovat zvlášť.
@@ -292,7 +315,7 @@ Rollout musí držet následující pořadí; nový web ani worker nesmí mezi m
   - kontaktní krok klávesnicí: label klik/fokus funguje u všech polí, nápověda i chyba se vážou přes `aria-describedby`, chybové hlášky se oznámí a `focus-visible` ring je jasně viditelný
   - po stabilizačním refaktoru také rychlou smoke kontrolu veřejného booking flow a týdenního planneru, protože jejich implementace je nově rozdělená do více interních modulů se stejným chováním
   - při rezervaci nebo přesunu přes navazující publikované sloty ověř, že volný okraj na začátku nebo konci coverage řetězce nezůstane v planneru jako `Omezené`, ale jako běžně editovatelná dostupnost
-  - pokud QA najde starý nerozsekaný anchor slot vzniklý ještě před fixem chainingu, nejdřív spusť `node scripts/repair-legacy-chained-slots.mjs` jako dry-run; `--apply` používej jen pro jednoduché single-booking případy, které script sám označí jako `repairable`
+  - pokud QA najde starý nerozsekaný anchor slot vzniklý ještě před fixem chainingu, nejdřív spusť `node scripts/repair-legacy-chained-slots.mjs` jako dry-run; `--apply --confirm-target host:port/database/public` používej na DEV nebo izolované testovací DB jen pro případy, které skript označí jako `repairable`
   - zápis `EmailLog` ve stavu `PENDING` v background režimu nebo `SENT` v log režimu
   - funkční storno odkaz
   - provozní email akce `Schválit rezervaci` / `Zrušit rezervaci`:
@@ -505,7 +528,7 @@ sudo /var/www/ppstudio/deploy/deploy.sh
   - při doporučeném rollout scriptu každý deploy automaticky dostane `NEXT_DEPLOYMENT_ID`, `DEPLOYMENT_VERSION` i `GIT_HASH` z aktuálního commitu; skript je před restartem webu zapíše i do `.release-env`, mimo skript to musí operátor dodat ručně i pro runtime
   - při rolling deployi tím Next.js pozná mismatch a vynutí reload místo pádu na `Failed to find Server Action`
   - při incidentu čti `journalctl -u ppstudio-web.service -n 200 --no-pager | rg 'ppstudio.next\\.(register|request-error)'`; startup log ukáže `deploymentId` a fingerprint action klíče jen pokud runtime opravdu dostal release env, request log navíc ukáže příchozí `x-deployment-id`, route context, shrnutí `next-action` headeru a odhad příčiny
-- Strukturované texty služeb vyžadují migraci `20260508120000_service_structured_public_copy_v1`. Před produkcí udělej zálohu DB, nasaď migrace přes `npx prisma migrate deploy`, spusť dry-run `npm run db:backfill-service-copy -- --dry-run` a teprve po kontrole výstupu použij `npm run db:backfill-service-copy -- --confirm`. Skript mění pouze `seoTitle`, `idealFor`, `includes`, `benefits` a `goodToKnow` podle známých slugů.
+- Strukturované texty služeb vyžadují migraci `20260508120000_service_structured_public_copy_v1`. V produkci nasaď migraci podle release postupu. Ruční skript povoluje zápis pouze do DEV nebo izolované testovací DB. Nejdřív spusť `npm run db:backfill-service-copy -- --dry-run` a po kontrole výstupu přidej `--confirm --confirm-target host:port/database/public` místo `--dry-run`. Skript mění pouze `seoTitle`, `idealFor`, `includes`, `benefits` a `goodToKnow` podle známých slugů.
 - Stabilizační refaktor `booking-public`, `booking-flow` a `admin-slots` také nevyžaduje novou DB migraci; změna je čistě strukturální a zachovává stejné veřejné exporty i databázové chování.
 - Před produkční aplikací migrace ověř data, která by mohla mít rezervaci bez přiřazené služby; tato migrace takové řádky záměrně odmítne.
 - Pokud v databázi existují duplicitní rezervace stejného klienta do stejného slotu, nová migrace se zastaví a vyžádá jejich ruční vyčištění.

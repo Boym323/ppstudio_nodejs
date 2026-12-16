@@ -28,7 +28,7 @@ export function PublicHero({
   ctaNote?: string;
   logoImage?: { src: string; alt: string; width: number; height: number };
   portraitImage?: { src: string; alt: string; width: number; height: number };
-  primaryCta?: { href: string; label: string };
+  primaryCta?: { href: string; label: string; trackingLocation?: string };
   secondaryCta?: { href: string; label: string; variant?: "button" | "text" };
   trackingPage?: string;
   trackingDetail?: string;
@@ -81,7 +81,7 @@ export function PublicHero({
                 {primaryCta ? (
                   <ActionLink
                     href={primaryCta.href}
-                    trackingLocation="hero"
+                    trackingLocation={primaryCta.trackingLocation ?? "hero"}
                     trackingPage={trackingPage ?? eyebrow.toLowerCase()}
                     trackingDetail={trackingDetail}
                     className="inline-flex min-h-13 items-center justify-center rounded-full bg-[var(--color-foreground)] px-7 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-white hover:bg-[#2c221d] sm:text-sm"

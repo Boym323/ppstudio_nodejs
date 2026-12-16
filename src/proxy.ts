@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildAbsoluteUrl } from "@/lib/http/request-origin";
 import {
-  createSessionToken,
   getSessionCookie,
   shouldRefreshSessionToken,
   shouldRejectSessionForAbsoluteAge,
   verifySessionToken,
 } from "@/lib/auth/session-token";
+import { refreshAdminSessionToken } from "@/lib/auth/session";
 
 const ADMIN_LOGIN_PATH = "/admin/prihlaseni";
 const ADMIN_INVITE_PATH_PREFIX = "/admin/pozvanka";
@@ -55,6 +55,17 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  if (
+    typeof sessionClaims.jti !== "string" ||
+    !sessionClaims.jti ||
+    !Number.isInteger(sessionClaims.authVersion)
+  ) {
+    const loginPath = `${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(pathname)}`;
+    const response = NextResponse.redirect(buildAbsoluteUrl(request, loginPath));
+    response.cookies.delete(SESSION_COOKIE);
+    return response;
+  }
+
   const response = NextResponse.next();
 
   if (!shouldRefreshSessionToken(sessionClaims, nowEpochSeconds)) {
@@ -74,18 +85,18 @@ export async function proxy(request: NextRequest) {
     return redirectResponse;
   }
 
-  const refreshedToken = await createSessionToken(
-    {
-      sub: sessionClaims.sub,
-      email: sessionClaims.email,
-      name: sessionClaims.name,
-      role: sessionClaims.role,
-    },
-    {
-      nowEpochSeconds,
-      sessionStartedAt: sessionClaims.sessionStartedAt ?? sessionClaims.iat ?? nowEpochSeconds,
-    },
-  );
+  let refreshedToken: string | null;
+  try {
+    refreshedToken = await refreshAdminSessionToken(sessionClaims, nowEpochSeconds);
+  } catch {
+    refreshedToken = null;
+  }
+  if (!refreshedToken) {
+    const loginPath = `${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(pathname)}`;
+    const redirectResponse = NextResponse.redirect(buildAbsoluteUrl(request, loginPath));
+    redirectResponse.cookies.delete(SESSION_COOKIE);
+    return redirectResponse;
+  }
 
   const sessionCookie = getSessionCookie();
   response.cookies.set(sessionCookie.name, refreshedToken, sessionCookie.options);

@@ -6,6 +6,7 @@ type SettingsActionStateLike = {
   status: "idle" | "success" | "error";
   successMessage?: string;
   formError?: string;
+  conflict?: boolean;
 };
 
 export const settingsControlClassName =
@@ -95,6 +96,11 @@ export function SettingsFormMessages({
         status="success"
         message={serverState.status === "success" ? serverState.successMessage : undefined}
       />
+      {serverState.status === "error" && serverState.conflict ? (
+        <button type="button" className="rounded-full border border-amber-300/25 px-4 py-2 text-sm text-amber-50 underline" onClick={() => window.location.reload()}>
+          Načíst aktuální nastavení
+        </button>
+      ) : null}
       <SettingsStatus
         status="error"
         message={serverState.status === "error" ? serverState.formError : undefined}

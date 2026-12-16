@@ -1,5 +1,7 @@
 "use client";
 
+import { isSafeAnalyticsContext } from "./tracking-boundary";
+
 export type MatomoEventValue = number | undefined;
 
 export type BookingEventAction =
@@ -15,7 +17,7 @@ export type BookingEventAction =
   | "Doporučený termín vybrán"
   | "Kontakt zahájen"
   | "Kontaktní pole zahájeno"
-  | "Souhrn zobrazen"
+  | "Souhrn otevřen tlačítkem"
   | "Odeslána rezervace"
   | "Vytvořena"
   | "Neúspěšná rezervace"
@@ -158,8 +160,9 @@ type ShouldInitializeMatomoTrackingOptions = {
 export function shouldInitializeMatomoTracking(
   pathname: string,
   options?: ShouldInitializeMatomoTrackingOptions,
+  searchParams?: SearchParamsLike | null,
 ) {
-  return !options?.disabled && shouldInitializeMatomo(pathname);
+  return !options?.disabled && shouldInitializeMatomo(pathname) && isSafeAnalyticsContext(pathname, searchParams);
 }
 
 export function buildSafeMatomoPath(pathname: string, searchParams?: SearchParamsLike | null) {

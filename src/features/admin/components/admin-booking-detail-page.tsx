@@ -757,6 +757,7 @@ function DirectPaymentsList({
                     area={area}
                     bookingId={bookingId}
                     paymentId={payment.id}
+                    expectedUpdatedAt={payment.updatedAt}
                   />
                 ) : null}
               </div>

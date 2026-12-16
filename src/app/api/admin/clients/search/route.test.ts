@@ -79,6 +79,7 @@ test("client search vrátí stejné výsledky pro platný POST", async () => {
         phone: "+420777123456",
         internalNote: "Pravidelná klientka",
         isActive: true,
+        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       }];
     }) as typeof prisma.client.findMany,
   });

@@ -7,10 +7,16 @@ import { sendOwnerSystemErrorPushover } from "@/lib/notifications/pushover";
 
 const analyticsFallback = {
   reportingStatus: "error",
+  visitsAvailable: false,
+  sourcesAvailable: false,
+  sourceDetailsAvailable: false,
+  bookingGoalAvailable: false,
+  bookingEventsAvailable: false,
+  bookingPageviewsAvailable: false,
   periodLabel: "Dnes",
   visits: 0,
   conversions: 0,
-  conversionRate: 0,
+  conversionRate: null,
   topSource: "—",
   sources: [],
   bookingPageviews: 0,
@@ -28,9 +34,9 @@ const analyticsFallback = {
     fieldFocus: 0,
     fieldInputStarted: 0,
     fieldError: 0,
-    focusRate: 0,
-    inputRate: 0,
-    errorRate: 0,
+    focusRate: null,
+    inputRate: null,
+    errorRate: null,
   },
 } as const;
 
@@ -71,26 +77,22 @@ export function createAdminAnalyticsRouteApi(
       }
 
       try {
-        const reportingHealth = await dependencies.getMatomoReportingHealth();
+        const [reportingHealth, analytics] = await Promise.all([
+          dependencies.getMatomoReportingHealth(),
+          dependencies.getDashboardAnalytics(),
+        ]);
+        const effectiveAnalytics = reportingHealth.status === "blocked"
+          ? { ...analytics, reportingStatus: "blocked" as const }
+          : reportingHealth.status !== "ok" && analytics.reportingStatus === "ok"
+            ? { ...analytics, reportingStatus: "partial" as const }
+            : analytics;
 
-        if (reportingHealth.status !== "ok") {
-          return NextResponse.json(
-            {
-              ...analyticsFallback,
-              reportingStatus: reportingHealth.status,
-              reportingMessage: reportingHealth.message,
-            },
-            { status: 200 },
-          );
-        }
-
-        const analytics = await dependencies.getDashboardAnalytics();
-
-        const { started, ...steps } = analytics.bookingActivity;
+        const { started, ...steps } = effectiveAnalytics.bookingActivity;
         return NextResponse.json(
           {
-            ...analytics,
-            funnel: { viewed: started || analytics.bookingPageviews, ...steps },
+            ...effectiveAnalytics,
+            reportingMessage: [effectiveAnalytics.reportingMessage, reportingHealth.status !== "ok" ? reportingHealth.message : undefined].filter(Boolean).join(" ") || undefined,
+            funnel: { viewed: started || effectiveAnalytics.bookingPageviews, ...steps },
           },
           { status: 200 },
         );

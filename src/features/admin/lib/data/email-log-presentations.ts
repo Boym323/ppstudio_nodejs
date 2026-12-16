@@ -362,6 +362,7 @@ export type EmailLogDetailData = {
   clientName: string;
   clientSummary: string;
   clientContactEmail: string | null;
+  correctRecipientClientUpdatedAt: string | null;
   correctRecipientClientId: string | null;
   canResend: boolean;
   canCloseIncident: boolean;

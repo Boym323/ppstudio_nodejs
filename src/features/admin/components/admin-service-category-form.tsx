@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { useFormStatus } from "react-dom";
 
 import { type AdminArea } from "@/config/navigation";
@@ -13,6 +13,7 @@ import {
   initialUpdateServiceCategoryActionState,
 } from "@/features/admin/actions/update-service-category-action-state";
 import { AdminStatePill } from "@/features/admin/components/admin-state-pill";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 type BaseCategoryProps = {
   area: AdminArea;
@@ -25,6 +26,7 @@ type EditCategoryProps = BaseCategoryProps & {
   mode: "edit";
   category: {
     id: string;
+    updatedAt: Date;
     name: string;
     description: string | null;
     sortOrder: number;
@@ -58,17 +60,20 @@ type CreateCategoryProps = BaseCategoryProps & {
 };
 
 export function AdminServiceCategoryForm(props: EditCategoryProps | CreateCategoryProps) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     props.mode === "create" ? createServiceCategoryAction : updateServiceCategoryAction,
     initialUpdateServiceCategoryActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
     <div className="space-y-5">
-      <form action={formAction} className="space-y-5">
+      <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-5">
         <input type="hidden" name="area" value={props.area} />
         <input type="hidden" name="returnTo" value={props.returnTo} />
         {props.mode === "edit" ? <input type="hidden" name="categoryId" value={props.category.id} /> : null}
+        {props.mode === "edit" ? <input type="hidden" name="expectedUpdatedAt" value={props.category.updatedAt.toISOString()} /> : null}
 
         {serverState.status === "success" && serverState.successMessage ? (
           <div className="rounded-[1.25rem] border border-emerald-300/20 bg-emerald-400/10 px-4 py-3 text-sm leading-6 text-emerald-50">
@@ -79,6 +84,7 @@ export function AdminServiceCategoryForm(props: EditCategoryProps | CreateCatego
         {serverState.status === "error" && serverState.formError ? (
           <div className="rounded-[1.25rem] border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-50">
             {serverState.formError}
+            {serverState.conflict ? <button type="button" className="ml-2 underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button> : null}
           </div>
         ) : null}
 

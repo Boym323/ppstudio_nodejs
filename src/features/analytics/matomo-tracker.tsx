@@ -22,7 +22,7 @@ export function MatomoTracker({ disabled = false }: MatomoTrackerProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const matomoUrl = process.env.NEXT_PUBLIC_MATOMO_URL;
-  const shouldInitialize = isMatomoConfigured() && shouldInitializeMatomoTracking(pathname, { disabled });
+  const shouldInitialize = isMatomoConfigured() && shouldInitializeMatomoTracking(pathname, { disabled }, searchParams);
   const shouldTrackPageview = shouldTrackMatomoPath(pathname);
 
   useLayoutEffect(() => {

@@ -21,6 +21,7 @@ export async function changeServiceSlug(input: {
   serviceId: string;
   targetSlug: string;
   actorUserId: string;
+  expectedUpdatedAt: Date;
 }) {
   const targetSlug = input.targetSlug.trim();
 
@@ -33,10 +34,13 @@ export async function changeServiceSlug(input: {
   return runSerializableTransaction(async (tx) => {
     const service = await tx.service.findUnique({
       where: { id: input.serviceId },
-      select: { id: true, slug: true },
+      select: { id: true, slug: true, updatedAt: true },
     });
     if (!service) {
       throw new ServiceSlugChangeError("Službu se nepodařilo najít.");
+    }
+    if (service.updatedAt.getTime() !== input.expectedUpdatedAt.getTime()) {
+      throw new ServiceSlugChangeError("Služba byla mezitím změněna. Obnovte detail a zkuste změnu URL znovu.");
     }
 
     if (service.slug === targetSlug) {
@@ -58,10 +62,11 @@ export async function changeServiceSlug(input: {
       await tx.serviceSlugAlias.create({
         data: { serviceId: service.id, slug: service.slug },
       });
-      await tx.service.update({
-        where: { id: service.id },
+      const updated = await tx.service.updateMany({
+        where: { id: service.id, updatedAt: input.expectedUpdatedAt },
         data: { slug: targetSlug },
       });
+      if (updated.count !== 1) throw new ServiceSlugChangeError("Služba byla mezitím změněna. Obnovte detail a zkuste změnu URL znovu.");
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new ServiceSlugChangeError(

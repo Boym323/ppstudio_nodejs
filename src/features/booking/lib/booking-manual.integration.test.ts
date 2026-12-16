@@ -859,7 +859,7 @@ dbTest("createManualBooking zachová standardní coverage bez DRAFT override", a
   }
 });
 
-dbTest("createManualBooking keeps existing selected client email when manual booking form leaves it blank", async () => {
+dbTest("createManualBooking zachová profil a uloží i prázdný kontakt pouze do snapshotu návštěvy", async () => {
   const { prisma, createManualBooking } = await loadModules();
 
   const suffix = randomUUID().slice(0, 8);
@@ -907,19 +907,41 @@ dbTest("createManualBooking keeps existing selected client email when manual boo
       phone,
       isActive: true,
     },
-    select: { id: true },
+    select: { id: true, updatedAt: true },
   });
 
   let bookingId: string | null = null;
 
   try {
+    await prisma.client.update({ where: { id: client.id }, data: { internalNote: "Souběžná CRM změna" } });
+    await assert.rejects(
+      () => createManualBooking({
+        serviceId: service.id,
+        slotId: slot.id,
+        allowManualOverride: false,
+        startsAt: startsAt.toISOString(),
+        selectedClientId: client.id,
+        expectedClientUpdatedAt: client.updatedAt.toISOString(),
+        fullName: `Jméno pouze pro návštěvu ${suffix}`,
+        email: "",
+        phone: buildUniquePhone(`${suffix}1`),
+        source: BookingSource.PHONE,
+        status: BookingStatus.CONFIRMED,
+        actorUserId: null,
+        sendClientEmail: false,
+        includeCalendarAttachment: false,
+      }),
+      /Profil klientky byl mezitím změněn/,
+    );
+
     const result = await createManualBooking({
       serviceId: service.id,
       slotId: slot.id,
       allowManualOverride: false,
       startsAt: startsAt.toISOString(),
       selectedClientId: client.id,
-      fullName: `Aktualizovaná vybraná klientka ${suffix}`,
+      expectedClientUpdatedAt: (await prisma.client.findUniqueOrThrow({ where: { id: client.id }, select: { updatedAt: true } })).updatedAt.toISOString(),
+      fullName: `Jméno pouze pro návštěvu ${suffix}`,
       email: "",
       phone: buildUniquePhone(`${suffix}1`),
       source: BookingSource.PHONE,
@@ -941,9 +963,19 @@ dbTest("createManualBooking keeps existing selected client email when manual boo
     });
 
     assert.deepEqual(updatedClient, {
-      fullName: `Aktualizovaná vybraná klientka ${suffix}`,
+      fullName: `Vybraná klientka ${suffix}`,
       email: `selected-client-${suffix}@example.com`,
-      phone: buildUniquePhone(`${suffix}1`),
+      phone,
+    });
+    assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: client.id }, select: { internalNote: true } })).internalNote, "Souběžná CRM změna");
+    const savedBooking = await prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { clientNameSnapshot: true, clientEmailSnapshot: true, clientPhoneSnapshot: true },
+    });
+    assert.deepEqual(savedBooking, {
+      clientNameSnapshot: `Jméno pouze pro návštěvu ${suffix}`,
+      clientEmailSnapshot: "",
+      clientPhoneSnapshot: buildUniquePhone(`${suffix}1`),
     });
   } finally {
     if (bookingId) {
@@ -980,6 +1012,125 @@ dbTest("createManualBooking keeps existing selected client email when manual boo
         id: category.id,
       },
     });
+  }
+});
+
+dbTest("souběžná CRM oprava a ruční rezervace použijí zámek a revizi profilu", async (t) => {
+  const { prisma, createManualBooking, PublicBookingError } = await loadModules();
+  t.mock.module("@/lib/auth/session", {
+    exports: { requireAdminArea: async () => ({ email: "owner@example.com" }) },
+  });
+  t.mock.module("next/cache", { exports: { revalidatePath: () => undefined } });
+  const { updateClientContactAction } = await import("@/features/admin/actions/client-actions");
+
+  const suffix = randomUUID().slice(0, 8);
+  const { startsAt, endsAt } = await findIsolatedManualWindow(prisma, suffix, 60);
+  const category = await prisma.serviceCategory.create({
+    data: { name: `CRM race category ${suffix}`, slug: `crm-race-category-${suffix}`, isActive: true },
+    select: { id: true },
+  });
+  const service = await prisma.service.create({
+    data: {
+      categoryId: category.id,
+      name: `CRM race service ${suffix}`,
+      slug: `crm-race-service-${suffix}`,
+      durationMinutes: 60,
+      isActive: true,
+      isPubliclyBookable: true,
+    },
+    select: { id: true },
+  });
+  const slot = await prisma.availabilitySlot.create({
+    data: {
+      startsAt,
+      endsAt,
+      status: AvailabilitySlotStatus.PUBLISHED,
+      capacity: 1,
+      serviceRestrictionMode: "ANY",
+      publishedAt: new Date(startsAt.getTime() - 24 * 60 * 60_000),
+    },
+    select: { id: true },
+  });
+  const originalEmail = `crm-race-${suffix}@example.test`;
+  const client = await prisma.client.create({
+    data: { fullName: `CRM race client ${suffix}`, email: originalEmail, phone: "+420777111222", isActive: true },
+    select: { id: true, updatedAt: true },
+  });
+  let bookingId: string | null = null;
+
+  try {
+    const contactForm = new FormData();
+    contactForm.set("area", "owner");
+    contactForm.set("clientId", client.id);
+    contactForm.set("expectedUpdatedAt", client.updatedAt.toISOString());
+    contactForm.set("email", `crm-updated-${suffix}@example.test`);
+    contactForm.set("phone", "+420777765432");
+
+    const capture = async <T,>(operation: Promise<T>) => operation.then(
+      (value) => ({ status: "fulfilled" as const, value }),
+      (reason: unknown) => ({ status: "rejected" as const, reason }),
+    );
+    const [crm, manual] = await Promise.all([
+      capture(updateClientContactAction({ status: "idle" }, contactForm)),
+      capture(createManualBooking({
+        serviceId: service.id,
+        slotId: slot.id,
+        allowManualOverride: false,
+        startsAt: startsAt.toISOString(),
+        selectedClientId: client.id,
+        expectedClientUpdatedAt: client.updatedAt.toISOString(),
+        fullName: `Jméno jen pro návštěvu ${suffix}`,
+        email: `visit-only-${suffix}@example.test`,
+        phone: "+420777654321",
+        source: BookingSource.PHONE,
+        status: BookingStatus.CONFIRMED,
+        actorUserId: null,
+        sendClientEmail: false,
+        includeCalendarAttachment: false,
+      })),
+    ]);
+
+    const crmSucceeded = crm.status === "fulfilled" && crm.value.status === "success";
+    const manualSucceeded = manual.status === "fulfilled";
+    assert.notEqual(crmSucceeded, manualSucceeded, "Při stejné načtené revizi smí uspět nejvýše jedna operace.");
+
+    const currentClient = await prisma.client.findUniqueOrThrow({ where: { id: client.id } });
+    if (manualSucceeded) {
+      bookingId = manual.value.bookingId;
+      assert.equal(crm.status, "fulfilled");
+      if (crm.status === "fulfilled") assert.equal(crm.value.conflict, true);
+      assert.equal(currentClient.email, originalEmail);
+      assert.equal(currentClient.phone, "+420777111222");
+      const booking = await prisma.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: { clientNameSnapshot: true, clientEmailSnapshot: true, clientPhoneSnapshot: true },
+      });
+      assert.deepEqual(booking, {
+        clientNameSnapshot: `Jméno jen pro návštěvu ${suffix}`,
+        clientEmailSnapshot: `visit-only-${suffix}@example.test`,
+        clientPhoneSnapshot: "+420777654321",
+      });
+    } else {
+      assert.equal(crmSucceeded, true);
+      assert.equal(manual.status, "rejected");
+      if (manual.status === "rejected") {
+        assert.ok(manual.reason instanceof PublicBookingError);
+        assert.match(manual.reason.message, /Profil klientky byl mezitím změněn/);
+      }
+      assert.equal(currentClient.email, `crm-updated-${suffix}@example.test`);
+      assert.equal(currentClient.phone, "+420777765432");
+    }
+  } finally {
+    if (bookingId) {
+      await prisma.bookingActionToken.deleteMany({ where: { bookingId } });
+      await prisma.emailLog.deleteMany({ where: { bookingId } });
+      await prisma.bookingStatusHistory.deleteMany({ where: { bookingId } });
+      await prisma.booking.delete({ where: { id: bookingId } });
+    }
+    await prisma.client.delete({ where: { id: client.id } });
+    await prisma.availabilitySlot.delete({ where: { id: slot.id } });
+    await prisma.service.delete({ where: { id: service.id } });
+    await prisma.serviceCategory.delete({ where: { id: category.id } });
   }
 });
 

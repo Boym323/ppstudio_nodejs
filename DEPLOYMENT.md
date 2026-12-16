@@ -130,6 +130,10 @@ To je nejbezpečnější rollback kombinace pro:
 - rozbitý build
 - regresi v práci s médii
 
+## Admin session migrace a rollback
+
+Migrace serverové revokace admin relací je aditivní: přidá `AdminUser.authVersion` a tabulku `AdminSession`, bez zpětného doplňování stávajících dat. Po migraci se existující admin cookies bez serverové identity odmítnou a administrátoři se znovu přihlásí. Při rollbacku aplikace ponech migraci; návrat na předchozí session kód vyžaduje rotaci `ADMIN_SESSION_SECRET`, která rovněž zneplatní odvozené ICS subscription URL a vyžaduje jejich kontrolu. Offline recovery OWNERa zůstává dostupná přes `npm run admin:recover-owner`.
+
 ## Reverzní proxy a origin
 
 Produkce musí předávat konzistentní:
@@ -137,6 +141,8 @@ Produkce musí předávat konzistentní:
 - `Host`
 - `X-Forwarded-Host`
 - `X-Forwarded-Proto`
+
+Produkční IP-based rate limit navíc vyžaduje syntakticky validní přepsanou hlavičku `X-Real-IP`. Pokud chybí, login, aktivace pozvánky, veřejná rezervace a ověření voucheru odmítnou citlivou operaci a zaznamenají diagnostiku bez klientské IP; neobcházej tuto ochranu globálním sdíleným bucketem.
 
 Důvod:
 
@@ -151,6 +157,8 @@ Po změně konfigurace prověř dostupné historické NPM access logy na požada
 ## Důvěryhodná klientská IP a port 3000
 
 Repozitář dokládá Proxmox/LXC a použití Nginx Proxy Manageru, ale neobsahuje jeho konfiguraci ani firewall. Nelze proto určit, zda proxy běží na stejném, nebo jiném hostu. Závaznou podmínkou provozu je, že klient nesmí navázat přímé spojení na Next.js port 3000; jinak může podvrhnout `X-Real-IP` a obejít IP část rate limitů.
+
+Read-only kontrola DEV web hostu (15. 12. 2026) zjistila, že `ppstudio-web.service` není nainstalovaná, port 3000 nemá listener a lokální nftables má input policy `accept` bez dalších pravidel. Proxy inventář v DokuWiki z 7. 12. neuvádí PP Studio DEV proxy host. Uživatel potvrdil, že dodaný snímek představuje aktuální NPM konfiguraci veřejného PP Studio hostu: `X-Real-IP` i `X-Forwarded-For` přepisuje na `$remote_addr`, vynucuje HTTPS a nepřebírá forwarded-proto od upstreamu. Uživatel také potvrdil, že LAN/DEV segment je záměrně důvěryhodný a port 3000 se z WAN nepřesměrovává. Schválený TCP-only handshake z DEV segmentu na backend port 3000 uspěl (bez HTTP požadavku); přímá dostupnost z důvěryhodné LAN je podle tohoto threat modelu očekávaná a neprokazuje dostupnost z internetu. IP rate limit proto chrání veřejné klienty za proxy, ne proti důvěryhodným zařízením na LAN. Pokud se důvěryhodná síť změní, omez backend port na skutečnou proxy na aktivním enforcement pointu. Produkční konfigurace nebyla měněna.
 
 - Je-li Nginx/NPM ve stejném síťovém namespace (typicky stejném LXC), změň ve web unitě i její `.example` variantě `Environment=HOSTNAME=127.0.0.1` (případně `::1` pro IPv6) a ověř, že proxy připojuje na loopback. Proxy v jiném LXC je z pohledu aplikace vzdálená.
 - Je-li proxy na jiném hostu, ponech bind pouze tehdy, když firewall před aplikací povolí TCP/3000 výhradně ze skutečných IP adres nebo CIDR této proxy a zakáže jej ze všech ostatních zdrojů. Stejné pravidlo nastav pro IPv6, pokud je port dostupný přes IPv6. Nepoužívej zástupné adresy; vycházej z reálného managementu proxy/infrastruktury.

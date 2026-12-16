@@ -15,6 +15,7 @@ import * as DropdownMenu from "@/components/ui/dropdown-menu";
 export function ServiceActionsMenu({
   area,
   serviceId,
+  expectedUpdatedAt,
   categoryId,
   detailHref,
   returnTo,
@@ -23,6 +24,7 @@ export function ServiceActionsMenu({
 }: {
   area: AdminArea;
   serviceId: string;
+  expectedUpdatedAt: string;
   categoryId: string;
   detailHref: string;
   returnTo: string;
@@ -43,11 +45,11 @@ export function ServiceActionsMenu({
           </DropdownMenu.Item>
           <DropdownMenu.Separator />
 
-          <QuickMenuAction action={toggleServiceActiveAction} area={area} serviceId={serviceId} returnTo={returnTo} value={!isActive}>
+          <QuickMenuAction action={toggleServiceActiveAction} area={area} serviceId={serviceId} expectedUpdatedAt={expectedUpdatedAt} returnTo={returnTo} value={!isActive}>
             {isActive ? "Deaktivovat" : "Aktivovat"}
           </QuickMenuAction>
 
-          <QuickMenuAction action={toggleServiceBookableAction} area={area} serviceId={serviceId} returnTo={returnTo} value={!isPubliclyBookable}>
+          <QuickMenuAction action={toggleServiceBookableAction} area={area} serviceId={serviceId} expectedUpdatedAt={expectedUpdatedAt} returnTo={returnTo} value={!isPubliclyBookable}>
             {isPubliclyBookable ? "Nastavit jako interní" : "Nastavit jako veřejnou"}
           </QuickMenuAction>
 
@@ -57,6 +59,7 @@ export function ServiceActionsMenu({
 
           <MoveMenuAction
             area={area}
+            expectedUpdatedAt={expectedUpdatedAt}
             categoryId={categoryId}
             direction="up"
             serviceId={serviceId}
@@ -64,6 +67,7 @@ export function ServiceActionsMenu({
           />
           <MoveMenuAction
             area={area}
+            expectedUpdatedAt={expectedUpdatedAt}
             categoryId={categoryId}
             direction="down"
             serviceId={serviceId}
@@ -79,6 +83,7 @@ function QuickMenuAction({
   action,
   area,
   serviceId,
+  expectedUpdatedAt,
   returnTo,
   value,
   children,
@@ -86,6 +91,7 @@ function QuickMenuAction({
   action: (formData: FormData) => Promise<void>;
   area: AdminArea;
   serviceId: string;
+  expectedUpdatedAt?: string;
   returnTo: string;
   value?: boolean;
   children: ReactNode;
@@ -94,6 +100,7 @@ function QuickMenuAction({
     <form action={action}>
       <input type="hidden" name="area" value={area} />
       <input type="hidden" name="serviceId" value={serviceId} />
+      {expectedUpdatedAt ? <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} /> : null}
       <input type="hidden" name="returnTo" value={returnTo} />
       {value === undefined ? null : <input type="hidden" name="value" value={String(value)} />}
       <DropdownMenu.Item asChild>
@@ -105,12 +112,14 @@ function QuickMenuAction({
 
 function MoveMenuAction({
   area,
+  expectedUpdatedAt,
   serviceId,
   categoryId,
   direction,
   returnTo,
 }: {
   area: AdminArea;
+  expectedUpdatedAt: string;
   serviceId: string;
   categoryId: string;
   direction: "up" | "down";
@@ -120,6 +129,7 @@ function MoveMenuAction({
     <form action={moveServiceAction}>
       <input type="hidden" name="area" value={area} />
       <input type="hidden" name="serviceId" value={serviceId} />
+      <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
       <input type="hidden" name="categoryId" value={categoryId} />
       <input type="hidden" name="direction" value={direction} />
       <input type="hidden" name="returnTo" value={returnTo} />

@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 
 import {
   initialUpdateEmailSettingsActionState,
 } from "@/features/admin/actions/update-email-settings-action-state";
 import { updateEmailSettingsAction } from "@/features/admin/actions/settings-actions";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 import {
   SettingsField,
@@ -26,13 +27,16 @@ export function AdminEmailSettingsForm({
     emailFooterText: string | null;
   };
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverState, formAction] = useActionState(
     updateEmailSettingsAction,
     initialUpdateEmailSettingsActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, serverState);
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form ref={formRef} action={formAction} onSubmit={preserveSubmittedDraft} className="space-y-5">
+      <input type="hidden" name="expectedRevision" value={JSON.stringify({ notificationAdminEmail: settings.notificationAdminEmail, emailSenderName: settings.emailSenderName, emailSenderEmail: settings.emailSenderEmail, emailFooterText: settings.emailFooterText })} />
       <SettingsFormMessages serverState={serverState} />
 
       <SettingsSection

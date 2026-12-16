@@ -134,6 +134,7 @@ describe("updateServiceSchema", () => {
       ...buildValidInput({
         serviceId: "service-1",
         intent: "save",
+        expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
         seoTitle: "Lash lifting Zlín | PP Studio | PP Studio",
         sortOrder: "10",
       }),
@@ -147,6 +148,7 @@ describe("updateServiceSchema", () => {
       ...buildValidInput({
         serviceId: "service-1",
         intent: "save",
+        expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
         cleanupMinutes: "45",
         sortOrder: "10",
       }),

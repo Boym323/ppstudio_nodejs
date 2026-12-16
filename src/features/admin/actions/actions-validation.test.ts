@@ -26,6 +26,7 @@ test("updateClientNoteAction vrátí validační chybu pro příliš dlouhou poz
   const formData = makeFormData({
     area: "owner",
     clientId: "client-1",
+    expectedUpdatedAt: "2026-06-04T08:00:00.000Z",
     internalNote: "x".repeat(1001),
   });
 
@@ -41,6 +42,7 @@ test("updateClientContactAction vrátí validační chybu pro neplatný e-mail",
   const formData = makeFormData({
     area: "owner",
     clientId: "client-1",
+    expectedUpdatedAt: "2026-06-04T08:00:00.000Z",
     email: "spatny-email",
     phone: "",
   });
@@ -79,6 +81,7 @@ test("updateServiceAction vrátí validační chyby pro neplatná čísla", asyn
   const formData = makeFormData({
     area: "owner",
     serviceId: "service-1",
+    expectedUpdatedAt: "2026-06-04T08:00:00.000Z",
     categoryId: "cat-1",
     name: "A",
     durationMinutes: "4",
@@ -237,7 +240,7 @@ test("updateSalonSettingsAction odmítne neplatná kontaktní pole", async () =>
 test("updateAutoLunchDayModeAction odmítne neplatné pražské datum před autorizací", async () => {
   const { updateAutoLunchDayModeAction } = await import("@/features/admin/actions/settings-actions");
 
-  const result = await updateAutoLunchDayModeAction({ area: "salon", dateKey: "2026-02-30", mode: "OFF" });
+  const result = await updateAutoLunchDayModeAction({ area: "salon", dateKey: "2026-02-30", mode: "OFF", operationId: "123e4567-e89b-42d3-a456-426614174000", expectedRevision: null });
 
   assert.deepEqual(result, { ok: false, message: "Zadejte platné lokální datum a režim oběda." });
 });

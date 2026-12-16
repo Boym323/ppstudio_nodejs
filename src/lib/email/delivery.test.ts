@@ -26,6 +26,9 @@ type DeliveryLog = {
   audience: EmailAudience;
   bookingId: string | null;
   communicationGeneration: number;
+  deliverySnapshot: unknown;
+  deliveryTransport: "log" | "smtp" | "resend" | null;
+  deliveryFirstAttemptAt: Date | null;
 };
 
 function createLog(overrides: Partial<DeliveryLog> = {}): DeliveryLog {
@@ -43,6 +46,9 @@ function createLog(overrides: Partial<DeliveryLog> = {}): DeliveryLog {
     audience: EmailAudience.ADMIN,
     bookingId: null,
     communicationGeneration: 0,
+    deliverySnapshot: null,
+    deliveryTransport: null,
+    deliveryFirstAttemptAt: null,
     ...overrides,
   };
 }
@@ -87,7 +93,11 @@ function setupMocks(
     },
   });
   t.mock.module("@/lib/email/provider", {
-    exports: { sendEmail: async () => ({ provider: "log", messageId: null }) },
+    exports: {
+      sendEmail: async () => ({ provider: "log", messageId: null }),
+      getConfiguredEmailTransport: () => "log",
+      resolveEmailEnvelope: async () => ({ from: "PP Studio <studio@example.com>", replyTo: "studio@example.com" }),
+    },
   });
   t.mock.module("@/lib/email/retry", {
     exports: {
@@ -111,6 +121,16 @@ function setupMocks(
 test("deliverEmailLog handles missing, claimed, successful, and retryable jobs", async (t) => {
   const { updates, setLog } = setupMocks(t, { log: null });
   const { deliverEmailLog } = await import("./delivery");
+
+  setLog(createLog({ deliveryTransport: "resend" }));
+  let externalSendCount = 0;
+  const pausedResult = await deliverEmailLog("email-log-1", "processing-token-1", {
+    sendEmail: async () => { externalSendCount += 1; return { provider: "resend" }; },
+  });
+  assert.equal(pausedResult.status, "deferred");
+  assert.equal(externalSendCount, 0);
+  assert.match((updates[0] as { data: { errorMessage: string } }).data.errorMessage, /neodpovídá aktuální konfiguraci/);
+  setLog(null);
 
   assert.deepEqual(await deliverEmailLog("missing", "token"), {
     status: "skipped",

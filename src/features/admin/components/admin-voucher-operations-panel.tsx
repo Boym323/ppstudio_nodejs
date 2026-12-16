@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { VoucherStatus } from "@/generated/prisma/browser";
 
 import { cancelVoucherAction, updateVoucherOperationalDetailsAction } from "@/features/admin/actions/voucher-actions";
@@ -12,6 +12,7 @@ import {
 } from "@/features/admin/actions/update-voucher-operational-details-action-state";
 import { type AdminVoucherDetailData } from "@/features/admin/lib/admin-vouchers";
 import { cn } from "@/lib/utils";
+import { usePreservedFormDraft } from "@/features/admin/components/use-preserved-form-draft";
 
 const pragueDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Prague",
@@ -25,10 +26,12 @@ export function AdminVoucherOperationsPanel({
 }: {
   data: AdminVoucherDetailData;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [updateState, updateAction, updatePending] = useActionState(
     updateVoucherOperationalDetailsAction,
     initialUpdateVoucherOperationalDetailsActionState,
   );
+  const preserveSubmittedDraft = usePreservedFormDraft(formRef, updateState);
   const [cancelState, cancelAction, cancelPending] = useActionState(
     cancelVoucherAction,
     initialCancelVoucherActionState,
@@ -45,9 +48,10 @@ export function AdminVoucherOperationsPanel({
           <span className="hidden text-xs uppercase tracking-[0.16em] text-white/42 group-open:inline">Zavřít</span>
         </summary>
 
-        <form action={updateAction} className="space-y-3 border-t border-white/8 px-4 py-4">
+        <form ref={formRef} action={updateAction} onSubmit={preserveSubmittedDraft} className="space-y-3 border-t border-white/8 px-4 py-4">
           <input type="hidden" name="area" value={data.area} />
           <input type="hidden" name="voucherId" value={data.id} />
+          <input type="hidden" name="expectedUpdatedAt" value={data.updatedAt.toISOString()} />
 
           <VoucherTextField
             label="Jméno kupujícího"
@@ -83,7 +87,7 @@ export function AdminVoucherOperationsPanel({
             ) : null}
           </label>
 
-          <ActionMessage status={updateState.status} success={updateState.successMessage} error={updateState.formError} />
+          <ActionMessage status={updateState.status} success={updateState.successMessage} error={updateState.formError} conflict={updateState.conflict} />
 
           <button
             type="submit"
@@ -174,17 +178,19 @@ function ActionMessage({
   status,
   success,
   error,
+  conflict,
 }: {
   status: "idle" | "success" | "error";
   success?: string;
   error?: string;
+  conflict?: boolean;
 }) {
   if (status === "success" && success) {
     return <p className="max-w-full break-words rounded-[0.9rem] border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-50">{success}</p>;
   }
 
   if (status === "error" && error) {
-    return <p className="max-w-full break-words rounded-[0.9rem] border border-red-300/20 bg-red-400/10 px-3 py-2 text-sm text-red-100">{error}</p>;
+    return <p className="max-w-full break-words rounded-[0.9rem] border border-red-300/20 bg-red-400/10 px-3 py-2 text-sm text-red-100">{error} {conflict ? <button type="button" className="underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button> : null}</p>;
   }
 
   return null;

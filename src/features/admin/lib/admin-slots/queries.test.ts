@@ -15,6 +15,8 @@ test("admin planner odečte rezervaci i její úklid z volných intervalů", asy
   const scheduledEndsAt = new Date("2030-01-07T09:30:00.000Z");
   const blockedUntil = new Date("2030-01-07T10:00:00.000Z");
   const prisma = {
+    availabilityAuditEvent: { findMany: async () => [] },
+    service: { findMany: async () => [] },
     availabilitySlot: {
       findMany: async () => [{
         id: "slot-1",

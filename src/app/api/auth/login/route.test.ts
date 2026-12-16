@@ -12,7 +12,7 @@ process.env.ADMIN_STAFF_EMAIL ??= "staff@example.com";
 process.env.ADMIN_STAFF_PASSWORD ??= "change-me-staff";
 process.env.EMAIL_DELIVERY_MODE ??= "log";
 
-type LoginOutcome = "SUCCESS" | "INVALID_PAYLOAD" | "INVALID_CREDENTIALS" | "RATE_LIMITED";
+type LoginOutcome = "SUCCESS" | "INVALID_PAYLOAD" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "FINGERPRINT_UNAVAILABLE";
 
 function buildLoginRequest(email: string, password: string, url = "https://example.com/api/auth/login") {
   const formData = new FormData();
@@ -103,6 +103,28 @@ test("POST returns rate_limited redirect when attempt limit is exceeded", async 
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("location"), "https://example.com/admin/prihlaseni?error=rate_limited");
   assert.deepEqual(loggedOutcomes, ["RATE_LIMITED"]);
+});
+
+test("POST denies login and records a diagnostic when trusted client identity is missing", async () => {
+  const { createAdminLoginRouteApi } = await import("./route-api");
+  const loggedOutcomes: LoginOutcome[] = [];
+  const api = createAdminLoginRouteApi({
+    normalizeAdminLoginEmail: () => "owner@example.com",
+    getAdminLoginAttemptMetadata: () => ({ ipHash: undefined, emailHash: "email-hash", userAgent: "unit-test-agent" }),
+    consumeAdminLoginRateLimit: async () => ({ allowed: false, ipAttempts: 0, emailFailures: 0, failure: "fingerprint-unavailable" }),
+    releaseAdminLoginEmailReservation: async () => {},
+    writeAdminLoginAttemptLog: async ({ loginOutcome }) => { loggedOutcomes.push(loginOutcome); },
+    authenticateAdmin: async () => { throw new Error("authentication must not run without client fingerprint"); },
+    createSessionToken: async () => "token",
+    getSessionCookie: () => ({ name: "ppstudio-admin-session", options: { httpOnly: true, sameSite: "lax" as const, secure: false, path: "/", maxAge: 3600 } }),
+    buildAbsoluteUrl: (_request, path) => new URL(path, "https://example.com"),
+    isSameOriginAdminRequest: () => true,
+  });
+
+  const response = await api.POST(buildLoginRequest("owner@example.com", "super-safe-password"));
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "https://example.com/admin/prihlaseni?error=rate_limit_unavailable");
+  assert.deepEqual(loggedOutcomes, ["FINGERPRINT_UNAVAILABLE"]);
 });
 
 test("POST returns invalid_payload redirect for malformed form data", async () => {
@@ -199,6 +221,7 @@ test("POST sets session cookie and redirects to admin home after successful logi
       email: "owner@example.com",
       name: "Owner",
       role: AdminRole.OWNER,
+      authVersion: 0,
     }),
     createSessionToken: async () => "signed-session-token",
     getSessionCookie: () => ({
@@ -239,6 +262,7 @@ test("POST does not mark the session cookie secure on an HTTP E2E request", asyn
       email: "owner@example.com",
       name: "Owner",
       role: AdminRole.OWNER,
+      authVersion: 0,
     }),
     createSessionToken: async () => "signed-session-token",
     getSessionCookie: () => ({
@@ -254,4 +278,27 @@ test("POST does not mark the session cookie secure on an HTTP E2E request", asyn
   );
 
   assert.doesNotMatch(response.headers.get("set-cookie") ?? "", /; Secure/i);
+});
+
+test("POST does not issue a session if access changed during login", async () => {
+  const { createAdminLoginRouteApi } = await import("./route-api");
+  const loggedOutcomes: LoginOutcome[] = [];
+  const api = createAdminLoginRouteApi({
+    normalizeAdminLoginEmail: () => "owner@example.com",
+    getAdminLoginAttemptMetadata: () => ({ ipHash: "ip-hash", emailHash: "email-hash", userAgent: "unit-test-agent" }),
+    consumeAdminLoginRateLimit: async () => ({ allowed: true, ipAttempts: 1, emailFailures: 0 }),
+    releaseAdminLoginEmailReservation: async () => {},
+    writeAdminLoginAttemptLog: async ({ loginOutcome }) => { loggedOutcomes.push(loginOutcome); },
+    authenticateAdmin: async () => ({ id: "admin-1", email: "owner@example.com", name: "Owner", role: AdminRole.OWNER, authVersion: 3 }),
+    createSessionToken: async () => null,
+    getSessionCookie: () => ({ name: "ppstudio-admin-session", options: { httpOnly: true, sameSite: "lax" as const, secure: false, path: "/", maxAge: 43200 } }),
+    buildAbsoluteUrl: (_request, path) => new URL(path, "https://example.com"),
+    isSameOriginAdminRequest: () => true,
+  });
+
+  const response = await api.POST(buildLoginRequest("owner@example.com", "super-safe-password"));
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "https://example.com/admin/prihlaseni?error=invalid_credentials");
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.deepEqual(loggedOutcomes, ["INVALID_CREDENTIALS"]);
 });

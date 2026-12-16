@@ -71,6 +71,7 @@ export async function updateClientNoteAction(
   const parsed = updateClientNoteSchema.safeParse({
     area: readFormString(formData, "area"),
     clientId: readFormString(formData, "clientId"),
+    expectedUpdatedAt: readFormString(formData, "expectedUpdatedAt"),
     internalNote: readFormString(formData, "internalNote"),
   });
 
@@ -107,13 +108,18 @@ export async function updateClientNoteAction(
   const updated = await prisma.client.updateMany({
     where: {
       id: client.id,
+      updatedAt: new Date(parsed.data.expectedUpdatedAt),
       OR: [{ internalNote: null }, { NOT: { internalNote: { contains: CLIENT_MERGE_AUDIT_MARKER } } }],
     },
     data: {
       internalNote: parsed.data.internalNote || null,
     },
   });
-  if (updated.count !== 1) return { status: "error", formError: "Sloučený profil nelze upravovat. Otevřete zachovaný profil." };
+  if (updated.count !== 1) {
+    const current = await prisma.client.findUnique({ where: { id: client.id }, select: { internalNote: true, isActive: true } });
+    if (current && !isMergedClientProfile(current)) return { status: "error", conflict: true, formError: "Profil byl mezitím změněn. Vaše rozepsaná poznámka zůstala zachovaná; načtěte aktuální stav před uložením." };
+    return { status: "error", formError: "Sloučený profil nelze upravovat. Otevřete zachovaný profil." };
+  }
 
   revalidateClientPaths(client.id);
 
@@ -131,6 +137,7 @@ export async function updateClientContactAction(
   const parsed = updateClientContactSchema.safeParse({
     area: readFormString(formData, "area"),
     clientId: readFormString(formData, "clientId"),
+    expectedUpdatedAt: readFormString(formData, "expectedUpdatedAt"),
     email: readFormString(formData, "email"),
     phone: readFormString(formData, "phone"),
   });
@@ -169,7 +176,7 @@ export async function updateClientContactAction(
 
   const client = await prisma.client.findUnique({
     where: { id: parsed.data.clientId },
-    select: { id: true },
+    select: { id: true, updatedAt: true },
   });
 
   if (!client) {
@@ -177,6 +184,9 @@ export async function updateClientContactAction(
       status: "error",
       formError: "Klientku se nepodařilo najít.",
     };
+  }
+  if (client.updatedAt.getTime() !== new Date(parsed.data.expectedUpdatedAt).getTime()) {
+    return { status: "error", conflict: true, formError: "Profil byl mezitím změněn. Vaše rozepsané kontakty zůstaly zachované; načtěte aktuální stav před uložením." };
   }
 
   if (normalizedEmail) {
@@ -221,12 +231,13 @@ export async function updateClientContactAction(
       `);
       const currentClient = await tx.client.findUnique({
         where: { id: client.id },
-        select: { id: true, email: true, phone: true, isActive: true, internalNote: true },
+        select: { id: true, email: true, phone: true, isActive: true, internalNote: true, updatedAt: true },
       });
 
       if (!currentClient) {
         throw new Error("Client disappeared during contact update.");
       }
+      if (currentClient.updatedAt.getTime() !== new Date(parsed.data.expectedUpdatedAt).getTime()) throw new Error("CLIENT_REVISION_CONFLICT");
       if (isMergedClientProfile(currentClient)) throw new Error("CLIENT_ALREADY_MERGED");
 
       if (incidentEmailLogId) normalizedPhone = currentClient.phone;
@@ -271,16 +282,27 @@ export async function updateClientContactAction(
       if (source && normalizedEmail === normalizeClientEmail(source.recipientEmail)) {
         throw new Error("EMAIL_RECIPIENT_UNCHANGED");
       }
+      // CRM correction updates booking fields that still inherit the previous
+      // profile value. A deliberately different per-visit contact is an
+      // override and must survive an explicit profile correction.
+      const touchedBookings = activeBookings.flatMap((booking) => {
+        const isIncidentBooking = sourceBooking?.id === booking.id;
+        const inheritsEmail = isIncidentBooking
+          || (currentClient.email !== null
+            && normalizeClientEmail(booking.clientEmailSnapshot) === normalizeClientEmail(currentClient.email));
+        const inheritsPhone = (booking.clientPhoneSnapshot ? normalizeClientPhone(booking.clientPhoneSnapshot) : null)
+          === (currentClient.phone ? normalizeClientPhone(currentClient.phone) : null)
+          && currentClient.phone !== null;
+        const nextEmail = inheritsEmail ? normalizedEmail ?? "" : booking.clientEmailSnapshot;
+        const nextPhone = inheritsPhone ? normalizedPhone : booking.clientPhoneSnapshot;
+        return nextEmail !== booking.clientEmailSnapshot || nextPhone !== booking.clientPhoneSnapshot
+          ? [{ ...booking, nextEmail, nextPhone }]
+          : [];
+      });
       const bookingIdsWithChangedEmailSnapshot = getBookingIdsWithChangedEmailSnapshot(
-        activeBookings,
+        touchedBookings.filter((booking) => booking.nextEmail !== booking.clientEmailSnapshot),
         normalizedEmail,
       );
-      const touchedBookings = activeBookings.filter((booking) => {
-        const bookingEmail = booking.clientEmailSnapshot.trim();
-        const bookingPhone = booking.clientPhoneSnapshot ?? null;
-
-        return bookingEmail !== (normalizedEmail ?? "") || bookingPhone !== normalizedPhone;
-      });
 
       await tx.client.update({
         where: { id: client.id },
@@ -302,23 +324,19 @@ export async function updateClientContactAction(
       }
 
       if (touchedBookings.length > 0) {
-        await tx.booking.updateMany({
-          where: {
-            id: {
-              in: touchedBookings.map((booking) => booking.id),
+        for (const booking of touchedBookings) {
+          await tx.booking.updateMany({
+            where: {
+              id: booking.id,
+              status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+              scheduledStartsAt: { gte: now },
             },
-            status: {
-              in: [BookingStatus.PENDING, BookingStatus.CONFIRMED],
+            data: {
+              clientEmailSnapshot: booking.nextEmail,
+              clientPhoneSnapshot: booking.nextPhone,
             },
-            scheduledStartsAt: {
-              gte: now,
-            },
-          },
-          data: {
-            clientEmailSnapshot: normalizedEmail ?? "",
-            clientPhoneSnapshot: normalizedPhone,
-          },
-        });
+          });
+        }
 
         await tx.bookingStatusHistory.createMany({
           data: touchedBookings.map((booking) => ({
@@ -331,8 +349,8 @@ export async function updateClientContactAction(
               source: "admin-client-contact-update-v1",
               previousEmail: booking.clientEmailSnapshot,
               previousPhone: booking.clientPhoneSnapshot,
-              nextEmail: normalizedEmail,
-              nextPhone: normalizedPhone,
+              nextEmail: booking.nextEmail,
+              nextPhone: booking.nextPhone,
             },
           })),
         });
@@ -350,6 +368,7 @@ export async function updateClientContactAction(
               status: "SENT", provider: "system-skip", sentAt: now,
               errorMessage: "E-mail byl nahrazen opakovaným odesláním po opravě adresy.",
               payload: scrubSensitiveEmailPayload(log.payload),
+              deliverySnapshot: Prisma.DbNull,
             } });
           }
         }
@@ -380,6 +399,9 @@ export async function updateClientContactAction(
           : "Kontakt je uložený.",
     };
   } catch (error) {
+    if (error instanceof Error && error.message === "CLIENT_REVISION_CONFLICT") {
+      return { status: "error", conflict: true, formError: "Profil byl mezitím změněn. Vaše rozepsané kontakty zůstaly zachované; načtěte aktuální stav před uložením." };
+    }
     if (error instanceof Error && error.message === "CLIENT_ALREADY_MERGED") {
       return { status: "error", formError: "Sloučený profil nelze upravovat. Otevřete zachovaný profil." };
     }

@@ -38,6 +38,7 @@ export type SiteSettingsRecord = {
   updatedByUserId: string | null;
   createdAt: Date;
   updatedAt: Date;
+  snapshotRevision: number;
 };
 
 export type SiteSettingsSource = "database" | "snapshot" | "default";
@@ -49,6 +50,8 @@ export type SiteSettingsReadResult = {
 
 export type SiteSettingsReadDependencies = {
   readFromDb?: () => Promise<SiteSettingsRecord | null>;
+  readSnapshot?: () => Promise<SiteSettingsRecord | null>;
+  persistSnapshot?: (settings: SiteSettingsRecord) => Promise<SiteSettingsSnapshotWriteResult>;
   onDatabaseError?: (error: unknown) => void;
 };
 
@@ -78,6 +81,7 @@ const siteSettingsSnapshotSchema = z.object({
   updatedByUserId: z.string().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
+  snapshotRevision: z.number().int().nonnegative().default(0),
 });
 
 const SITE_SETTINGS_FALLBACK_ALERT_WINDOW_MS = 5 * 60 * 1000;
@@ -119,6 +123,7 @@ function buildDefaultSiteSettingsRecord(): SiteSettingsRecord {
     updatedByUserId: null,
     createdAt: now,
     updatedAt: now,
+    snapshotRevision: 0,
   };
 }
 
@@ -153,17 +158,45 @@ async function readSiteSettingsFromDb() {
 
 const readSiteSettings = cache(async (): Promise<SiteSettingsRecord | null> => readSiteSettingsFromDb());
 
-export async function persistSiteSettingsSnapshot(settings: SiteSettingsRecord) {
+export type SiteSettingsSnapshotWriteResult = "written" | "current" | "failed";
+
+function serializeSiteSettings(settings: SiteSettingsRecord) {
+  return JSON.stringify(Object.fromEntries(Object.entries(settings).sort(([left], [right]) => left.localeCompare(right))));
+}
+
+export async function persistSiteSettingsSnapshot(_settings?: SiteSettingsRecord): Promise<SiteSettingsSnapshotWriteResult> {
   const directory = path.dirname(siteSettingsSnapshotPath);
   const temporaryPath = `${siteSettingsSnapshotPath}.${process.pid}.${randomUUID()}.tmp`;
 
   try {
-    await mkdir(directory, { recursive: true });
-    await writeFile(temporaryPath, JSON.stringify(settings), { encoding: "utf8", mode: 0o600 });
-    await rename(temporaryPath, siteSettingsSnapshotPath);
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "SiteSettings" WHERE "id" = ${SITE_SETTINGS_ID} FOR UPDATE`;
+      let current = await tx.siteSettings.findUnique({ where: { id: SITE_SETTINGS_ID } });
+      if (!current) return "failed";
+
+      const existing = await readSiteSettingsSnapshot();
+      if (existing && existing.snapshotRevision > current.snapshotRevision) {
+        current = await tx.siteSettings.update({
+          where: { id: SITE_SETTINGS_ID },
+          data: { snapshotRevision: existing.snapshotRevision + 1 },
+        });
+      } else if (
+        existing
+        && existing.snapshotRevision === current.snapshotRevision
+        && serializeSiteSettings(existing) === serializeSiteSettings(current)
+      ) {
+        return "current";
+      }
+
+      await mkdir(directory, { recursive: true });
+      await writeFile(temporaryPath, JSON.stringify(current), { encoding: "utf8", mode: 0o600 });
+      await rename(temporaryPath, siteSettingsSnapshotPath);
+      return "written";
+    });
   } catch (error) {
     console.error("Failed to persist site settings snapshot", { error });
     await unlink(temporaryPath).catch(() => undefined);
+    return "failed";
   }
 }
 
@@ -230,6 +263,21 @@ export async function getSiteSettingsReadResult(
     const settings = await (dependencies?.readFromDb ?? readSiteSettings)();
 
     if (settings) {
+      if (
+        !isNodeTestRuntime() || Boolean(process.env.SITE_SETTINGS_SNAPSHOT_PATH?.trim())
+      ) {
+        const snapshot = await (dependencies?.readSnapshot ?? readSiteSettingsSnapshot)();
+        if (
+          !snapshot
+          || snapshot.snapshotRevision !== settings.snapshotRevision
+          || serializeSiteSettings(snapshot) !== serializeSiteSettings(settings)
+        ) {
+          const snapshotWrite = await (dependencies?.persistSnapshot ?? persistSiteSettingsSnapshot)(settings);
+          if (snapshotWrite === "failed") {
+            console.error("Site settings are committed in the database, but snapshot recovery failed");
+          }
+        }
+      }
       return { settings, source: "database" };
     }
   } catch (error) {

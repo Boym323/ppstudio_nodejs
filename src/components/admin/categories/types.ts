@@ -21,6 +21,7 @@ export type CategoryCounts = {
 
 export type CategoryRecord = {
   id: string;
+  updatedAt: Date;
   name: string;
   description: string | null;
   pricingDescription: string | null;

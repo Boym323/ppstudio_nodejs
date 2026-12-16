@@ -3,10 +3,12 @@ import {
   AdminRole,
   AvailabilitySlotServiceRestrictionMode,
   AvailabilitySlotStatus,
+  BookingActionTokenType,
   BookingActorType,
   BookingSource,
   BookingStatus,
 } from "@/generated/prisma/client";
+import { buildBookingActionToken, hashBookingActionToken } from "@/features/booking/lib/booking-action-tokens";
 
 import {
   cleanupE2eData,
@@ -628,6 +630,47 @@ test.describe("rezervační toky", () => {
     expect(await prisma.booking.count({ where: { slotId } })).toBe(0);
   });
 
+  test("Matomo zaznamená otevření souhrnu pouze tlačítkem s platným kontaktem", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    await installMatomoSpy(page);
+    await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
+    await clickUntilFocused(
+      page.getByRole("button", { name: /^Vybrat termín / }).first(),
+      page.getByLabel("Jméno a příjmení"),
+    );
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    expect((await getMatomoCalls(page)).filter((call) => call[2] === "Souhrn otevřen tlačítkem")).toHaveLength(0);
+    await page.getByLabel("Jméno a příjmení").fill(fixture.clientName);
+    await page.getByRole("textbox", { name: "E-mail" }).fill(fixture.clientEmail);
+    await page.getByRole("textbox", { name: "Telefon" }).fill("+420 777 000 000");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await expect.poll(async () => (await getMatomoCalls(page)).filter((call) => call[2] === "Souhrn otevřen tlačítkem")).toEqual([
+      ["trackEvent", "Rezervace", "Souhrn otevřen tlačítkem", fixture.serviceSlug],
+    ]);
+  });
+
+  test("kontakty na stránce poukazů mají rozlišené umístění v Matomo", async ({ page }) => {
+    await installMatomoSpy(page);
+    await page.goto("/vouchery");
+    const links = page.locator('a[href^="mailto:"], a[href^="tel:"]');
+    for (const [selector, action] of [
+      ['a[href^="mailto:"]', "email voucher-hero"],
+      ['aside a[href^="mailto:"]', "email voucher-hero-aside"],
+      ['aside a[href^="tel:"]', "phone voucher-hero-aside"],
+      ['a[href^="mailto:"]', "email voucher-final"],
+    ] as const) {
+      const link = page.locator(selector);
+      const target = action === "email voucher-final"
+        ? page.getByRole("link", { name: "Chci dárkový poukaz" }).last()
+        : link.first();
+      await target.dispatchEvent("click", { button: 0 });
+      await expect.poll(() => getMatomoCalls(page)).toContainEqual(["trackEvent", "CTA", "Kontakt klik", action]);
+    }
+    expect(await links.count()).toBeGreaterThanOrEqual(4);
+  });
+
   test("veřejný návštěvník vytvoří čekající rezervaci", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);
@@ -697,11 +740,11 @@ test.describe("rezervační toky", () => {
 
   test("Matomo měří homepage CTA jednou a zachovává kampaňové parametry", async ({ page }) => {
     const requests = await installMatomoRequestSpy(page);
-    await page.goto("/?utm_source=facebook&utm_medium=paid_social&code=PP-E2E-SAMPLE&custom=someone%40example.test", {
+    await page.goto("/?utm_source=facebook&utm_medium=paid_social&campaign=summer-2026", {
       referer: "https://example.test/private-token?email=someone%40example.test",
     });
 
-    const trackedUrl = "/?utm_source=facebook&utm_medium=paid_social";
+    const trackedUrl = "/?utm_source=facebook&utm_medium=paid_social&campaign=summer-2026";
     await expect.poll(() => requests.some(({ params }) => params.url === trackedUrl)).toBe(true);
     await page.locator("main").getByRole("link", { name: "Rezervovat termín", exact: true }).click();
     await expect(page).toHaveURL(/\/rezervace\?source=homepage$/);
@@ -713,7 +756,19 @@ test.describe("rezervační toky", () => {
       urlref: "https://example.test/",
       e_n: "homepage | hero",
     });
-    expect(JSON.stringify(requests)).not.toMatch(/PP-E2E-SAMPLE|private-token|someone(?:@|%40)/i);
+    expect(JSON.stringify(requests)).not.toMatch(/private-token|someone(?:@|%40)/i);
+  });
+
+  test("Matomo se nenačte na stránce s citlivým query parametrem", async ({ page }) => {
+    const externalMatomoRequests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.hostname === "matomo.example.test") externalMatomoRequests.push(url.pathname);
+    });
+
+    await page.goto("/?utm_source=facebook&code=PP-E2E-SAMPLE");
+    await expect(page.getByRole("heading", { name: "Kosmetika ve Zlíně" })).toBeVisible();
+    expect(externalMatomoRequests).toEqual([]);
   });
 
   test("Matomo rozlišuje rezervaci z ceníku podle umístění a služby", async ({ page }) => {
@@ -761,6 +816,53 @@ test.describe("rezervační toky", () => {
     expect(bookingRequests.every((request) => request.params.idsite === "1")).toBe(true);
     expect(bookingRequests.every((request) => request.params._id === "e2e-visitor-id")).toBe(true);
     expect(events.every((request) => request.params.new_visit === undefined)).toBe(true);
+  });
+
+  test("Matomo měří zobrazení filtru, jeho změnu a dokončení rezervace ve stejné části dne", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    await page.route("**/matomo.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await installMatomoSpy(page);
+    await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
+
+    const filter = page.getByRole("group", { name: "Zobrazit termíny podle části dne" });
+    await filter.scrollIntoViewIfNeeded();
+    const category = "Rezervace – část dne";
+    await expect.poll(() => getMatomoCalls(page)).toContainEqual([
+      "trackEvent", category, "Filtr zobrazen", "Kdykoliv",
+    ]);
+
+    const dayPart = Number(fixture.slotLabels.primaryTime.split(":")[0]) < 12 ? "Dopoledne" : "Odpoledne";
+    const option = filter.getByRole("button", { name: dayPart, exact: true });
+    await option.click();
+    await option.click();
+    const changes = (await getMatomoCalls(page)).filter((call) =>
+      call[0] === "trackEvent" && call[1] === category && call[2] === "Část dne změněna",
+    );
+    expect(changes).toEqual([["trackEvent", category, "Část dne změněna", dayPart, expect.stringMatching(/^\d+$/)]]);
+    expect(Number(changes[0]?.[4])).toBeGreaterThan(0);
+
+    const suggestions = page.getByRole("heading", { name: "Doporučené termíny" }).locator("xpath=ancestor::section[1]");
+    await clickUntilFocused(suggestions.getByRole("button").first(), page.getByLabel("Jméno a příjmení"));
+    await expect.poll(() => getMatomoCalls(page)).toContainEqual([
+      "trackEvent", category, "Čas vybrán podle filtru", `${dayPart} | Doporučení`,
+    ]);
+
+    await page.getByLabel("Jméno a příjmení").fill(fixture.clientName);
+    await page.getByRole("textbox", { name: "E-mail" }).fill(fixture.clientEmail);
+    await page.getByRole("textbox", { name: "Telefon" }).fill("+420 777 000 000");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    await expect(page.getByRole("heading", { name: "Rezervace přijata" })).toBeVisible();
+    await expect.poll(async () => (await getMatomoCalls(page)).filter((call) =>
+      call[0] === "trackEvent" && [category, "Rezervace"].includes(String(call[1]))
+      && /Odeslána rezervace|Rezervace odeslána podle filtru|Vytvořena|Dokončení rezervace podle filtru/.test(String(call[2])),
+    )).toEqual([
+      ["trackEvent", "Rezervace", "Odeslána rezervace", fixture.serviceSlug],
+      ["trackEvent", category, "Rezervace odeslána podle filtru", dayPart],
+      ["trackEvent", "Rezervace", "Vytvořena", fixture.serviceSlug],
+      ["trackEvent", category, "Dokončení rezervace podle filtru", dayPart],
+    ]);
   });
 
   test("desktop při hydrataci změří zobrazení doporučených termínů právě jednou", async ({ page }) => {
@@ -1450,6 +1552,11 @@ test.describe("rezervační toky", () => {
   test("veřejný návštěvník bezpečně ověří kód voucheru", async ({ page }) => {
     const fixture = await createPublicVoucherFixture();
     fixtures.push(fixture);
+    const externalMatomoRequests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.hostname === "matomo.example.test") externalMatomoRequests.push(url.pathname);
+    });
     const requests = await installMatomoRequestSpy(page);
 
     await page.goto(`/vouchery/overeni?code=${fixture.voucherCode}`);
@@ -1464,14 +1571,14 @@ test.describe("rezervační toky", () => {
     await expect(page.getByText("secret.example.test")).toHaveCount(0);
     await expect(page.getByText("E2E tajná poznámka")).toHaveCount(0);
 
-    await expect.poll(() => requests.some(({ params }) => params.url === "/vouchery/overeni")).toBe(true);
+    expect(requests).toEqual([]);
+    expect(externalMatomoRequests).toEqual([]);
     await page.getByRole("main").getByRole("link", { name: "Rezervovat termín", exact: true })
       .evaluate((link: HTMLAnchorElement) => window.location.assign(link.href));
     await expect(page).toHaveURL(/\/rezervace\?voucher=/);
     expect(await page.evaluate(() => document.referrer)).toBe("");
-    await expect.poll(() => requests.some(({ params }) => params.url === "/rezervace?source=voucher"
-      && params.urlref === "")).toBe(true);
-    expect(JSON.stringify(requests)).not.toContain(fixture.voucherCode!);
+    expect(requests).toEqual([]);
+    expect(externalMatomoRequests).toEqual([]);
   });
 
   test("klient zruší rezervaci pomocí veřejného tokenu a odešle pouze bezpečné události Matomo", async ({ page }) => {
@@ -1524,6 +1631,59 @@ test.describe("rezervační toky", () => {
     expect(booking.status).toBe(BookingStatus.CANCELLED);
     expect(booking.cancelledAt).toBeTruthy();
     expect(booking.statusHistory.some((item) => item.status === BookingStatus.CANCELLED)).toBe(true);
+  });
+
+  test("neplatné rezerv. tokeny nevracejí osobní údaje v HTML/RSC, platný provozní odkaz zachová read-only detail", async ({ page }) => {
+    const fixture = await createManagedBookingFixture(BookingStatus.PENDING);
+    fixtures.push(fixture);
+    const approve = buildBookingActionToken();
+    const reject = buildBookingActionToken();
+    await prisma.bookingActionToken.createMany({
+      data: [
+        { bookingId: fixture.bookingId!, type: BookingActionTokenType.APPROVE, tokenHash: approve.tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+        { bookingId: fixture.bookingId!, type: BookingActionTokenType.REJECT, tokenHash: reject.tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+      ],
+    });
+
+    async function expectPrivateTokenResponse(path: string) {
+      const response = await page.request.get(path);
+      expect(response.status()).toBe(200);
+      expect(response.headers()["cache-control"]).toContain("no-store");
+      expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+      expect(response.headers()["x-robots-tag"]).toContain("noindex");
+      const serializedResponse = await response.text();
+      expect(serializedResponse).not.toContain(fixture.clientName);
+      expect(serializedResponse).not.toContain(fixture.serviceName);
+      expect(serializedResponse).not.toContain(fixture.bookingId);
+    }
+
+    await expectPrivateTokenResponse("/rezervace/sprava/synthetic-unknown-token");
+    await expectPrivateTokenResponse("/rezervace/storno/synthetic-unknown-token");
+    const manageHash = hashBookingActionToken(fixture.manageToken!);
+    await prisma.bookingActionToken.update({ where: { tokenHash: manageHash }, data: { revokedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/sprava/${fixture.manageToken}`);
+
+    const cancelHash = hashBookingActionToken(fixture.cancelToken!);
+    await prisma.bookingActionToken.update({ where: { tokenHash: cancelHash }, data: { usedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/storno/${fixture.cancelToken}`);
+
+    await expectPrivateTokenResponse(`/rezervace/akce/reject/${approve.rawToken}`);
+    await prisma.bookingActionToken.update({ where: { tokenHash: approve.tokenHash }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+    await expectPrivateTokenResponse(`/rezervace/akce/approve/${approve.rawToken}`);
+    await prisma.bookingActionToken.update({ where: { tokenHash: reject.tokenHash }, data: { usedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/akce/reject/${reject.rawToken}`);
+    await prisma.bookingActionToken.update({ where: { tokenHash: reject.tokenHash }, data: { usedAt: null, revokedAt: new Date() } });
+    await expectPrivateTokenResponse(`/rezervace/akce/reject/${reject.rawToken}`);
+
+    const liveToken = buildBookingActionToken();
+    await prisma.bookingActionToken.create({
+      data: { bookingId: fixture.bookingId!, type: BookingActionTokenType.APPROVE, tokenHash: liveToken.tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+    });
+    const validResponse = await page.request.get(`/rezervace/akce/approve/${liveToken.rawToken}`);
+    expect(validResponse.status()).toBe(200);
+    const validSerializedResponse = await validResponse.text();
+    expect(validSerializedResponse).toContain(fixture.clientName);
+    expect(validSerializedResponse).toContain(fixture.serviceName);
   });
 
   test("klient přesune rezervaci pomocí veřejného tokenu", async ({ page }) => {

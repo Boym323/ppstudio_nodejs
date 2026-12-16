@@ -16,6 +16,7 @@ PP Studio potřebuje měřit návštěvnost veřejného webu, rezervační funne
 - App Router klientské navigace se měří přes změny `pathname` a `searchParams`; první pageview posílá inicializační script a efekt ho neduplikuje.
 - Tracking helper `trackMatomoEvent` je bezpečný no-op při SSR, chybějící konfiguraci nebo nedostupné `_paq`.
 - Sanitizace zahazuje citlivé query parametry a rediguje tokenové self-service booking route na bezpečné placeholder path.
+- Navigační guard při již načteném SDK sledujícím History API provede citlivý přechod jako full document navigation před změnou URL. E2E ověřuje tuto hranici nezávislým lokálním SDK mockem; pozorované URL se ukládají do `sessionStorage`, aby se kontrola zachovala přes navigaci dokumentu.
 - Admin, API a Next internals Matomo vůbec neinicializují. Tokenové self-service booking route neinicializují pageview, ale mohou inicializovat `_paq` pro bezpečné custom eventy z klientských handlerů.
 - První krok booking funnelu je samotný Matomo pageview `/rezervace`; klientské funnel eventy se volají až pro navazující kroky veřejného flow: `Rezervace / Služba vybrána`, `Rezervace / Čas vybrán`, `Rezervace / Kontakt zahájen`, `Rezervace / Odeslána rezervace` a `Rezervace / Vytvořena`.
 - `Rezervace / Formulář chyba` je agregovaný diagnostický event pro klientskou blokaci kontaktního kroku nebo serverový submit error; detailní field-level signály zůstávají odděleně jako `Kontakt pole fokus`, `Kontakt pole vyplnění začátek`, `Kontakt pole chyba`.

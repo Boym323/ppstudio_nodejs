@@ -20,6 +20,7 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
   const suffix = randomUUID().slice(0, 8);
   const scheduledStartsAt = new Date("2099-05-10T10:00:00.000Z");
   const cancelledStartsAt = new Date("2099-05-10T12:00:00.000Z");
+  const serviceVoucherStartsAt = new Date("2099-05-10T14:00:00.000Z");
   const bookingIds: string[] = [];
   const paymentBookingIds: string[] = [];
   const redemptionBookingIds: string[] = [];
@@ -54,7 +55,7 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
     });
     clientId = client.id;
 
-    for (const startsAt of [scheduledStartsAt, cancelledStartsAt]) {
+    for (const startsAt of [scheduledStartsAt, cancelledStartsAt, serviceVoucherStartsAt]) {
       const slot = await prisma.availabilitySlot.create({
         data: {
           startsAt,
@@ -88,6 +89,26 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
     paymentBookingIds.push(booking.id);
     redemptionBookingIds.push(booking.id);
 
+    const serviceVoucherBooking = await prisma.booking.create({
+      data: {
+        clientId,
+        slotId: slotIds[2]!,
+        serviceId,
+        status: BookingStatus.COMPLETED,
+        clientNameSnapshot: `KPI klientka ${suffix}`,
+        clientEmailSnapshot: `kpi-${suffix}@example.test`,
+        serviceNameSnapshot: `KPI služba ${suffix}`,
+        serviceDurationMinutes: 60,
+        servicePriceFromCzk: 1400,
+        finalPriceCzk: 1400,
+        scheduledStartsAt: serviceVoucherStartsAt,
+        scheduledEndsAt: new Date(serviceVoucherStartsAt.getTime() + 60 * 60 * 1000),
+      },
+      select: { id: true },
+    });
+    bookingIds.push(serviceVoucherBooking.id);
+    redemptionBookingIds.push(serviceVoucherBooking.id);
+
     const cancelledBooking = await prisma.booking.create({
       data: {
         clientId,
@@ -112,8 +133,8 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
         code: `KPI-VALUE-${suffix}`,
         type: VoucherType.VALUE,
         status: "ACTIVE",
-        originalValueCzk: 200,
-        remainingValueCzk: 0,
+        originalValueCzk: 1600,
+        remainingValueCzk: 1600,
       },
       select: { id: true },
     });
@@ -127,7 +148,7 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
         serviceId,
         serviceNameSnapshot: `KPI služba ${suffix}`,
         originalValueCzk: 1400,
-        remainingValueCzk: 0,
+        remainingValueCzk: null,
       },
       select: { id: true },
     });
@@ -142,8 +163,8 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
 
     await prisma.voucherRedemption.createMany({
       data: [
-        { voucherId: valueVoucher.id, bookingId: booking.id, amountCzk: 200 },
-        { voucherId: serviceVoucher.id, bookingId: booking.id, amountCzk: 1400, serviceId },
+        { voucherId: valueVoucher.id, bookingId: booking.id, amountCzk: 1600 },
+        { voucherId: serviceVoucher.id, bookingId: serviceVoucherBooking.id, amountCzk: 1400, serviceId },
       ],
     });
 
@@ -153,7 +174,7 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
     );
     const aggregates = await getKpiPeriodAggregates(previous, current, current.end);
 
-    assert.deepEqual(aggregates.current, { completedCount: 1, revenue: 2000, outstanding: 100 });
+    assert.deepEqual(aggregates.current, { completedCount: 2, revenue: 3400, outstanding: 100 });
     assert.deepEqual(aggregates.previous, { completedCount: 0, revenue: 0, outstanding: 0 });
   } finally {
     if (redemptionBookingIds.length > 0) {

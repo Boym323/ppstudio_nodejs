@@ -217,7 +217,7 @@ export function CategoryManagementWorkspace({
       categoryId,
       "toggle",
       { type: "toggle", categoryId, isActive },
-      () => setServiceCategoryActiveAction({ area, categoryId, isActive }),
+      () => setServiceCategoryActiveAction({ area, categoryId, isActive, expectedUpdatedAt: optimisticCategories.find((category) => category.id === categoryId)?.updatedAt.toISOString() ?? "" }),
     );
   };
 
@@ -226,7 +226,7 @@ export function CategoryManagementWorkspace({
       categoryId,
       `move-${direction}`,
       { type: "move", categoryId, direction },
-      () => reorderServiceCategoryInlineAction({ area, categoryId, direction }),
+      () => reorderServiceCategoryInlineAction({ area, categoryId, direction, expectedUpdatedAt: optimisticCategories.find((category) => category.id === categoryId)?.updatedAt.toISOString() ?? "" }),
     );
   };
 
@@ -263,6 +263,7 @@ export function CategoryManagementWorkspace({
         {actionError ? (
           <div className="rounded-2xl border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-50">
             {actionError}
+            <button type="button" className="ml-2 underline" onClick={() => window.location.reload()}>Načíst aktuální stav</button>
           </div>
         ) : null}
 

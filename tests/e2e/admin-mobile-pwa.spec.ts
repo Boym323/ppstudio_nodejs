@@ -92,11 +92,14 @@ test.describe("mobilní a samostatná admin PWA", () => {
 
     const user = await prisma.adminUser.findUniqueOrThrow({
       where: { email: admin.email },
-      select: { id: true, email: true, name: true, role: true },
+      select: { id: true, email: true, name: true, role: true, authVersion: true },
     });
     const expiredSession = await createSessionToken(
-      { sub: user.id, email: user.email, name: user.name, role: user.role },
-      { nowEpochSeconds: Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 20 },
+      { sub: user.id, email: user.email, name: user.name, role: user.role, authVersion: user.authVersion },
+      {
+        nowEpochSeconds: Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 20,
+        sessionId: "00000000-0000-4000-8000-000000000001",
+      },
     );
     await page.context().addCookies([
       { name: SESSION_COOKIE_NAME, value: expiredSession, url: page.url() },

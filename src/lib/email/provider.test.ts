@@ -57,6 +57,17 @@ test("sendEmail in log mode accepts attachments", async () => {
   assert.match(result.messageId ?? "", /^log-/);
 });
 
+test("sendEmail odmítne explicitní externí transport v režimu log", async () => {
+  const { sendEmail } = await loadProvider();
+  await assert.rejects(sendEmail({
+    to: "synthetic@example.test",
+    subject: "Test",
+    text: "Synthetic",
+    html: "<p>Synthetic</p>",
+    transport: "resend",
+  }), /pouze v režimu EMAIL_DELIVERY_MODE=background/);
+});
+
 test("sendEmail in log mode masks recipient and anonymizes subject", async () => {
   const { sendEmail } = await loadProvider();
   const originalInfo = console.info;

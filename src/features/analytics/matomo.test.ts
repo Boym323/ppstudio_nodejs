@@ -77,6 +77,16 @@ test("shouldInitializeMatomoTracking keeps existing admin route protection", () 
   assert.equal(shouldTrackMatomoPath("/admin"), false);
 });
 
+test("analytika se nenačte na citlivých voucherových URL ani při SPA navigaci", () => {
+  setMatomoConfigured();
+  const voucherParams = new URLSearchParams("voucher=SYNTHETIC-VOUCHER");
+  const verificationParams = new URLSearchParams("code=SYNTHETIC-VOUCHER");
+
+  assert.equal(shouldInitializeMatomoTracking("/rezervace", {}, voucherParams), false);
+  assert.equal(shouldInitializeMatomoTracking("/vouchery/overeni", {}, verificationParams), false);
+  assert.equal(shouldInitializeMatomoTracking("/rezervace", {}, new URLSearchParams("source=voucher")), true);
+});
+
 test("claimMatomoPageview deduplicates one navigation but tracks a return from an untracked route", () => {
   setMockWindow({});
 
@@ -163,6 +173,26 @@ test("trackMatomoEvent allows safe storno actions but still blocks raw token pat
   assert.deepEqual(calls, [
     ["trackEvent", "Rezervace", "Storno dokončeno", "Lash lifting"],
   ]);
+});
+
+test("filtr části dne posílá do Matoma nulový počet i zdroj vybraného času", async () => {
+  setMatomoConfigured();
+  const calls: unknown[][] = [];
+  setMockWindow({ _paq: calls });
+  const { trackBookingDayPartEvent } = await import("@/features/booking/components/booking-flow/booking-analytics");
+
+  trackBookingDayPartEvent("Část dne změněna", "morning", { count: 0 });
+  trackBookingDayPartEvent("Bez výsledků", "morning");
+  trackBookingDayPartEvent("Čas vybrán podle filtru", "afternoon", { context: "Kalendář" });
+  trackBookingDayPartEvent("Dokončení rezervace podle filtru", "afternoon");
+
+  assert.deepEqual(calls, [
+    ["trackEvent", "Rezervace – část dne", "Část dne změněna", "Dopoledne", 0],
+    ["trackEvent", "Rezervace – část dne", "Bez výsledků", "Dopoledne"],
+    ["trackEvent", "Rezervace – část dne", "Čas vybrán podle filtru", "Odpoledne | Kalendář"],
+    ["trackEvent", "Rezervace – část dne", "Dokončení rezervace podle filtru", "Odpoledne"],
+  ]);
+  assert.ok(calls.every(([, , action]) => !/vytvořena/i.test(String(action))));
 });
 
 test("trackBookingEvent uses the stable Czech taxonomy and service slug", () => {

@@ -451,3 +451,18 @@ describe("error handling", () => {
     assert.match(revoked.message, /už není aktivní/i);
   });
 });
+
+test("neplatné, použité a revokované manage tokeny nevracejí žádné detaily rezervace", async () => {
+  const { resolvePublicBookingManagementState } = await import("./booking-management");
+  const now = new Date("2026-04-23T09:00:00Z");
+  const expiredAt = new Date(now.getTime() - 1);
+  for (const token of [
+    buildToken({ type: "CANCEL" }),
+    buildToken({ usedAt: now }),
+    buildToken({ revokedAt: now }),
+    buildToken({ expiresAt: expiredAt }),
+  ]) {
+    const result = resolvePublicBookingManagementState(token, 48, now);
+    assert.deepEqual(Object.keys(result).sort(), ["message", "status"]);
+  }
+});

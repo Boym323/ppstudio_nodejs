@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import sharp, { type Metadata, type Sharp } from 'sharp';
 
 function setTestEnv() {
   process.env.NEXT_PUBLIC_APP_NAME = 'PP Studio';
@@ -20,16 +21,19 @@ async function loadMediaValidation() {
 
 test('validateMediaFile accepts supported image uploads', async () => {
   const { validateMediaFile } = await loadMediaValidation();
-  const file = new File([Buffer.from('fake-image-content')], 'certificate.webp', {
-    type: 'image/webp',
-  });
+  for (const [mimeType, extension, encode] of [
+    ['image/jpeg', 'jpg', (image: Sharp) => image.jpeg()],
+    ['image/png', 'png', (image: Sharp) => image.png()],
+    ['image/webp', 'webp', (image: Sharp) => image.webp()],
+  ] as const) {
+    const bytes = await encode(sharp({ create: { width: 3, height: 2, channels: 3, background: '#aabbcc' } })).toBuffer();
+    const result = await validateMediaFile(new File([bytes], `certificate.${extension}`, { type: mimeType }));
 
-  const result = await validateMediaFile(file);
-
-  assert.equal(result.originalFilename, 'certificate.webp');
-  assert.equal(result.extension, 'webp');
-  assert.equal(result.mimeType, 'image/webp');
-  assert.equal(result.sizeBytes, Buffer.byteLength('fake-image-content'));
+    assert.equal(result.originalFilename, `certificate.${extension}`);
+    assert.equal(result.extension, extension);
+    assert.equal(result.mimeType, mimeType);
+    assert.equal(result.sizeBytes, bytes.byteLength);
+  }
 });
 
 test('validateMediaFile rejects unsupported mime types', async () => {
@@ -39,4 +43,32 @@ test('validateMediaFile rejects unsupported mime types', async () => {
   });
 
   await assert.rejects(() => validateMediaFile(file), /MEDIA_FILE_TYPE_UNSUPPORTED/);
+});
+
+test('validateMediaFile checks actual encoding, corruption, and image size before transformation', async () => {
+  const { validateMediaFile } = await loadMediaValidation();
+  const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: '#fff' } }).png().toBuffer();
+  await assert.rejects(() => validateMediaFile(new File([png], 'mismatch.jpg', { type: 'image/jpeg' })), /MEDIA_FILE_INVALID_OR_UNSAFE/);
+  await assert.rejects(() => validateMediaFile(new File([Buffer.from('not an image')], 'broken.png', { type: 'image/png' })), /MEDIA_FILE_INVALID_OR_UNSAFE/);
+
+  const wideImage = await sharp({ create: { width: 12_001, height: 1, channels: 3, background: '#fff' } }).png().toBuffer();
+  await assert.rejects(() => validateMediaFile(new File([wideImage], 'too-wide.png', { type: 'image/png' })), /MEDIA_IMAGE_DIMENSIONS_TOO_LARGE/);
+});
+
+test('media metadata policy rejects excessive decoded pixels and multiple frames', async () => {
+  const { validateImageMetadata } = await loadMediaValidation();
+
+  assert.throws(() => validateImageMetadata({ format: 'jpeg', width: 6_500, height: 6_500 } as Metadata, 'image/jpeg'), /MEDIA_IMAGE_DIMENSIONS_TOO_LARGE/);
+  assert.throws(() => validateImageMetadata({ format: 'webp', width: 100, height: 100, pages: 2 } as Metadata, 'image/webp'), /MEDIA_FILE_INVALID_OR_UNSAFE/);
+});
+
+test('image normalization preserves EXIF auto-rotation for mobile photos', async () => {
+  const { validateMediaFile } = await loadMediaValidation();
+  const { normalizeOriginalMediaImage } = await import('./media-pipeline');
+  const bytes = await sharp({ create: { width: 3, height: 2, channels: 3, background: '#fff' } }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
+  const validated = await validateMediaFile(new File([bytes], 'rotated.jpg', { type: 'image/jpeg' }));
+  const normalized = await normalizeOriginalMediaImage(validated);
+
+  assert.equal(normalized.width, 2);
+  assert.equal(normalized.height, 3);
 });

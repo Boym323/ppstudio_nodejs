@@ -19,6 +19,19 @@ Stručný kontext aktuální implementace Media Library.
   alias `/media/[kind]/[[...path]]`.
 - Veřejný handler vydá pouze asset s `PUBLIC`, `isPublished: true` a
   `deletionRequestedAt: null`; stejná podmínka platí pro originál i varianty.
+- Veřejné odpovědi médií jsou `private, no-store, max-age=0`, chybové odpovědi
+  `no-store`. Již uložené historické kopie nelze tímto zpětně odvolat.
+- Next Image optimalizátor má `minimumCacheTTL: 0` a `maximumDiskCacheSize: 0`;
+  disková cache optimalizovaných variant je vypnutá, takže každé nové načtení
+  ověří publikaci na originu. Reverse proxy musí zachovat originální `no-store`;
+  při vypnuté cache stojí každé veřejné načtení jednu kontrolu assetu v databázi.
+- Při nasazení této ochrany odstraň dříve uložený obsah pouze z adresáře
+  `<release>/.next/cache/images` u releasů, které mohly obsluhovat veřejná média.
+  Již stažené kopie v prohlížečích nebo dalších cache tím nelze odvolat.
+- Předchozí originální URL mohla být vydaná s roční immutable cache. Již
+  uložené kopie mohou zůstat dostupné až do vypršení této původní roční lhůty;
+  stažené kopie nelze vzdáleně odvolat. Sdílenou starou cache Next Image lze
+  odstranit provozním zásahem, ale audit ani běžný release ji automaticky nemaže.
 - Unpublished asset nemá veřejnou URL. Autorizovaný admin jej může previewovat
   přes `/api/admin/media/[area]/[assetId]/preview`.
 - Admin preview vyžaduje přístup k media sekci a používá `owner` nebo `salon`.
@@ -44,6 +57,14 @@ Stručný kontext aktuální implementace Media Library.
   přičemž `flash` po serverové akci zůstává zachovaný.
 - `MediaUploadDialog` je pouze UI formulář nad existující serverovou upload
   pipeline (`uploadMediaAction` → `createMedia` → validace, zpracování a zápis).
+- Upload přijímá nejvýše 8 MB a ověřuje skutečné JPEG/PNG/WebP metadata před
+  transformací. Povolen je jeden snímek, nejvýše 12 000 px na stranu a 40 MP;
+  Sharp má stejný pixelový strop a varianty se vytvářejí postupně. EXIF
+  orientace mobilních fotografií se při normalizaci zachovává.
+- Jednorázové lokální měření syntetického 12MP JPEG (4 000 × 3 000 px, 70 768
+  B) včetně validace a obou variant trvalo 1,7 s; RSS po běhu bylo vyšší asi o
+  190 MB. Jde o orientační měření Node.js 24.21.0, ne garantovaný provozní
+  rozpočet.
 
 ## Admin picker
 
@@ -84,6 +105,16 @@ Stručný kontext aktuální implementace Media Library.
 - Unpublish použitého média vyžaduje UX confirmation, protože může zmizet z webu.
 - Mazání provede DB commit nejdříve a filesystem cleanup až následně.
 - Neúspěšný filesystem cleanup po DB smazání nevrací databázovou změnu.
+- Náhrada nejprve připraví nové soubory a následně pod řádkovým zámkem přepne pouze cesty a metadata obsahu; publikace, titulek, alt text i identita a vazby assetu zůstanou zachované. Staré varianty uklízí až podle záznamu načteného při přepnutí.
+
+## Audit úložiště
+
+- `scripts/media-audit.ts` kontroluje reference originálů a variant `MediaAsset`
+  i privátních master/preview souborů všech `VoucherTemplate`, včetně draftů a
+  historických verzí. Obsahové hashe počítá streamem. Chybějící soubory a
+  osiřelé kandidáty pouze vypisuje; nic nemaže a kandidát není pokynem k úklidu.
+  Kvůli uploadu mezi zápisem souboru a DB commitem audit spouštějte mimo změny
+  úložiště a před každým ručním úklidem report znovu ověřte.
 
 ## Main files
 

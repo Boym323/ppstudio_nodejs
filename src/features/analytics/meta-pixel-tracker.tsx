@@ -1,7 +1,7 @@
 "use client";
 
 import Script from "next/script";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import {
@@ -17,8 +17,9 @@ type MetaPixelTrackerProps = {
 
 export function MetaPixelTracker({ disabled = false }: MetaPixelTrackerProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID;
-  const shouldInitialize = isMetaPixelConfigured() && shouldInitializeMetaPixelTracking(pathname, { disabled });
+  const shouldInitialize = isMetaPixelConfigured() && shouldInitializeMetaPixelTracking(pathname, { disabled }, searchParams);
   const previousPathname = useRef(pathname);
 
   useEffect(() => {

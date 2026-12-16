@@ -120,6 +120,13 @@ Před dokončením migrace doplnit snapshot/strukturální kontroly výsledného
 
 Checklist výše zachycuje uzavřenou migraci; nová regresní zjištění patří do aktuálních testů a provozní dokumentace.
 
+## Aktuální doručovací ochrany
+
+- Připomínka má nejvýše jeden automatický pokus v jedné komunikační generaci. Pending retry i terminální pokus blokuje plánovač; další automatický pokus vznikne až po změně generace. Ruční resend vytváří samostatný explicitní job.
+- Worker před provider voláním porovnává transport uložený ve zmrazeném požadavku s aktuálně nakonfigurovaným transportem. Při změně konfigurace job odloží a ponechá pending, aby režim `log` nikdy neodeslal starý SMTP/Resend požadavek.
+- Claim workeru zvýší `attemptCount`; pokud se před odesláním zjistí nesoulad transportu, kompenzace tento přírůstek vrátí pouze atomicky při stále platném claimu. Snapshot, stabilní idempotency key i čas prvního pokusu zůstávají zachované.
+- Migrační odstavení historických pending pokusů rediguje známá bearer URL pole v payloadu a zachová ostatní auditní údaje.
+
 ## Závěrečný audit migrační fáze (historický výsledek)
 
 | Oblast | Výsledek |

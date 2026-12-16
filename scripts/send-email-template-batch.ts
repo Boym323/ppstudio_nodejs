@@ -1,5 +1,5 @@
 import { renderEmailTemplate } from "@/lib/email/templates";
-import { sendEmail } from "@/lib/email/provider";
+import { env } from "@/config/env";
 
 type TemplateInput = {
   templateKey: string;
@@ -7,7 +7,10 @@ type TemplateInput = {
   payload: Record<string, unknown>;
 };
 
-const recipientEmail = process.argv[2] ?? "martin@pomykal.cz";
+const args = process.argv.slice(2);
+const send = args[0] === "--send" && args[1] === "--to" && args.length === 3;
+const recipientEmail = send ? args[2] : undefined;
+if (args.length > 0 && !send) throw new Error("Použití: bez argumentů pouze render; --send --to <testovací adresa> vyžaduje lokální SMTP.");
 const nowBase = {
   bookingId: "batch-preview-booking",
   serviceName: "Lash lifting",
@@ -89,10 +92,20 @@ const templates: TemplateInput[] = [
 ];
 
 async function main() {
-  console.info(`Sending ${templates.length} templates to ${recipientEmail}...`);
+  if (send && (env.NODE_ENV === "production" || env.EMAIL_DELIVERY_MODE !== "background" || env.EMAIL_TRANSPORT !== "smtp"
+    || !["localhost", "127.0.0.1", "::1"].includes(env.SMTP_HOST ?? "")
+    || !recipientEmail || !/^[^\s@,;]+@[^\s@,;]+\.(test|invalid)$/i.test(recipientEmail))) {
+    throw new Error("Odeslání náhledů vyžaduje lokální testovací SMTP a syntetickou adresu .test/.invalid mimo produkci.");
+  }
+  console.info(`${send ? "Testovací odeslání" : "Pouze render"}: ${templates.length} šablon.`);
 
   for (const template of templates) {
     const rendered = await renderEmailTemplate(template.templateKey, template.subject, template.payload);
+    if (!send || !recipientEmail) {
+      console.info(`Rendered ${template.templateKey}`);
+      continue;
+    }
+    const { sendEmail } = await import("@/lib/email/provider");
     const result = await sendEmail({
       to: recipientEmail,
       subject: `[NAHLED] ${rendered.subject}`,

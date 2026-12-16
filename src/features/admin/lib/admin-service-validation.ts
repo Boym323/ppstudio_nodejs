@@ -27,6 +27,12 @@ export function normalizeServiceSeoTitle(value: string) {
   return normalized;
 }
 
+export function getPublicBookingIntroError(publicIntro: string | null | undefined) {
+  return publicIntro?.trim() && publicIntro.trim().length >= 12
+    ? null
+    : "Veřejně rezervovatelná služba potřebuje srozumitelný veřejný úvod (alespoň 12 znaků).";
+}
+
 const serviceSeoTitleSchema = z
   .string()
   .transform(normalizeServiceSeoTitle)
@@ -84,6 +90,7 @@ export const serviceListSearchParamsSchema = z.object({
 export const updateServiceSchema = z.object({
   area: z.enum(["owner", "salon"]),
   serviceId: z.string().trim().min(1).max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   returnTo: z.string().trim().min(1).max(400).optional(),
   intent: z.enum(["save", "save-close"]).optional(),
   categoryId: z.string().trim().min(1, "Vyberte kategorii služby.").max(64),
@@ -136,7 +143,7 @@ export const updateServiceSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["publicIntro"],
-      message: "Veřejně rezervovatelná služba potřebuje srozumitelný veřejný úvod (alespoň 12 znaků).",
+      message: getPublicBookingIntroError(value.publicIntro)!,
     });
   }
 
@@ -152,6 +159,7 @@ export const updateServiceSchema = z.object({
 export const changeServiceSlugSchema = z.object({
   area: z.enum(["owner", "salon"]),
   serviceId: z.string().trim().min(1).max(64),
+  expectedUpdatedAt: z.iso.datetime(),
   returnTo: z.string().trim().min(1).max(400).optional(),
   targetSlug: z.string()
     .trim()

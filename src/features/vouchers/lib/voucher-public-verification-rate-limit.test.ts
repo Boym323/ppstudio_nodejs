@@ -8,7 +8,7 @@ process.env.ADMIN_SESSION_SECRET ??= "test-secret-value-with-at-least-32-chars";
 process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
 test("audit uchová přesný důvod odmítnutí pro oba zdroje a zachová kód pro rate limit", async (t) => {
-  const writes: Array<{ data: { failureReason: string; failureCode: string } }> = [];
+  const writes: Array<{ data: { failureReason: string; failureCode: string; metadata?: unknown } }> = [];
   t.mock.module("@/lib/prisma", { exports: { prisma: { bookingSubmissionLog: {
     create: async (args: typeof writes[number]) => { writes.push(args); return {}; },
   } } } });
@@ -30,6 +30,7 @@ test("audit uchová přesný důvod odmítnutí pro oba zdroje a zachová kód p
       await writeVoucherPublicVerificationAttemptLog({ source, auditOutcome: "NOT_FOUND_OR_INVALID", validationReason });
       assert.equal(writes.at(-1)?.data.failureReason, description);
       assert.equal(writes.at(-1)?.data.failureCode, `PUBLIC_VOUCHER_VERIFY_${source}_NOT_FOUND_OR_INVALID`);
+      assert.deepEqual(writes.at(-1)?.data.metadata, { validationReason });
     }
     await writeVoucherPublicVerificationAttemptLog({ source, auditOutcome: "NOT_FOUND_OR_INVALID" });
     assert.equal(writes.at(-1)?.data.failureReason, "Veřejné ověření voucheru neprošlo.");

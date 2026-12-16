@@ -121,7 +121,11 @@ export async function deactivateAdminUserAndRevokeInviteTokens(userId: string, n
   await prisma.$transaction(async (tx) => {
     await tx.adminUser.update({
       where: { id: userId },
-      data: { isActive: false },
+      data: { isActive: false, authVersion: { increment: 1 } },
+    });
+    await tx.adminSession.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
     });
     await tx.$executeRaw(Prisma.sql`
       UPDATE "AdminUserInviteToken"
@@ -274,10 +278,14 @@ export async function consumeAdminInviteToken(data: {
 
     await tx.$executeRaw(Prisma.sql`
       UPDATE "AdminUser"
-      SET "passwordHash" = ${data.passwordHash}, "updatedAt" = NOW()
+      SET "passwordHash" = ${data.passwordHash}, "authVersion" = "authVersion" + 1, "updatedAt" = NOW()
       WHERE "id" = ${token.userId}
         AND "isActive" = TRUE
     `);
+    await tx.adminSession.updateMany({
+      where: { userId: token.userId, revokedAt: null },
+      data: { revokedAt: data.now },
+    });
     await tx.$executeRaw(Prisma.sql`
       UPDATE "AdminUserInviteToken"
       SET "revokedAt" = ${data.now}, "updatedAt" = NOW()

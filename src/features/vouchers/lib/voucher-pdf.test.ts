@@ -5,7 +5,7 @@ import { inflateSync } from "node:zlib";
 import test from "node:test";
 
 import { VoucherStatus, VoucherType } from "@/generated/prisma/browser";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFStream, PDFString, decodePDFRawStream, rgb } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFStream, PDFString, decodePDFRawStream, rgb } from "pdf-lib";
 import { defaultVoucherTemplateLayout } from "./voucher-template-defaults";
 import { voucherTemplateLayoutSchema, voucherTemplateStoredLayoutSchema } from "./voucher-template-layout";
 import { ensurePrintPdfMetadata, inspectIccProfile } from "./voucher-pdf-prepress";
@@ -523,7 +523,9 @@ test("předtištěná stránka vykreslí pouze kód a QR a batch PDF má jednu s
 test("strict PRINT a STOCK zachovají OutputIntent, XMP a sdílený ICC profil", async () => {
   const { generateResolvedVoucherBatchPrintPdf, generateResolvedVoucherPrintPdf, mm } = await import("./voucher-pdf-core");
   const { preflightFinalVoucherPrint } = await import("./voucher-template-preflight");
-  const masterBytes = await makeStrictMaster(await readFile("src/features/vouchers/bootstrap-assets/classic-v1.pdf"));
+  const master = await PDFDocument.load(await readFile("src/features/vouchers/bootstrap-assets/classic-v1.pdf"));
+  master.getPage(0).setMediaBox(0, 0, mm(216.06), mm(105.06));
+  const masterBytes = await makeStrictMaster(Buffer.from(await master.save()));
   const template = {
     ...requireVoucherTemplate("classic-v1"),
     id: "strict-prepress-test",
@@ -540,9 +542,34 @@ test("strict PRINT a STOCK zachovají OutputIntent, XMP a sdílený ICC profil",
   assert.equal(printPreflight.pdfXVerification, "STRUCTURALLY_VALIDATED");
   assert.equal(printPreflight.outputConditionIdentifier, "sRGB IEC61966-2.1 (test fixture)");
 
+  const missingFontPdf = await PDFDocument.load(print, { updateMetadata: false });
+  for (const [, object] of missingFontPdf.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict) || object.lookupMaybe(PDFName.of("Type"), PDFName)?.asString() !== "/Font") continue;
+    if (!object.lookupMaybe(PDFName.of("BaseFont"), PDFName)?.asString().includes("NotoSans")) continue;
+    const descendant = object.lookupMaybe(PDFName.of("DescendantFonts"), PDFArray)?.lookupMaybe(0, PDFDict);
+    const descriptor = descendant?.lookupMaybe(PDFName.of("FontDescriptor"), PDFDict);
+    descriptor?.delete(PDFName.of("FontFile2"));
+  }
+  const missingFontPreflight = await preflightFinalVoucherPrint(await missingFontPdf.save(), 1, {
+    expectedVoucherCodes: [buildVoucherFixture().code], qrAreaMm: defaultVoucherTemplateLayout.qrArea,
+  });
+  assert.match(missingFontPreflight.errors.join(" "), /není vložený/);
+
+  const missingMapPdf = await PDFDocument.load(print, { updateMetadata: false });
+  for (const [, object] of missingMapPdf.context.enumerateIndirectObjects()) {
+    if (object instanceof PDFDict && object.lookupMaybe(PDFName.of("Type"), PDFName)?.asString() === "/Font"
+      && object.lookupMaybe(PDFName.of("BaseFont"), PDFName)?.asString().includes("NotoSans")) {
+      object.delete(PDFName.of("ToUnicode"));
+    }
+  }
+  const missingMapPreflight = await preflightFinalVoucherPrint(await missingMapPdf.save(), 1, {
+    expectedVoucherCodes: [buildVoucherFixture().code], qrAreaMm: defaultVoucherTemplateLayout.qrArea,
+  });
+  assert.match(missingMapPreflight.errors.join(" "), /mapování znaků|mapování glyfů/);
+
   const stock = await generateResolvedVoucherBatchPrintPdf({
     batchNumber: "TEST-PREPRESS",
-    items: [{ code: "PP-PRE-001" }, { code: "PP-PRE-002" }, { code: "PP-PRE-003" }],
+    items: [{ code: "PP-2026-PRE001" }, { code: "PP-2026-PRE002" }, { code: "PP-2026-PRE003" }],
   }, template);
   const stockPdf = await PDFDocument.load(stock, { updateMetadata: false });
   const stockPreflight = await preflightFinalVoucherPrint(stock, 3);
@@ -605,8 +632,9 @@ test("classic-v2 ColorPoint master projde reálným PRINT/STOCK rendererem", asy
   assert.deepEqual(printPreflight.errors, []);
   assert.equal(printPreflight.pdfVersion, "1.7");
   assert.equal(printPreflight.pdfXClaim, "PDF/X-4");
+  assertVoucherFontSubsets(await PDFDocument.load(print));
 
-  const items = Array.from({ length: 50 }, (_, index) => ({ code: `PP-V2-${String(index + 1).padStart(3, "0")}` }));
+  const items = Array.from({ length: 50 }, (_, index) => ({ code: `PP-2026-V2${String(index + 1).padStart(4, "0")}` }));
   const stock = await generateResolvedVoucherBatchPrintPdf({ batchNumber: "COLORPOINT-V2-50", items }, template, { requirePrepress: true });
   const stockPreflight = await preflightFinalVoucherPrint(stock, items.length);
   assert.deepEqual(stockPreflight.errors, []);
@@ -614,10 +642,46 @@ test("classic-v2 ColorPoint master projde reálným PRINT/STOCK rendererem", asy
   assert.equal(stockPreflight.pdfVersion, "1.7");
   assert.equal(stockPreflight.pdfXClaim, "PDF/X-4");
   const stockPdf = await PDFDocument.load(stock, { updateMetadata: false });
+  assertVoucherFontSubsets(stockPdf);
   const pageOverlays = stockPdf.getPages().map((page) => getPageOverlayContent(page).toString("latin1"));
   assert.equal(new Set(pageOverlays).size, 50, "50 stránek musí mít unikátní dynamický overlay/QR.");
   assert.equal(stockPdf.context.enumerateIndirectObjects().filter(([, object]) => object instanceof PDFStream && object.dict.lookupMaybe(PDFName.of("Subtype"), PDFName)?.asString() === "/Image").length, 2, "QR musí zůstat vektorový a nesmí vytvořit raster image stream pro každou stránku.");
 });
+
+function assertVoucherFontSubsets(pdf: PDFDocument) {
+  const subsetTags = new Set<string>();
+  const fonts = pdf.context.enumerateIndirectObjects().flatMap(([, object]) => {
+    if (!(object instanceof PDFDict) || object.get(PDFName.of("Subtype"))?.toString() !== "/Type0") return [];
+    return [object];
+  });
+  let voucherFontCount = 0;
+  for (const font of fonts) {
+    const name = font.lookup(PDFName.of("BaseFont"), PDFName).asString();
+    const tag = /^\/([A-Z]{6})\+/.exec(name)?.[1];
+    if (tag) {
+      assert.ok(!subsetTags.has(tag), `Opakovaný prefix podmnožiny ${tag}.`);
+      subsetTags.add(tag);
+    }
+    if (!name.includes("NotoSans")) continue;
+    voucherFontCount += 1;
+    assert.match(name, /^\/[A-Z]{6}\+NotoSans-(Regular|Bold)$/);
+    const descendant = font.lookup(PDFName.of("DescendantFonts"), PDFArray).lookup(0, PDFDict);
+    const descriptor = descendant.lookup(PDFName.of("FontDescriptor"), PDFDict);
+    assert.equal(descendant.get(PDFName.of("BaseFont"))?.toString(), name);
+    assert.equal(descriptor.get(PDFName.of("FontName"))?.toString(), name);
+    const stream = descriptor.lookup(PDFName.of("FontFile2"));
+    assert.ok(stream instanceof PDFRawStream);
+    const ttf = Buffer.from(decodePDFRawStream(stream).decode());
+    assert.equal(stream.dict.lookup(PDFName.of("Length1"), PDFNumber).asNumber(), ttf.length);
+    let sum = 0;
+    for (let i = 0; i < ttf.length; i += 4) sum = (sum + ttf.readUInt32BE(i)) >>> 0;
+    assert.equal(sum, 0xb1b0afba);
+    for (let i = 0; i < ttf.readUInt16BE(4); i++) {
+      assert.equal(ttf.readUInt32BE(12 + i * 16 + 8) % 4, 0);
+    }
+  }
+  assert.ok(voucherFontCount > 0, "PDF musí obsahovat vložené podmnožiny Noto Sans.");
+}
 
 function roundBox(box: { x?: number; y?: number; width: number; height: number }) {
   return {
@@ -670,6 +734,8 @@ function buildBaseVoucherFixture() {
   return {
     id: "voucher-test",
     code: "PP-2026-A7K9X2",
+    createRequestKey: null,
+    createRequestFingerprint: null,
     type: VoucherType.VALUE as VoucherType,
     templateKey: "classic-v1",
     templateId: null as string | null,

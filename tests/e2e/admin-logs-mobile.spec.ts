@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { AdminRole, EmailLogStatus, EmailLogType, VoucherChangeOperation, VoucherType } from "@/generated/prisma/client";
 
-import { createSessionToken, SESSION_COOKIE_NAME } from "../../src/lib/auth/session-token";
+import { SESSION_COOKIE_NAME } from "../../src/lib/auth/session-token";
+import { createSessionToken } from "../../src/lib/auth/session";
 import { cleanupE2eData, createAdminFixture, prisma } from "./helpers/fixtures";
 
 test.describe("mobilní Události a logy", () => {
@@ -16,6 +17,7 @@ test.describe("mobilní Události a logy", () => {
     await prisma.emailLog.create({ data: { type: EmailLogType.GENERIC, status: EmailLogStatus.FAILED, recipientEmail: `${runId}@example.test`, subject: `Selhaný e-mail ${runId}`, templateKey: "generic-v1", errorMessage: "E2E failure" } });
     const user = await prisma.adminUser.findUniqueOrThrow({ where: { email: admin.email }, select: { id: true, email: true, name: true, role: true } });
     const session = await createSessionToken({ sub: user.id, email: user.email, name: user.name, role: user.role });
+    if (!session) throw new Error("E2E admin fixture did not create an active server session.");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.context().addCookies([{ name: SESSION_COOKIE_NAME, value: session, url: "http://127.0.0.1:3100" }]);
     await page.goto(`/admin/logy?view=emails&query=${runId}`);

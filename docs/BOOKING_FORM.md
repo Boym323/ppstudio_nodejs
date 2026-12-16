@@ -21,7 +21,7 @@
 | Část | Implementace | Co zajišťuje |
 | --- | --- | --- |
 | Služba | [`service-step.tsx`](../src/features/booking/components/booking-flow/service-step.tsx), [`category-select.tsx`](../src/features/booking/components/category-select.tsx) | Kategorie, nabídka služby, délka a orientační cena, změna služby či předvýběr ze slugu |
-| Termín | [`term-step.tsx`](../src/features/booking/components/booking-flow/term-step.tsx) | Doporučené časy, kalendář dostupných dní, hodinové skupiny, fallback při nulové nabídce pro službu |
+| Termín | [`term-step.tsx`](../src/features/booking/components/booking-flow/term-step.tsx) | Doporučené časy, kalendář dostupných dní, filtr podle části dne s hranicí ve 12:00 pražského času, hodinové skupiny, fallback při nulové nabídce pro službu |
 | Doporučení | [`suggested-slots.tsx`](../src/features/booking/components/suggested-slots.tsx) | Výběr a zobrazení podmnožiny vhodných časů (nejvýše čtyři na mobilu, šest na desktopu), nikoliv celá dostupnost |
 | Kontakt | [`contact-step.tsx`](../src/features/booking/components/booking-flow/contact-step.tsx) | Jméno, e-mail, nepovinný telefon, poznámka, voucher; inline chyby, `aria-describedby`, focus |
 | Souhrn / mobil | [`summary-sidebar.tsx`](../src/features/booking/components/booking-flow/summary-sidebar.tsx), [`sticky-cta.tsx`](../src/features/booking/components/sticky-cta.tsx) | Revize výběru, návrat k editaci, finální CTA „Odeslat rezervaci“ |
@@ -32,11 +32,11 @@ Stav UI drží zejména `currentCatalog`, `selectedCategoryKey`, `selectedServic
 ## Výpočet dostupných časů
 
 1. [`booking-availability-policy.ts`](../src/features/booking/lib/booking-availability-policy.ts) načte z `SiteSettings` rezervační okno `bookingMinAdvanceHours` a `bookingMaxAdvanceDays` (databázové defaulty 2 hodiny a 90 dní). Služba musí být aktivní, veřejně rezervovatelná a v aktivní kategorii. Slot musí mít stav `PUBLISHED`.
-2. [`booking-availability-core.ts`](../src/features/booking/lib/booking-availability-core.ts) načte relevantní sloty, aktivní rezervace a podklady pro optimalizaci. Pro veřejné konflikty se používají `PENDING` a `CONFIRMED`; obsazený interval končí v `blockedUntil ?? scheduledEndsAt`. Kompatibilní sousední sloty se pro katalog mohou sloučit, ale jejich segmenty a původní `slotId` zůstávají sledovatelné.
+2. [`booking-availability-core.ts`](../src/features/booking/lib/booking-availability-core.ts) načte relevantní sloty, interní bloky `DRAFT`, aktivní rezervace a podklady pro optimalizaci. Interní blok vyloučí i začátek, jehož úklid do něj zasahuje; při přesunu se vlastní slot rezervace nepočítá jako překážka a délka úklidu se bere z uložené rezervace. Pro veřejné konflikty rezervací se používají `PENDING` a `CONFIRMED`; obsazený interval končí v `blockedUntil ?? scheduledEndsAt`. Kompatibilní sousední sloty se pro katalog mohou sloučit, ale jejich segmenty a původní `slotId` zůstávají sledovatelné.
 3. Klient filtruje sloty podle vybrané služby: délka služby se musí vejít, `ANY` dovoluje obecnou nabídku a `SELECTED` vyžaduje vybranou službu v `allowedServiceIds`. [`booking-time-slots.ts`](../src/features/booking/lib/booking-time-slots.ts) skládá obvyklé kandidáty po **30 minutách** a výjimečné **15minutové** starty na hranách rezervací/úklidu a odvozeného oběda.
 4. V projektu platí **jedna kapacita (`capacity=1`)**. Klientka vidí délku služby `durationMinutes`, ale při obsazenosti se respektuje také `cleanupMinutes` zaokrouhlené na čtvrthodiny. Nesmí vzniknout kolize v `startsAt → blockedUntil`.
 5. [`filterTimeOptionsForAutoLunch`](../src/features/booking/lib/booking-time-slots.ts) odstraní časy, které by při aktivní politice znemožnily automatický oběd. `selectableTimeOptions` obsahuje jen nedisablované možnosti.
-6. [`selectSuggestedSlots`](../src/features/booking/lib/booking-schedule-optimization.ts) vybírá kvalitativně dobrá doporučení podle fragmentace a návaznosti. Ranking smí měnit **jen doporučení**, nikoli veškeré platné možnosti v kalendáři.
+6. [`selectSuggestedSlots`](../src/features/booking/lib/booking-schedule-optimization.ts) mění jen výběr doporučení. V prázdném dni zachová první tři chronologické časy a zbývající vybere podle fragmentace, využitelnosti službami, úklidu, oběda a návaznosti; výsledek zobrazí chronologicky. Tím zůstávají první tři ze čtyř mobilních karet známé a čtvrtá i další desktopové karty mohou doporučit kvalitnější rozvrh. Úplná rezervovatelná nabídka kalendáře se nemění.
 
 Přesná pravidla oběda: **45 minut**, začátky **11:00 až 13:00 po 15 minutách**, minimálně **5 hodin skutečného pracovního dne** v `Europe/Prague`; aktivace a pozice se počítají, oběd se nepersistuje jako slot nebo rezervace. Viz [SCHEDULE_OPTIMIZATION_MIGRATION.md](SCHEDULE_OPTIMIZATION_MIGRATION.md).
 
@@ -60,6 +60,18 @@ HTML `<form action={formAction}>` odesílá kontaktní pole a hidden `serviceId`
 - Nová veřejná rezervace je **`PENDING`**, ale již blokuje čas. Admin ji může následně potvrdit; `CONFIRMED` není automatický výsledek formuláře.
 - Veřejně vložený voucher znamená **intended voucher**, ne okamžité `VoucherRedemption`. Hodnota se uplatní až v administraci při dokončení návštěvy. E-mailová fronta, stavové přechody, ICS a storno: [BOOKING_FLOW.md](../BOOKING_FLOW.md).
 - Akviziční UTM/MTM cookie, Matomo a Meta Pixel sledují neosobní eventy; **kontakty, poznámky a raw tokeny neodesílat do analytiky**.
+
+V Matomu v reportu **Chování → Události** použijte kategorii **Rezervace – část dne**. Původní rezervační události a cíl zůstávají v dosavadní kategorii a reportech.
+
+| Akce | Co měří |
+| --- | --- |
+| Filtr zobrazen | Alespoň polovinu filtru ve viditelné části stránky, jednou za otevření formuláře. Aktivace filtru také potvrzuje zobrazení. |
+| Část dne změněna | Skutečnou změnu volby. Hodnota události je počet dostupných začátků pro vybranou službu napříč dny. |
+| Bez výsledků | Změnu filtru, při níž nebyl k dispozici žádný odpovídající čas. |
+| Čas vybrán podle filtru | Volbu času s aktivní částí dne a zdrojem `Doporučení` nebo `Kalendář`. |
+| Rezervace odeslána podle filtru / Dokončení rezervace podle filtru / Rezervace neúspěšná podle filtru | Stav pokusu při odeslání a po odpovědi serveru, přiřazený k filtru z okamžiku odeslání. Chyby mají obecné označení `Obsazenost`, `Validace` nebo `Server`. Název akce dokončení nesmí obsahovat „Vytvořena“, protože stávající cíl Matoma počítá akce obsahující toto slovo. |
+
+Pro srovnání voleb sledujte počet návštěv s událostí a členění podle zařízení. Jedna návštěva může obsahovat více voleb, takže součty podle filtru nelze přímo vykládat jako jeden konverzní trychtýř. Volba `Kdykoliv` u výběru času a rezervace zahrnuje i zákaznice, které filtr nepřepnuly.
 
 ## Chybové stavy a stale katalog
 

@@ -301,7 +301,7 @@ export function VoucherTemplateLayoutEditor({ templateId, initialLayout, initial
         setHasSaved(true);
         setSaveError(null);
       } catch {
-        setSaveError("Změny se nepodařilo uložit. Šablona mohla být změněna v jiném okně; obnovte stránku a zkuste to znovu.");
+        setSaveError("Změny se nepodařilo uložit. Draft byl mezitím změněn; vaše rozepsané rozložení zůstává zachované.");
       }
     });
   };
@@ -479,7 +479,7 @@ export function VoucherTemplateLayoutEditor({ templateId, initialLayout, initial
 
           {validationError ? <p role="alert" className="mt-3 text-sm text-red-200">{validationError}</p> : null}
           {hasGraphics && (!hasRenderedPreview || isInteracting) && !previewError && !validationError ? <p role="status" className="mt-3 text-xs text-white/60">{isInteracting ? "Upravujete umístění údajů; náhled se obnoví po dokončení." : "Aktualizuji náhled; zobrazen je předchozí výsledek…"}</p> : null}
-          {saveError ? <p role="alert" className="mt-3 rounded-xl border border-red-300/30 bg-red-950/30 p-3 text-sm text-red-200">{saveError}</p> : null}
+          {saveError ? <p role="alert" className="mt-3 rounded-xl border border-red-300/30 bg-red-950/30 p-3 text-sm text-red-200">{saveError} <button type="button" className="underline" onClick={() => window.location.reload()}>Načíst aktuální draft</button></p> : null}
           {testPdfError ? <p role="alert" className="mt-3 rounded-xl border border-red-300/30 bg-red-950/30 p-3 text-sm text-red-200">{testPdfError}</p> : null}
           <p role="status" className="mt-3 text-xs text-white/70">{pending ? "Ukládám…" : isDirty ? "Neuložené změny" : hasSaved ? "Uloženo" : "Žádné neuložené změny"}</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">

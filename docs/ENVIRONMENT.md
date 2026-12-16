@@ -33,7 +33,7 @@ Stručný runtime přehled prostředí a vazeb na infrastrukturu je v kořenové
 - `NEXT_PUBLIC_MATOMO_SITE_ID`: ID webu v Matomo.
 - `MATOMO_URL`: server-side URL Matomo instance pro Reporting API; typicky stejný origin jako veřejné Matomo, ale bez vystavení tokenu klientovi.
 - `MATOMO_SITE_ID`: server-side ID webu pro Reporting API.
-- `MATOMO_AUTH_TOKEN`: tajný Matomo Reporting API token pro dashboard agregace; nikdy nepoužívej prefix `NEXT_PUBLIC_`.
+- `MATOMO_AUTH_TOKEN`: tajný Matomo Reporting API token pro dashboard agregace; nikdy nepoužívej prefix `NEXT_PUBLIC_`. Odesílá se v těle POST požadavku, ne v URL.
 - `PUSHOVER_ENABLED`: server-only globalni vypinac owner Pushover notifikaci; odesila se pouze pri presne hodnote `true`.
 - `PUSHOVER_APP_TOKEN`: server-only Pushover application token pro projekt; nikdy nepouzivej prefix `NEXT_PUBLIC_`.
 - Cooldown DB failure alertu z `/api/health` je záměrně pevný na 10 minut v aplikaci a nepřidává žádnou env proměnnou; tím nemůže být omylem vystaven nebo rozvolněn pouze změnou prostředí.
@@ -58,6 +58,8 @@ Stručný runtime přehled prostředí a vazeb na infrastrukturu je v kořenové
 - `ADMIN_SESSION_REFRESH_WINDOW_SECONDS`: volitelné okno pro sliding refresh v sekundách (default `172800` = 48 hodin před expirací).
 - `ADMIN_SESSION_ABSOLUTE_MAX_AGE_SECONDS`: volitelný absolutní strop session v sekundách (default `3888000` = 45 dní od prvního přihlášení).
 - Admin session cookie `ppstudio-admin-session` má idle expiraci 14 dní; při admin requestech ji `proxy` obnoví, pokud do expiry zbývá méně než 48 hodin.
+- Relace jsou od verze se serverovým `AdminSession` záznamem a absolutním limitem 45 dní. Odhlášení zneplatní pouze danou relaci; změna role, aktivace/deaktivace, nové heslo nebo offline recovery revokuje všechny relace účtu. Při nedostupné DB autorizační kontrola odmítne přístup a proxy neprodlouží relaci.
+- První migrace tohoto kontraktu záměrně zneplatní všechny již vydané admin cookies bez `jti`/`authVersion`; uživatelé se znovu přihlásí. Offline OWNER recovery zůstává dostupné přes `npm run admin:recover-owner`.
 - Session má zároveň absolutní limit 45 dní od prvního přihlášení; po jeho překročení je vyžadované nové přihlášení.
 - Při změně `ADMIN_SESSION_SECRET` se existující admin session okamžitě zneplatní.
 - `ADMIN_OWNER_EMAIL`: kontaktní e-mail používaný jako bezpečný fallback pro systémové e-maily; neslouží k přihlášení.
@@ -74,7 +76,7 @@ Stručný runtime přehled prostředí a vazeb na infrastrukturu je v kořenové
 - `RESEND_API_KEY`: API klíč pro odesílání přes Resend REST API.
 - `RESEND_WEBHOOK_SECRET`: signing secret pro verifikaci webhooku `POST /api/webhooks/resend`.
 - `MEDIA_STORAGE_ROOT`: volitelná absolutní cesta k lokálnímu root adresáři pro nahraná média; pokud chybí, aplikace použije `/var/www/ppstudio/uploads`.
-- `SITE_SETTINGS_SNAPSHOT_PATH`: volitelná absolutní cesta pro atomický snapshot posledního správně načteného `SiteSettings`; výchozí je `/var/lib/ppstudio/site-settings-snapshot.json`. Cesta musí být mimo checkout/release a zapisovatelná pro runtime uživatele `ppstudio`. Při výpadku DB se použije snapshot, zaloguje se provozní alert a nové veřejné rezervace se do obnovení aktuálních pravidel odmítnou.
+- `SITE_SETTINGS_SNAPSHOT_PATH`: volitelná absolutní cesta pro atomický snapshot posledního správně načteného `SiteSettings`; výchozí je `/var/lib/ppstudio/site-settings-snapshot.json`. Cesta musí být mimo checkout/release a zapisovatelná pro runtime uživatele `ppstudio`. DB zůstává autoritativní: každý snapshot se pod zámkem obnoví z nejnovějšího řádku s monotónní revizí. Po výpadku DB se použije poslední snapshot, zaloguje se provozní alert a nové rezervace či změny termínu se do ověření aktuálních pravidel odmítnou.
 
 ## Doporučený lokální `.env` základ
 
@@ -146,6 +148,7 @@ Lokální doporučení:
 - Veřejný obsah salonu není řízený env proměnnými; texty a placeholdery jsou centralizované v `src/content/public-site.ts`.
 - Provozní identita veřejného webu (jméno provozovatelky a IČ používané na `/kontakt` a `/obchodni-podminky`) aktuálně také není env konfigurace; je součástí sdíleného public profile helperu v `src/lib/site-settings.ts`.
 - Admin login rate limit nepřidává novou env proměnnou; limity jsou zatím fixované v `src/lib/auth/admin-login-rate-limit.ts` (okno 10 minut, IP limit 20, e-mail fail limit 6).
+- Produkční IP rate limit vyžaduje validní `X-Real-IP`; při chybějící identitě se citlivá operace odmítne a server zapíše diagnostiku bez syrové IP. Výjimka `RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP=false` je účinná pouze při současném `CI=true`, protože izolovaný CI test server není za důvěryhodnou proxy; v produkci výjimka ochranu nevypne.
 - Hero fotografie pro `/o-mne` je aktuálně ručně verzovaný asset v `public/brand`; finální přepnutí na jiný soubor nevyžaduje novou env proměnnou, jen úpravu `aboutContent.profile.image`.
 - Owner sekce `Přístupy` zobrazuje pouze databázové účty. Recovery zůstává mimo webovou aplikaci, takže nemůže vytvořit neplatnou session ani obcházet DB kontrolu role a aktivity.
 - Pokud je `EMAIL_DELIVERY_MODE=background` a `EMAIL_TRANSPORT=smtp`, jsou `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` a `SMTP_FROM_EMAIL` povinné už při startu aplikace.

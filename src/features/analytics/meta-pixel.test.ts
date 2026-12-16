@@ -60,6 +60,8 @@ test("shouldInitializeMetaPixelTracking disables initialization when disabled fl
   assert.equal(shouldInitializeMetaPixelTracking("/", { disabled: false }), true);
   assert.equal(shouldInitializeMetaPixelTracking("/", { disabled: true }), false);
   assert.equal(shouldInitializeMetaPixelTracking("/rezervace/storno/token-123"), false);
+  assert.equal(shouldInitializeMetaPixelTracking("/vouchery/overeni", {}, new URLSearchParams("code=SYNTHETIC-VOUCHER")), false);
+  assert.equal(shouldInitializeMetaPixelTracking("/rezervace", {}, new URLSearchParams("voucher=SYNTHETIC-VOUCHER")), false);
 });
 
 test("sanitizeMetaPixelPayload keeps safe analytics fields and removes sensitive values", () => {
@@ -147,4 +149,18 @@ test("trackMetaPixelCustomEvent falls back to event-only call when payload sanit
   });
 
   assert.deepEqual(calls, [["trackCustom", "BookingDateSelected"]]);
+});
+
+test("Meta Pixel neodesílá vlastní události z URL s voucherem ani po předchozí inicializaci SDK", () => {
+  setMetaPixelConfigured();
+  const calls: unknown[][] = [];
+  setMockWindow({
+    location: { pathname: "/rezervace", search: "?voucher=PP-2026-ABCDEF" } as Location,
+    fbq: (...args: unknown[]) => calls.push(args),
+    __metaPixelCalls: calls,
+  });
+
+  trackMetaPixelStandardEvent("Schedule", { currency: "CZK", value: 1500 });
+
+  assert.deepEqual(calls, []);
 });

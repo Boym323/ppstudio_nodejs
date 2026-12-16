@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { CalendarFeedScope, SiteSettingsChangeOperation } from "@/generated/prisma/browser";
+import type { SiteSettings } from "@/generated/prisma/client";
 import { z } from "zod";
 
 import { env } from "@/config/env";
@@ -28,8 +29,7 @@ import {
 import { sendDirectOwnerPushover } from "@/lib/notifications/pushover";
 import { updateSiteSettingsWithAudit } from "@/features/admin/lib/site-settings-audit";
 import { isPublicMediaAsset } from "@/features/media/lib/public-media-asset";
-import { isValidDateKey } from "@/features/admin/lib/admin-slots/time";
-import { persistAutoLunchDayMode } from "@/features/admin/lib/admin-auto-lunch";
+import { autoLunchOperationSchema, getCurrentPlannerDbUser, persistAutoLunchDayMode } from "@/features/admin/lib/admin-auto-lunch";
 import { runSerializableTransaction } from "@/lib/serializable-transaction";
 import { getVoucherTemplateById } from "@/features/vouchers/lib/voucher-template-repository";
 
@@ -52,6 +52,29 @@ function readFormBoolean(formData: FormData, key: string) {
   return formData.get(key) === "1";
 }
 
+function readExpectedSettingsRevision(formData: FormData, fields: Array<keyof SiteSettings>): Partial<SiteSettings> | null {
+  try {
+    const raw: unknown = JSON.parse(readFormString(formData, "expectedRevision"));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const values = raw as Record<string, unknown>;
+    if (fields.some((field) => !Object.hasOwn(values, field))) return null;
+    return Object.fromEntries(fields.map((field) => [field, values[field]])) as Partial<SiteSettings>;
+  } catch {
+    return null;
+  }
+}
+
+function isStaleSettingsResult(value: unknown): value is { status: "stale" } {
+  return typeof value === "object" && value !== null && "status" in value && value.status === "stale";
+}
+
+const settingsConflictMessage = "Tato část nastavení byla mezitím změněna. Vaše rozepsané hodnoty zůstaly zachované; načtěte aktuální stav před uložením.";
+const snapshotDegradedMessage = "Databázové nastavení je uložené, ale záložní snapshot se nepodařilo obnovit. Změnu neopakujte; snapshot se obnoví při dalším úspěšném uložení nastavení.";
+
+async function getSnapshotSuccessMessage(settings: SiteSettings, successMessage: string) {
+  return (await persistSiteSettingsSnapshot(settings)) === "failed" ? snapshotDegradedMessage : successMessage;
+}
+
 function revalidateSettingsPaths() {
   for (const path of [
     "/admin/nastaveni",
@@ -68,12 +91,6 @@ function revalidateSettingsPaths() {
     revalidatePath(path);
   }
 }
-
-const autoLunchDayModeSchema = z.object({
-  area: z.enum(["owner", "salon"]),
-  dateKey: z.string().refine(isValidDateKey, "Zadejte platné lokální datum."),
-  mode: z.enum(["AUTO", "OFF"]),
-});
 
 function revalidateCalendarFeedAdminPaths() {
   revalidatePath("/admin/nastaveni");
@@ -108,24 +125,6 @@ async function getCurrentOwnerDbUser() {
     },
     select: {
       id: true,
-    },
-  });
-
-  return dbUser;
-}
-
-async function getCurrentPlannerDbUser(area: AdminArea) {
-  const session = await requireAdminSectionAccess(area, "volne-terminy");
-  const dbUser = await prisma.adminUser.findFirst({
-    where: {
-      email: {
-        equals: session.email.trim(),
-        mode: "insensitive",
-      },
-    },
-    select: {
-      id: true,
-      role: true,
     },
   });
 
@@ -172,6 +171,8 @@ export async function updateSalonSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["salonName", "addressLine", "city", "postalCode", "phone", "contactEmail", "instagramUrl", "contactPhotoMediaId", "homePortraitMediaId", "aboutPortraitMediaId"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
   const singularMedia = {
     contactPhotoMediaId: parsed.data.contactPhotoMediaId || null,
     homePortraitMediaId: parsed.data.homePortraitMediaId || null,
@@ -194,6 +195,7 @@ export async function updateSalonSettingsAction(
     actorUserId,
     operation: SiteSettingsChangeOperation.UPDATE_SALON,
     data: salonData,
+    expected,
     snapshots: (current) => ({
       before: {
         salonName: current.salonName, addressLine: current.addressLine, city: current.city,
@@ -204,13 +206,14 @@ export async function updateSalonSettingsAction(
       after: salonData,
     }),
   });
-  await persistSiteSettingsSnapshot(savedSettings);
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, "Údaje salonu jsou uložené.");
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: "Údaje salonu jsou uložené.",
+    successMessage,
   };
 }
 
@@ -242,11 +245,14 @@ export async function updateBookingSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["bookingMinAdvanceHours", "bookingMaxAdvanceDays", "bookingCancellationHours", "autoLunchEnabled"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
 
   const savedSettings = await updateSiteSettingsWithAudit({
     actorUserId,
     operation: SiteSettingsChangeOperation.UPDATE_BOOKING_POLICY,
     data: parsed.data,
+    expected,
     snapshots: (current) => ({
       before: {
         bookingMinAdvanceHours: current.bookingMinAdvanceHours,
@@ -257,13 +263,14 @@ export async function updateBookingSettingsAction(
       after: parsed.data,
     }),
   });
-  await persistSiteSettingsSnapshot(savedSettings);
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, "Globální pravidla rezervace jsou uložená.");
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: "Globální pravidla rezervace jsou uložená.",
+    successMessage,
   };
 }
 
@@ -303,6 +310,8 @@ export async function updateVoucherSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["voucherDefaultTemplateId", "voucherDefaultValidityMonths"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
 
   const currentSettings = await ensureSiteSettings();
   let savedSettings;
@@ -311,6 +320,7 @@ export async function updateVoucherSettingsAction(
       actorUserId,
       operation: SiteSettingsChangeOperation.UPDATE_VOUCHER_POLICY,
       data: { voucherDefaultTemplateId: template.id, voucherDefaultValidityMonths: parsed.data.voucherDefaultValidityMonths },
+      expected,
       snapshots: (current) => ({
         before: {
           voucherDefaultTemplateId: current.voucherDefaultTemplateId,
@@ -338,22 +348,27 @@ export async function updateVoucherSettingsAction(
     }
     throw error;
   }
-  await persistSiteSettingsSnapshot(savedSettings);
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
+  const defaultSuccessMessage = currentSettings.voucherDefaultTemplateId === template.id
+    && currentSettings.voucherDefaultValidityMonths === parsed.data.voucherDefaultValidityMonths
+    ? "Nastavení voucherů zůstalo beze změny."
+    : "Nastavení voucherů jsou uložená.";
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, defaultSuccessMessage);
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: currentSettings.voucherDefaultTemplateId === template.id
-      && currentSettings.voucherDefaultValidityMonths === parsed.data.voucherDefaultValidityMonths
-      ? "Nastavení voucherů zůstalo beze změny."
-      : "Nastavení voucherů jsou uložená.",
+    successMessage,
   };
 }
 
 /** Denní režim patří k provozní správě dostupnosti; OFF je uložený override, AUTO jej odstraní. */
-export async function updateAutoLunchDayModeAction(input: { area: AdminArea; dateKey: string; mode: "AUTO" | "OFF" }) {
-  const parsed = autoLunchDayModeSchema.safeParse(input);
+export async function updateAutoLunchDayModeAction(input: { area: AdminArea; dateKey: string; mode: "AUTO" | "OFF"; operationId: string; expectedRevision: string | null }) {
+  const parsed = autoLunchOperationSchema.extend({
+    mode: z.enum(["AUTO", "OFF"]),
+    expectedRevision: z.string().max(64).nullable(),
+  }).safeParse(input);
   if (!parsed.success) return { ok: false, message: "Zadejte platné lokální datum a režim oběda." };
 
   const actor = await getCurrentPlannerDbUser(parsed.data.area);
@@ -364,7 +379,8 @@ export async function updateAutoLunchDayModeAction(input: { area: AdminArea; dat
     actor,
   }));
 
-  if (changed) revalidateSettingsPaths();
+  if (changed === "stale") return { ok: false, stale: true, message: "Režim oběda se mezitím změnil. Načítám aktuální stav." };
+  if (changed === true) revalidateSettingsPaths();
   return { ok: true, mode: parsed.data.mode };
 }
 
@@ -396,6 +412,8 @@ export async function updateEmailSettingsAction(
 
   const actorUserId = await getActorUserId();
   if (!actorUserId) return { status: "error", formError: "Aktuální OWNER účet nebyl nalezen." };
+  const expected = readExpectedSettingsRevision(formData, ["notificationAdminEmail", "emailSenderName", "emailSenderEmail", "emailFooterText"]);
+  if (!expected) return { status: "error", conflict: true, formError: settingsConflictMessage };
 
   if (!isSenderEmailAllowedBySmtpPolicy(parsed.data.emailSenderEmail)) {
     return {
@@ -418,6 +436,7 @@ export async function updateEmailSettingsAction(
     actorUserId,
     operation: SiteSettingsChangeOperation.UPDATE_EMAIL,
     data: emailData,
+    expected,
     snapshots: (current) => ({
       before: {
         notificationAdminEmail: current.notificationAdminEmail,
@@ -435,13 +454,14 @@ export async function updateEmailSettingsAction(
       },
     }),
   });
-  await persistSiteSettingsSnapshot(savedSettings);
+  if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
+  const successMessage = await getSnapshotSuccessMessage(savedSettings, "E-mailová nastavení jsou uložená.");
 
   revalidateSettingsPaths();
 
   return {
     status: "success",
-    successMessage: "E-mailová nastavení jsou uložená.",
+    successMessage,
   };
 }
 

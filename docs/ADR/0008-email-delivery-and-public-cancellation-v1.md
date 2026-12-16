@@ -28,5 +28,14 @@
 - Nevýhodou je potřeba provozovat samostatný worker proces.
 - Datový model už na to byl připravený, takže změna zůstala bez nové infrastruktury mimo PostgreSQL.
 
+## Dodatek: neměnný požadavek při retry
+- Před prvním provider voláním se do `EmailLog.deliverySnapshot` uloží úplný požadavek včetně vykresleného HTML/textu, příjemce, odesílatele, reply-to a binárních příloh. Retry nepřekresluje šablonu ani přílohy; používá stejné `email-log/<id>`.
+- Snapshot se maže po úspěšném dokončení nebo terminálním selhání. Starší čekající záznam bez předchozích pokusů jej dostane při prvním pokusu. Předmigrační pending řádky s předchozím pokusem se při migraci zastaví jako `FAILED` pro ruční ověření, protože nemají zmrazený požadavek ani důvěryhodný deduplikační čas.
+- Resend retry je omezen na 23 hodin od prvního pokusu, tedy s rezervou před poskytovatelem uváděnou 24hodinovou retencí idempotency key. Po této době je nejasný výsledek terminální a vyžaduje ruční ověření.
+- SMTP neposkytuje stejnou deduplikaci. Po nejasném výsledku se automatický retry zastaví; systém neslibuje exactly-once doručení. Log transport nemá externí doručovací side effect.
+- Voucher se znovu autorizuje podle efektivního stavu a platnosti bezprostředně před provider voláním; čekající voucherový e-mail se systémově přeskočí, pokud už není `ACTIVE` nebo `PARTIALLY_REDEEMED`.
+- Worker obnovuje starší ověřené `UNMATCHED` webhooky dávkově přes stejnou idempotentní reconciliation cestu. Webhooková obnova nikdy nevytváří ani neposílá e-mail.
+- Worker zapisuje jeden přepisovaný heartbeat řádek; health diagnostika je neveřejná. Produkční smyčka zpracuje jednu zprávu na iteraci, aby mezi zprávami pravidelně obsloužila reminder scheduler a reconciliation.
+
 ## Stav
 - schváleno

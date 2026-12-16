@@ -30,6 +30,7 @@ type DeleteBookingPaymentButtonProps = {
   area: AdminBookingDetailData["area"];
   bookingId: string;
   paymentId: string;
+  expectedUpdatedAt: string;
 };
 
 type EditBookingPaymentFormProps = DeleteBookingPaymentButtonProps & {
@@ -209,6 +210,7 @@ export function DeleteBookingPaymentButton({
   area,
   bookingId,
   paymentId,
+  expectedUpdatedAt,
 }: DeleteBookingPaymentButtonProps) {
   const [serverState, formAction] = useActionState(
     deleteBookingPaymentAction,
@@ -228,6 +230,7 @@ export function DeleteBookingPaymentButton({
       <input type="hidden" name="area" value={area} />
       <input type="hidden" name="bookingId" value={bookingId} />
       <input type="hidden" name="paymentId" value={paymentId} />
+      <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
       <label className="text-left text-xs text-white/65">
         Důvod storna
         <input name="voidReason" required maxLength={500} className="mt-1 block w-48 rounded border border-white/15 bg-black/20 px-2 py-1 text-sm text-white" />

@@ -5,6 +5,7 @@ import {
   AvailabilitySlotServiceRestrictionMode,
   AvailabilitySlotStatus,
   BookingStatus,
+  EmailLogStatus,
 } from "@/generated/prisma/browser";
 
 process.env.NEXT_PUBLIC_APP_NAME ??= "PP Studio";
@@ -104,6 +105,7 @@ async function createHarness(overrides: Partial<{
   failEmailLog: boolean;
   serializableFailures: number;
   pendingReminderPayloads: unknown[];
+  hasCurrentBookingPolicySettings: boolean;
 }> = {}) {
   const { createBookingReschedulingApi } = await import("./booking-rescheduling");
 
@@ -198,11 +200,16 @@ async function createHarness(overrides: Partial<{
       },
     },
     emailLog: {
-      findMany: async () => (overrides.pendingReminderPayloads ?? []).map((payload) => ({
+      findMany: async () => (overrides.pendingReminderPayloads ?? []).map((payload, index) => ({
+        id: `pending-reminder-${index + 1}`,
+        status: EmailLogStatus.PENDING,
         payload,
         communicationGeneration: 1,
         recipientEmail: "jana@example.com",
         processingStartedAt: null,
+        deliverySnapshot: null,
+        deliveryFirstAttemptAt: null,
+        attemptCount: 0,
       })),
       update: async (input: Record<string, unknown>) => {
         calls.emailLogUpdate.push(input);
@@ -263,6 +270,7 @@ async function createHarness(overrides: Partial<{
       maxAdvanceDays: 90,
       cancellationHours: 48,
     }),
+    hasCurrentBookingPolicySettings: async () => overrides.hasCurrentBookingPolicySettings ?? true,
     isBookingWithinWindow: () => overrides.withinWindow ?? true,
     queueBookingRescheduledNotification: async (input) => {
       calls.notification.push(input as Record<string, unknown>);
@@ -732,6 +740,30 @@ describe("state validation", () => {
 });
 
 describe("reschedule booking", () => {
+  test("při fallbacku nastavení odmítne přesun před databázovým zápisem", async () => {
+    const { bookingRescheduleErrorCodes } = await import("./booking-rescheduling");
+    const harness = await createHarness({ hasCurrentBookingPolicySettings: false });
+
+    await assert.rejects(
+      harness.api.rescheduleBooking({
+        bookingId: "booking-1",
+        slotId: "slot-new",
+        newStartAt: "2026-04-28T09:00:00.000Z",
+        changedByUserId: "admin-1",
+        changedByClient: true,
+        notifyClient: true,
+      }),
+      (error) => {
+        expectRescheduleErrorCode(error, bookingRescheduleErrorCodes.temporaryFailure);
+        return true;
+      },
+    );
+
+    assert.deepEqual(harness.calls.bookingUpdate, []);
+    assert.deepEqual(harness.calls.emailLogCreate, []);
+    assert.deepEqual(harness.calls.notification, []);
+  });
+
   async function rescheduleToRelativeTarget(
     offsetHours: number,
     options: { notifyClient?: boolean; serializableFailures?: number } = {},

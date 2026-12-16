@@ -12,6 +12,9 @@ import {
   buildEmailLogWhere,
   buildVoucherWhere,
   getBookingSubmissionPresentation,
+  getVoucherVerificationActorLabel,
+  getSubmissionLogDescription,
+  getVoucherVerificationTechnicalCode,
   getBookingHistoryPresentation,
   getAdminLogPageMeta,
   getAdminLogCandidatePlan,
@@ -31,6 +34,22 @@ import {
 } from "./data/email-logs";
 import { buildAdminLogsSearchParams } from "./admin-logs-url";
 import { auditChangeDescription } from "./data/email-logs";
+
+test("systémové záznamy zobrazí známá pole a přiznají chybějící příčinu", () => {
+  assert.equal(getSubmissionLogDescription("VALIDATION_ERROR", "Formulář potřebuje doplnit nebo opravit.", { fieldErrors: { email: "Neplatný e-mail", phone: "Neplatný telefon", unknown: "citlivý údaj" } }), "Formulář potřebuje opravit: e-mail, telefon.");
+  assert.equal(getSubmissionLogDescription("VALIDATION_ERROR", "Formulář potřebuje doplnit nebo opravit.", null), "Formulář potřebuje doplnit nebo opravit.");
+  assert.match(getSubmissionLogDescription("UNEXPECTED_ERROR", "Chyba.", null) ?? "", /Přesná příčina není/);
+  assert.match(getSubmissionLogDescription("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", null, null) ?? "", /Přesný důvod není/);
+  assert.equal(getVoucherVerificationTechnicalCode("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", { validationReason: "NOT_ACTIVATED" }), "Ověření voucheru: neaktivovaný voucher (ověřovací stránka)");
+  assert.equal(getVoucherVerificationTechnicalCode("PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", { validationReason: "neznámý" }), "Ověření voucheru: voucher nenalezen nebo neplatný (ověřovací stránka)");
+});
+
+test("veřejné ověření rozlišuje správce, nepřihlášeného a chybějící údaje", () => {
+  assert.equal(getVoucherVerificationActorLabel({ actor: { kind: "admin", name: "Správce" } }), "Přihlášený správce: Správce");
+  assert.equal(getVoucherVerificationActorLabel({ actor: { kind: "anonymous" } }), "Bez platného přihlášení do administrace");
+  assert.equal(getVoucherVerificationActorLabel({ actor: { kind: "unknown" } }), "Přihlášení se nepodařilo ověřit");
+  assert.equal(getVoucherVerificationActorLabel(null), "Přihlášení nebylo zaznamenáno");
+});
 
 test("změny veřejného obsahu služby popisují názvy srozumitelně i pro starší záznamy", () => {
   assert.equal(

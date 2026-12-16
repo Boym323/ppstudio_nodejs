@@ -48,11 +48,8 @@ export const createVoucherSchema = z
     }),
   ])
   .superRefine((value, ctx) => {
-    if (
-      value.validUntil &&
-      value.validFrom &&
-      value.validUntil.getTime() <= value.validFrom.getTime()
-    ) {
+    const effectiveStart = value.validFrom ?? new Date();
+    if (value.validUntil && value.validUntil.getTime() <= effectiveStart.getTime()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["validUntil"],
@@ -92,11 +89,8 @@ export const activateVoucherStockItemSchema = z
     }),
   ])
   .superRefine((value, ctx) => {
-    if (
-      value.validUntil &&
-      value.validFrom &&
-      value.validUntil.getTime() <= value.validFrom.getTime()
-    ) {
+    const effectiveStart = value.validFrom ?? new Date();
+    if (value.validUntil && value.validUntil.getTime() <= effectiveStart.getTime()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["validUntil"],

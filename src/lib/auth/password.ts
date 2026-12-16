@@ -4,10 +4,17 @@ import { promisify } from "node:util";
 const scrypt = promisify(scryptCallback);
 const SCRYPT_KEY_LENGTH = 64;
 
-function isValidPasswordHashFormat(value: string) {
+export function isUsablePasswordHash(value: string | null | undefined): value is string {
+  if (!value) return false;
   const parts = value.split("$");
 
-  return parts.length === 4 && parts[0] === "scrypt";
+  return (
+    parts.length === 4 &&
+    parts[0] === "scrypt" &&
+    parts[1] === String(SCRYPT_KEY_LENGTH) &&
+    /^[a-f0-9]{32}$/i.test(parts[2]) &&
+    /^[a-f0-9]{128}$/i.test(parts[3])
+  );
 }
 
 export async function hashPassword(password: string) {
@@ -18,7 +25,7 @@ export async function hashPassword(password: string) {
 }
 
 export async function verifyPassword(password: string, passwordHash: string) {
-  if (!isValidPasswordHashFormat(passwordHash)) {
+  if (!isUsablePasswordHash(passwordHash)) {
     return false;
   }
 

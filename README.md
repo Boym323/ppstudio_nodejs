@@ -2,7 +2,7 @@
 
 Produkční web kosmetického studia s veřejnou prezentací, rezervačním flow a odděleným admin rozhraním pro role `OWNER` a `SALON`.
 
-Aktuální verze: <!-- current-version -->**3.43.0**. README slouží jako rychlý GitHub rozcestník a onboarding. Detailní provozní a vývojová dokumentace je vedená přímo v repozitáři, ne jako primární GitHub Wiki.
+Aktuální verze: <!-- current-version -->**3.46.0**. README slouží jako rychlý GitHub rozcestník a onboarding. Detailní provozní a vývojová dokumentace je vedená přímo v repozitáři, ne jako primární GitHub Wiki.
 
 Nejdůležitější dokumenty:
 - [MANUAL.md](MANUAL.md) pro provozní souvislosti
@@ -193,7 +193,7 @@ npm run dev:clean
 - `npm run db:push` synchronizuje schema bez migrací
 - `npm run db:studio` otevře Prisma Studio
 - `npm run db:import-services` importuje katalog služeb
-- `npm run db:backfill-service-copy` provede backfill strukturovaných textů služeb (nejdřív používej `-- --dry-run`, teprve potom `-- --confirm`)
+- `npm run db:backfill-service-copy` provede backfill strukturovaných textů služeb (nejdřív používej `-- --dry-run`. Zápis do DEV nebo izolované testovací DB vyžaduje `-- --confirm --confirm-target host:port/database/public`)
 - `npm run db:clear-booking-data` vypíše počty booking/slot dat a s `-- --confirm` je smaže bez zásahu do služeb, admin účtů a settings
 - `npm run email:worker` spustí e-mailový worker
 - `npm run email:worker:once` jednorázově zpracuje frontu e-mailů

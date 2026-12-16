@@ -207,6 +207,7 @@ export async function getAdminServicesPageData(
       orderBy: buildServiceOrderBy(filters.sort),
       select: {
         id: true,
+        updatedAt: true,
         name: true,
         durationMinutes: true,
         priceFromCzk: true,

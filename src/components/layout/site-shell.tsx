@@ -9,6 +9,7 @@ import { GoogleAdsTracker } from "@/features/analytics/google-ads-tracker";
 import { MatomoTracker } from "@/features/analytics/matomo-tracker";
 import { MetaPixelTracker } from "@/features/analytics/meta-pixel-tracker";
 import { WebVitalsReporter } from "@/features/analytics/web-vitals-reporter";
+import { AnalyticsNavigationGuard } from "@/features/analytics/analytics-navigation-guard";
 
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
@@ -27,6 +28,7 @@ export async function SiteShell({ children, variant = "public" }: SiteShellProps
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-background)] overflow-x-clip">
       <Suspense fallback={null}>
+        <AnalyticsNavigationGuard />
         <ClarityTracker disabled={hasAdminSessionCookie} />
         <GoogleAdsTracker disabled={hasAdminSessionCookie} />
         <MatomoTracker disabled={hasAdminSessionCookie} />

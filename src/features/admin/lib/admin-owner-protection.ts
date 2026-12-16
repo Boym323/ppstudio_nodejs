@@ -4,9 +4,10 @@ import { AdminRole, AdminUserAuditOperation, Prisma } from "@/generated/prisma/c
 
 import { buildAuditChange } from "@/features/admin/lib/audit-change";
 import { runSerializableTransaction } from "@/lib/serializable-transaction";
+import { isUsablePasswordHash } from "@/lib/auth/password";
 
 export const LAST_ACTIVE_OWNER_MESSAGE =
-  "Nelze odebrat posledního aktivního OWNERa. Nejdřív aktivujte nebo povyšte další účet OWNER.";
+  "Nelze odebrat posledního aktivního OWNERa s nastaveným heslem. Nejdřív dokončete aktivaci dalšího účtu OWNER.";
 
 type OwnerMutation = {
   userId: string;
@@ -49,7 +50,7 @@ export async function updateAdminUserWithOwnerProtection(
     async (tx) => {
       const target = await tx.adminUser.findUnique({
         where: { id: mutation.userId },
-        select: { id: true, role: true, isActive: true },
+        select: { id: true, role: true, isActive: true, passwordHash: true },
       });
 
       if (!target) {
@@ -66,10 +67,14 @@ export async function updateAdminUserWithOwnerProtection(
       if (!auditChange) {
         return "updated";
       }
-      if (target.role === AdminRole.OWNER && target.isActive) {
-        const activeOwnerCount = await tx.adminUser.count({
+      if (target.role === AdminRole.OWNER && target.isActive && target.passwordHash) {
+        const activeOwners = await tx.adminUser.findMany({
           where: { role: AdminRole.OWNER, isActive: true },
+          select: { passwordHash: true },
         });
+        const activeOwnerCount = activeOwners.filter((owner) =>
+          isUsablePasswordHash(owner.passwordHash),
+        ).length;
 
         if (
           wouldRemoveLastActiveOwner({
@@ -89,7 +94,12 @@ export async function updateAdminUserWithOwnerProtection(
         data: {
           ...(mutation.role ? { role: mutation.role } : {}),
           ...(mutation.isActive === undefined ? {} : { isActive: mutation.isActive }),
+          authVersion: { increment: 1 },
         },
+      });
+      await tx.adminSession.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: { revokedAt: new Date() },
       });
 
       await tx.adminUserAuditEvent.create({

@@ -308,6 +308,14 @@ dbTest("volba jména cílového profilu sjednotí aktivní snapshoty a čekajíc
     audience: EmailAudience.CLIENT, status: EmailLogStatus.PENDING, recipientEmail: target.email!, subject: "Čekající potvrzení",
     templateKey: "booking-confirmation-v1", payload: { clientName: target.fullName, scheduledStartsAt: targetFutureBooking.scheduledStartsAt.toISOString(), scheduledEndsAt: targetFutureBooking.scheduledEndsAt.toISOString() },
   } });
+  const frozenPendingTargetEmail = await prisma.emailLog.create({ data: {
+    clientId: target.id, bookingId: targetFutureBooking.id, type: EmailLogType.BOOKING_RECEIVED,
+    audience: EmailAudience.CLIENT, status: EmailLogStatus.PENDING, recipientEmail: target.email!, subject: "Zmrazené cílové potvrzení",
+    templateKey: "booking-confirmation-v1", attemptCount: 1,
+    deliverySnapshot: { version: 1, to: target.email!, subject: "Zmrazené cílové potvrzení", html: "<p>Test</p>", text: "Test", from: "PP Studio <test@example.test>", replyTo: null, attachments: [] },
+    deliveryTransport: "smtp", deliveryFirstAttemptAt: now,
+    payload: { clientName: target.fullName, scheduledStartsAt: targetFutureBooking.scheduledStartsAt.toISOString(), scheduledEndsAt: targetFutureBooking.scheduledEndsAt.toISOString() },
+  } });
 
   try {
     const preview = await loadClientMergePreview(source.id, target.id);
@@ -328,6 +336,9 @@ dbTest("volba jména cílového profilu sjednotí aktivní snapshoty a čekajíc
     assert.equal(savedTargetBooking.clientNameSnapshot, target.fullName);
     assert.equal(savedHistorical.clientNameSnapshot, `Historické jméno ${suffix}`);
     assert.equal((savedPending.payload as { clientName: string }).clientName, target.fullName);
+    const savedFrozenPending = await prisma.emailLog.findUniqueOrThrow({ where: { id: frozenPendingTargetEmail.id } });
+    assert.equal(savedFrozenPending.status, EmailLogStatus.PENDING);
+    assert.ok(savedFrozenPending.deliverySnapshot);
     assert.equal((replacement.payload as { clientName: string }).clientName, target.fullName);
   } finally {
     await prisma.emailLog.deleteMany({ where: { bookingId: { in: [sourceBooking.id, targetBooking.id, targetFutureBooking.id] } } });

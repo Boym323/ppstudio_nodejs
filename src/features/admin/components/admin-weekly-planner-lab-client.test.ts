@@ -155,7 +155,8 @@ test("planner řadí lunch controls před FullCalendar a zachová čtyři gridov
 
 test("denní režim oběda posílá provozní oblast planneru", async () => {
   const source = await clientSource();
-  assert.match(source, /updateAutoLunchDayModeAction\(\{ area: data\.area, dateKey: selectedLunchDay\.dateKey, mode: nextMode \}\)/);
+  assert.match(source, /const operation = \{ area: data\.area, dateKey: selectedLunchDay\.dateKey,/);
+  assert.match(source, /updateAutoLunchDayModeAction\(\{ \.\.\.operation, mode: nextMode, expectedRevision: selectedLunchDay\.autoLunch\.revision \}\)/);
 });
 
 test("výběr buněk zachová lokální čas FullCalendaru i po změně letního času", async () => {

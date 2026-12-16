@@ -1,5 +1,7 @@
 "use client";
 
+import { isSafeAnalyticsContext } from "./tracking-boundary";
+
 declare global {
   interface Window {
     fbq?: (...args: unknown[]) => void;
@@ -51,8 +53,9 @@ type ShouldInitializeMetaPixelTrackingOptions = {
 export function shouldInitializeMetaPixelTracking(
   pathname: string,
   options?: ShouldInitializeMetaPixelTrackingOptions,
+  searchParams?: { forEach(callback: (value: string, key: string) => void): void } | null,
 ) {
-  return !options?.disabled && shouldInitializeMetaPixel(pathname);
+  return !options?.disabled && shouldInitializeMetaPixel(pathname) && isSafeAnalyticsContext(pathname, searchParams);
 }
 
 function isSafeMetaPixelKey(key: string) {
@@ -121,7 +124,12 @@ function trackMetaPixel(
   retryCount = 30,
   recordDebugCall = true,
 ) {
-  if (typeof window === "undefined" || !isMetaPixelConfigured() || !isSafeMetaPixelStringValue(eventName)) {
+  if (
+    typeof window === "undefined"
+    || !isMetaPixelConfigured()
+    || !isSafeAnalyticsContext(window.location?.pathname ?? "/", new URLSearchParams(window.location?.search ?? ""))
+    || !isSafeMetaPixelStringValue(eventName)
+  ) {
     return;
   }
 

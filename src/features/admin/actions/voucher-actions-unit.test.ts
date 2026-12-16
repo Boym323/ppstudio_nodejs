@@ -39,6 +39,7 @@ test("createAdminVoucherAction validates input and rejects an outdated template 
         templateUnavailable: "TEMPLATE_UNAVAILABLE",
         transientConflict: "TRANSIENT_CONFLICT",
         operationFailed: "OPERATION_FAILED",
+        idempotencyConflict: "IDEMPOTENCY_CONFLICT",
       },
     },
   });
@@ -80,6 +81,7 @@ test("createAdminVoucherAction validates input and rejects an outdated template 
   const outdated = await createAdminVoucherAction(initialState, form({
     type: VoucherType.VALUE,
     templateKey: "classic-v1",
+    createRequestKey: "7f87019e-385b-4876-8ca3-5fc4ab1e67d4",
     originalValueCzk: "1500",
     validFrom: "2026-08-17",
     validUntil: "2026-12-31",
@@ -95,6 +97,7 @@ test("createAdminVoucherAction validates input and rejects an outdated template 
   await createAdminVoucherAction(initialState, form({
     type: VoucherType.VALUE,
     templateKey: "classic-v1",
+    createRequestKey: "6e91b72f-0668-4013-a822-32a8a4fa9aa1",
     originalValueCzk: "1500",
     validFrom: "2026-08-17",
     validUntil: "2026-12-31",

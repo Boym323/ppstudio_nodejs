@@ -51,6 +51,7 @@ export function CreateManualBookingDrawer({
   const [clientQuery, setClientQuery] = useState("");
   const [clientOptions, setClientOptions] = useState<ClientOption[]>(data.clients);
   const [selectedClientId, setSelectedClientId] = useState(prefilledClient?.id ?? "");
+  const [selectedClientUpdatedAt, setSelectedClientUpdatedAt] = useState(prefilledClient?.updatedAt ?? "");
   const [fullName, setFullName] = useState(prefilledClient?.fullName ?? "");
   const [email, setEmail] = useState(prefilledClient?.email ?? "");
   const [phone, setPhone] = useState(prefilledClient?.phone ?? "");
@@ -89,6 +90,7 @@ export function CreateManualBookingDrawer({
 
     appliedPrefilledClientId.current = prefilledClient.id;
     setSelectedClientId(prefilledClient.id);
+    setSelectedClientUpdatedAt(prefilledClient.updatedAt);
     setFullName(prefilledClient.fullName);
     setEmail(prefilledClient.email);
     setPhone(prefilledClient.phone ?? "");
@@ -289,6 +291,7 @@ export function CreateManualBookingDrawer({
                 <input type="hidden" name="area" value={area} />
                 <input type="hidden" name="selectionMode" value={selectionMode} />
                 <input type="hidden" name="selectedClientId" value={selectedClientId} />
+                <input type="hidden" name="expectedClientUpdatedAt" value={selectedClientUpdatedAt} />
                 <input type="hidden" name="serviceId" value={serviceId} />
                 <input type="hidden" name="slotId" value={slotId} />
                 <input type="hidden" name="startsAt" value={startsAt} />
@@ -329,6 +332,9 @@ export function CreateManualBookingDrawer({
                     ) : null}
 
                     <div>
+                      <p className="mb-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm leading-6 text-white/70">
+                        Kontakty zadané zde platí pouze pro tuto návštěvu. Trvalou opravu hlavního kontaktu proveďte v profilu klientky.
+                      </p>
                       <BookingClientSelector
                         clients={availableClients}
                         query={clientQuery}
@@ -340,8 +346,11 @@ export function CreateManualBookingDrawer({
                           const selectedClient = availableClients.find((client) => client.id === clientId);
 
                           if (!selectedClient) {
+                            setSelectedClientUpdatedAt("");
                             return;
                           }
+
+                          setSelectedClientUpdatedAt(selectedClient.updatedAt);
 
                           setFullName(selectedClient.fullName);
                           setEmail(selectedClient.email);
@@ -351,6 +360,7 @@ export function CreateManualBookingDrawer({
                         onClearSelection={() => {
                           setPrefillNotice(null);
                           setSelectedClientId("");
+                          setSelectedClientUpdatedAt("");
                           setFullName("");
                           setEmail("");
                           setPhone("");

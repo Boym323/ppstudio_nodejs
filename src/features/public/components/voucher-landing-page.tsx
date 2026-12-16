@@ -38,7 +38,7 @@ Děkuji.`);
         eyebrow="Dárkové poukazy"
         title="Darujte krásu, péči a chvíli odpočinku"
         description="Poukaz můžete vybrat na konkrétní službu nebo na částku, kterou si určíte. A pokud si nejste jistí, s výběrem vám ráda pomůžu."
-        primaryCta={{ href: voucherMailHref, label: "Chci dárkový poukaz" }}
+        primaryCta={{ href: voucherMailHref, label: "Chci dárkový poukaz", trackingLocation: "voucher-hero" }}
         secondaryCta={{ href: "/vouchery/overeni", label: "Už poukaz máte? Ověřit platnost", variant: "text" }}
         aside={(
           <VoucherHeroAside

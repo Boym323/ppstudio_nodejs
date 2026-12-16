@@ -178,6 +178,7 @@ export function buildSlotTimeOptions(
   const options: TimeSlotOption[] = [];
   const startCandidates = new Set<number>();
   const quarterHourCandidates = new Set<number>();
+  const boundaryIntervals = [...slot.bookedIntervals, ...(slot.internalBlockedIntervals ?? [])];
   const bookingStartsSorted = slot.bookedIntervals
     .map((booking) => new Date(booking.startsAt).getTime())
     .sort((left, right) => left - right);
@@ -201,7 +202,7 @@ export function buildSlotTimeOptions(
     }
   }
 
-  for (const bookingEndsAtMs of bookingEndsSorted) {
+  for (const bookingEndsAtMs of boundaryIntervals.map((interval) => new Date(interval.endsAt).getTime())) {
     const candidateStartsAtMs = ceilToQuarterHour(bookingEndsAtMs);
 
     if (
@@ -213,7 +214,7 @@ export function buildSlotTimeOptions(
     }
   }
 
-  for (const bookingStartsAtMs of bookingStartsSorted) {
+  for (const bookingStartsAtMs of boundaryIntervals.map((interval) => new Date(interval.startsAt).getTime())) {
     const candidateStartsAtMs = floorToQuarterHour(bookingStartsAtMs - blockDurationMs);
 
     if (
@@ -244,7 +245,9 @@ export function buildSlotTimeOptions(
     const endsAt = new Date(endsAtMs).toISOString();
     const slotId = resolveSlotIdForStart(slot, startsAtMs);
 
-    const isDisabled = remainingCapacity < 1;
+    const isDisabled = remainingCapacity < 1 || (slot.internalBlockedIntervals ?? []).some((block) =>
+      new Date(block.startsAt).getTime() < blockedUntilMs && new Date(block.endsAt).getTime() > startsAtMs,
+    );
 
     if (quarterHourCandidates.has(startsAtMs) && isDisabled) {
       continue;

@@ -17,8 +17,11 @@ process.env.ADMIN_STAFF_EMAIL ??= "salon@example.com";
 process.env.ADMIN_STAFF_PASSWORD ??= "salon-password";
 
 let AdminKpiDashboardPage: typeof import("./admin-kpi-dashboard-page")["AdminKpiDashboardPage"];
+let KpiPeriodFilter: typeof import("./kpi-period-filter")["KpiPeriodFilter"];
+let getKpiPeriodFormError: typeof import("./kpi-period-filter")["getKpiPeriodFormError"];
 before(async () => {
   ({ AdminKpiDashboardPage } = await import("./admin-kpi-dashboard-page"));
+  ({ KpiPeriodFilter, getKpiPeriodFormError } = await import("./kpi-period-filter"));
 });
 
 function metric(value: number, previousValue = 0): KpiMetric {
@@ -57,6 +60,17 @@ test("chybějící jmenovatel nezobrazuje nulovou obsazenost, útratu ani míru 
     assert.doesNotMatch(content, /Oproti předchozímu období/);
   }
   assert.match(html, /Srovnání: 1\. 9\. 2026–2\. 9\. 2026/);
+});
+
+test("vlastní období UI omezuje podporované datumy a počet dní", () => {
+  const html = renderToStaticMarkup(<KpiPeriodFilter path="/admin/statistiky" activePeriod="custom" rangeLabel="Vlastní období" initialFrom="2026-01-01" initialTo="2026-12-31" />);
+  assert.match(html, /min="2000-01-01"/);
+  assert.match(html, /max="2099-12-31"/);
+  assert.match(html, /name="dateFrom"/);
+  assert.match(html, /name="dateTo"/);
+  assert.equal(getKpiPeriodFormError("2024-01-01", "2024-12-31"), null);
+  assert.match(getKpiPeriodFormError("2024-01-01", "2025-01-01") ?? "", /366 dní/);
+  assert.match(getKpiPeriodFormError("2026-02-30", "2026-03-01") ?? "", /platná data/);
 });
 
 test("obsazenost ukazuje hodiny a desetinné procentní body bez hodnocení lepší či horší", () => {

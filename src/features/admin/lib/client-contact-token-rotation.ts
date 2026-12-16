@@ -58,10 +58,20 @@ export async function refreshPendingClientBookingEmailNames(
         { type: EmailLogType.GENERIC, templateKey: "booking-service-changed-v1" },
       ],
     },
-    select: { id: true, payload: true },
+    select: { id: true, payload: true, deliverySnapshot: true, deliveryFirstAttemptAt: true, attemptCount: true, processingStartedAt: true },
   });
 
   for (const emailLog of pendingLogs) {
+    if (emailLog.processingStartedAt) continue;
+    if (emailLog.deliverySnapshot !== null || emailLog.deliveryFirstAttemptAt !== null || emailLog.attemptCount > 0) {
+      await systemSkipPendingClientEmailLog(
+        tx,
+        emailLog,
+        "Zmrazený klientský e-mail nebyl změněn po úpravě údajů rezervace.",
+        new Date(),
+      );
+      continue;
+    }
     await tx.emailLog.update({
       where: { id: emailLog.id },
       data: { payload: updateClientNameInEmailPayload(emailLog.payload, input.clientName) },
@@ -86,6 +96,7 @@ async function systemSkipPendingClientEmailLog(
       nextAttemptAt: now,
       errorMessage: reason,
       payload: scrubSensitiveEmailPayload(emailLog.payload),
+      deliverySnapshot: Prisma.DbNull,
     },
   });
 }
@@ -267,6 +278,9 @@ export async function rotateClientBookingTokensForEmailChange(
       templateKey: true,
       recipientEmail: true,
       payload: true,
+      deliverySnapshot: true,
+      deliveryFirstAttemptAt: true,
+      attemptCount: true,
     },
   });
 
@@ -295,6 +309,9 @@ export async function rotateClientBookingTokensForEmailChange(
         };
     const pendingLogs = pendingLogsByBookingId.get(booking.id) ?? [];
     const existingEmailLog = pendingLogs.find((emailLog) => {
+      // Only a never-attempted, lazily-rendered row can be safely retargeted.
+      // A frozen provider request must never cross a booking generation.
+      if (emailLog.deliverySnapshot !== null || emailLog.deliveryFirstAttemptAt !== null || emailLog.attemptCount > 0) return false;
       if (
         emailLog.type !== currentEmail.type
         || emailLog.templateKey !== currentEmail.templateKey
@@ -320,6 +337,7 @@ export async function rotateClientBookingTokensForEmailChange(
       && booking.reminder24hSentAt === null
       && reminderWindowPosition !== "before"
       ? pendingLogs.find((emailLog) => {
+          if (emailLog.deliverySnapshot !== null || emailLog.deliveryFirstAttemptAt !== null || emailLog.attemptCount > 0) return false;
           if (
             emailLog.type !== EmailLogType.BOOKING_REMINDER
             || emailLog.templateKey !== "booking-reminder-24h-v1"

@@ -761,6 +761,7 @@ function isTestClientRecord(fullName: string, email: string | null) {
 
 export type AdminClientDetailData = {
   id: string;
+  updatedAt: string;
   area: AdminArea;
   fullName: string;
   email: string;
@@ -980,6 +981,7 @@ export async function getAdminClientDetailData(
 
   return {
     id: client.id,
+    updatedAt: client.updatedAt.toISOString(),
     area,
     fullName: client.fullName,
     email: emailValue || "Bez e-mailu",

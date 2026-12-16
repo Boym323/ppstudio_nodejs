@@ -7,9 +7,12 @@ import test from "node:test";
 import {
   BookingSource,
   BookingStatus,
+  AdminRole,
   EmailAudience,
   EmailLogStatus,
   EmailLogType,
+  VoucherStatus,
+  VoucherType,
 } from "@/generated/prisma/browser";
 import { Prisma } from "@/generated/prisma/client";
 import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
@@ -39,7 +42,9 @@ async function loadModules() {
     prisma,
     createManualBooking: bookingModule.createManualBooking,
     runEmailDeliveryWorkerOnce: workerModule.runEmailDeliveryWorkerOnce,
+    runEmailDeliveryWorkerBatchOnce: workerModule.runEmailDeliveryWorkerBatchOnce,
     runBookingReminderSchedulerOnce: workerModule.runBookingReminderSchedulerOnce,
+    recordEmailWorkerHeartbeat: workerModule.recordEmailWorkerHeartbeat,
     claimEmailLogForImmediateDelivery: deliveryModule.claimEmailLogForImmediateDelivery,
     deliverEmailLog: deliveryModule.deliverEmailLog,
   };
@@ -455,6 +460,148 @@ dbTest("deliverEmailLog po úspěšném Resend delivery provede reconciliation a
     assert.equal(stored.providerMessageId, `resend-${seed}`);
   } finally {
     await prisma.emailLog.deleteMany({ where: { id: emailLog.id } });
+  }
+});
+
+dbTest("produkční worker zpracuje po jedné zprávě, aby plánovače dostaly běh mezi dávkami", async () => {
+  const { prisma, runEmailDeliveryWorkerBatchOnce } = await loadModules();
+  const seed = randomUUID().slice(0, 8);
+  const logs = await Promise.all([
+    createPendingConfirmationEmailLog(`${seed}-a`),
+    createPendingConfirmationEmailLog(`${seed}-b`),
+    createPendingConfirmationEmailLog(`${seed}-c`),
+  ]);
+  const deliveredIds: string[] = [];
+
+  try {
+    const processed = await runEmailDeliveryWorkerBatchOnce(async (id) => {
+      deliveredIds.push(id);
+      return { status: "sent" };
+    });
+    const claimed = await prisma.emailLog.count({
+      where: { id: { in: logs.map((log) => log.id) }, processingStartedAt: { not: null } },
+    });
+
+    assert.equal(processed, 1);
+    assert.equal(deliveredIds.length, 1);
+    assert.equal(claimed, 1);
+  } finally {
+    await prisma.emailLog.deleteMany({ where: { id: { in: logs.map((log) => log.id) } } });
+  }
+});
+
+dbTest("heartbeat workeru je jeden přepisovaný záznam s deterministickým časem", async () => {
+  const { prisma, recordEmailWorkerHeartbeat } = await loadModules();
+  const firstAt = new Date("2026-12-15T10:00:00.000Z");
+  const secondAt = new Date("2026-12-15T10:01:00.000Z");
+
+  try {
+    await recordEmailWorkerHeartbeat(firstAt);
+    await recordEmailWorkerHeartbeat(secondAt);
+    const [heartbeat, count] = await Promise.all([
+      prisma.emailWorkerHeartbeat.findUniqueOrThrow({ where: { id: "email-delivery" } }),
+      prisma.emailWorkerHeartbeat.count({ where: { id: "email-delivery" } }),
+    ]);
+    assert.equal(heartbeat.heartbeatAt.toISOString(), secondAt.toISOString());
+    assert.equal(count, 1);
+  } finally {
+    await prisma.emailWorkerHeartbeat.deleteMany({ where: { id: "email-delivery" } });
+  }
+});
+
+dbTest("voucher e-mail se před providerem přeskočí po stornu, expiraci i vyčerpání poukazu", async (t) => {
+  const startAt = new Date("2030-01-01T10:00:00.000Z");
+  t.mock.timers.enable({ apis: ["Date"], now: startAt });
+  const { prisma, deliverEmailLog } = await loadModules();
+  const seed = randomUUID().slice(0, 8);
+  const actor = await prisma.adminUser.create({
+    data: { email: `voucher-delivery-${seed}@example.test`, name: "Synthetic owner", role: AdminRole.OWNER },
+  });
+  const voucherIds: string[] = [];
+  const emailLogIds: string[] = [];
+  let providerCalls = 0;
+
+  try {
+    for (const invalidation of ["cancelled", "expired", "redeemed"] as const) {
+      t.mock.timers.setTime(startAt.getTime());
+      const voucher = await prisma.voucher.create({
+        data: {
+          code: `VCH-${invalidation.toUpperCase()}-${seed}`,
+          type: VoucherType.VALUE,
+          status: VoucherStatus.ACTIVE,
+          originalValueCzk: 1500,
+          remainingValueCzk: 1500,
+          validFrom: new Date("2029-01-01T00:00:00.000Z"),
+          validUntil: new Date("2030-01-01T22:59:59.999Z"),
+        },
+      });
+      voucherIds.push(voucher.id);
+      const recipientEmail = `voucher-${invalidation}-${seed}@example.test`;
+      const emailLog = await prisma.emailLog.create({
+        data: {
+          type: EmailLogType.VOUCHER_SENT,
+          recipientEmail,
+          subject: "Dárkový poukaz",
+          templateKey: "voucher-sent-v1",
+          payload: { voucherId: voucher.id },
+          deliverySnapshot: {
+            version: 1,
+            to: recipientEmail,
+            subject: "Dárkový poukaz",
+            html: "<p>Syntetický voucher</p>",
+            text: "Syntetický voucher",
+            from: "PP Studio <studio@example.test>",
+            replyTo: null,
+            attachments: [{ filename: "voucher.pdf", contentBase64: "JVBERg==", contentType: "application/pdf" }],
+          },
+          deliveryTransport: "log",
+        },
+      });
+      emailLogIds.push(emailLog.id);
+      const claim = await prisma.emailLog.updateMany({
+        where: { id: emailLog.id, status: EmailLogStatus.PENDING },
+        data: { processingToken: randomUUID(), processingStartedAt: new Date(), attemptCount: 1 },
+      });
+      assert.equal(claim.count, 1);
+      const processingToken = (await prisma.emailLog.findUniqueOrThrow({ where: { id: emailLog.id } })).processingToken!;
+      const result = await deliverEmailLog(emailLog.id, processingToken, {
+        beforeProviderSend: async () => {
+          if (invalidation === "cancelled") {
+            const { cancelVoucherOperationally } = await import("@/features/vouchers/lib/voucher-operations");
+            await cancelVoucherOperationally({
+              voucherId: voucher.id,
+              cancelReason: "Syntetický regresní test",
+              actorUserId: actor.id,
+              now: new Date(),
+            });
+          } else if (invalidation === "expired") {
+            t.mock.timers.setTime(new Date("2030-01-02T10:00:00.000Z").getTime());
+          } else {
+            await prisma.voucher.update({ where: { id: voucher.id }, data: { status: VoucherStatus.REDEEMED, remainingValueCzk: 0 } });
+          }
+        },
+        sendEmail: async () => {
+          providerCalls += 1;
+          return { provider: "log" };
+        },
+      });
+      const stored = await prisma.emailLog.findUniqueOrThrow({
+        where: { id: emailLog.id },
+        select: { status: true, provider: true, deliverySnapshot: true },
+      });
+
+      assert.equal(result.status, "skipped", invalidation);
+      assert.equal(stored.status, EmailLogStatus.SENT, invalidation);
+      assert.equal(stored.provider, "system-skip", invalidation);
+      assert.equal(stored.deliverySnapshot, null, invalidation);
+    }
+
+    assert.equal(providerCalls, 0);
+  } finally {
+    await prisma.emailLog.deleteMany({ where: { id: { in: emailLogIds } } });
+    await prisma.voucherChangeLog.deleteMany({ where: { voucherId: { in: voucherIds } } });
+    await prisma.voucher.deleteMany({ where: { id: { in: voucherIds } } });
+    await prisma.adminUser.delete({ where: { id: actor.id } });
   }
 });
 
@@ -1064,8 +1211,16 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
 
     await barrier.entered;
     const resend = await createResendEmailLog({ emailLog: sourceForResend });
-    const [reconciledReminder, currentBooking, revokedTokens, activeTokens] = await Promise.all([
+    const [reconciledReminder, replacementReminder, currentBooking, revokedTokens, activeTokens] = await Promise.all([
       prisma.emailLog.findUniqueOrThrow({ where: { id: reminder.id } }),
+      prisma.emailLog.findFirstOrThrow({
+        where: {
+          bookingId: fixture.bookingId,
+          type: EmailLogType.BOOKING_REMINDER,
+          status: EmailLogStatus.PENDING,
+          communicationGeneration: 9,
+        },
+      }),
       prisma.booking.findUniqueOrThrow({
         where: { id: fixture.bookingId },
         select: { communicationGeneration: true, reminder24hSentAt: true },
@@ -1077,15 +1232,16 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
         where: { bookingId: fixture.bookingId, revokedAt: null },
       }),
     ]);
-    const reconciledPayload = reconciledReminder.payload as Record<string, unknown>;
-
     assert.ok(resend);
-    assert.equal(reconciledReminder.status, EmailLogStatus.PENDING);
+    assert.equal(reconciledReminder.status, EmailLogStatus.SENT);
+    assert.equal(reconciledReminder.provider, "system-skip");
+    assert.equal(reconciledReminder.deliverySnapshot, null);
+    assert.equal(replacementReminder.status, EmailLogStatus.PENDING);
     assert.equal(reconciledReminder.processingStartedAt, null);
     assert.equal(reconciledReminder.processingToken, null);
-    assert.equal(reconciledReminder.communicationGeneration, 9);
-    assert.notEqual(reconciledPayload.manageReservationUrl, oldManageUrl);
-    assert.notEqual(reconciledPayload.cancellationUrl, oldCancellationUrl);
+    assert.equal(replacementReminder.communicationGeneration, 9);
+    assert.notEqual((replacementReminder.payload as Record<string, unknown>).manageReservationUrl, oldManageUrl);
+    assert.notEqual((replacementReminder.payload as Record<string, unknown>).cancellationUrl, oldCancellationUrl);
     assert.equal(currentBooking.communicationGeneration, 9);
     assert.equal(currentBooking.reminder24hSentAt, null);
     assert.equal(revokedTokens, oldTokens.length);
@@ -1096,16 +1252,16 @@ dbTest("tokenizovaný resend zneplatní claimnutý reminder před finální auto
     const afterOldWorker = await prisma.emailLog.findUniqueOrThrow({ where: { id: reminder.id } });
     assert.equal(oldResult.status, "skipped");
     assert.deepEqual(providerCalls, []);
-    assert.equal(afterOldWorker.status, EmailLogStatus.PENDING);
+    assert.equal(afterOldWorker.status, EmailLogStatus.SENT);
     assert.equal(afterOldWorker.processingToken, null);
 
-    const currentProcessingToken = await claimEmailLogForImmediateDelivery(reminder.id);
+    const currentProcessingToken = await claimEmailLogForImmediateDelivery(replacementReminder.id);
     assert.ok(currentProcessingToken);
-    const currentResult = await deliverEmailLog(reminder.id, currentProcessingToken, {
+    const currentResult = await deliverEmailLog(replacementReminder.id, currentProcessingToken, {
       sendEmail: async () => ({ provider: "log", messageId: `new-reminder-${seed}` }),
     });
     const [sentReminder, sentBooking] = await Promise.all([
-      prisma.emailLog.findUniqueOrThrow({ where: { id: reminder.id } }),
+      prisma.emailLog.findUniqueOrThrow({ where: { id: replacementReminder.id } }),
       prisma.booking.findUniqueOrThrow({
         where: { id: fixture.bookingId },
         select: { reminder24hSentAt: true },
@@ -1159,20 +1315,22 @@ dbTest("tokenizovaný resend u běžného CLIENT logu ruší claim a zachová no
     const oldProcessingToken = await claimEmailLogForImmediateDelivery(pendingConfirmation.id);
     assert.ok(oldProcessingToken);
 
-    await createResendEmailLog({ emailLog: sourceForResend });
+    const resend = await createResendEmailLog({ emailLog: sourceForResend });
+    assert.ok(resend);
     const reconciled = await prisma.emailLog.findUniqueOrThrow({ where: { id: pendingConfirmation.id } });
-    assert.equal(reconciled.status, EmailLogStatus.PENDING);
+    assert.equal(reconciled.status, EmailLogStatus.SENT);
+    assert.equal(reconciled.provider, "system-skip");
     assert.equal(reconciled.processingStartedAt, null);
     assert.equal(reconciled.processingToken, null);
 
-    const replacementProcessingToken = await claimEmailLogForImmediateDelivery(pendingConfirmation.id);
+    const replacementProcessingToken = await claimEmailLogForImmediateDelivery(resend.id);
     assert.ok(replacementProcessingToken);
-    const result = await deliverEmailLog(pendingConfirmation.id, replacementProcessingToken, {
+    const result = await deliverEmailLog(resend.id, replacementProcessingToken, {
       sendEmail: async () => ({ provider: "log", messageId: `new-confirmation-${seed}` }),
     });
     assert.equal(result.status, "sent");
     assert.equal(
-      (await prisma.emailLog.findUniqueOrThrow({ where: { id: pendingConfirmation.id } })).status,
+      (await prisma.emailLog.findUniqueOrThrow({ where: { id: resend.id } })).status,
       EmailLogStatus.SENT,
     );
   } finally {
@@ -1452,6 +1610,55 @@ dbTest("migrace historických FAILED logů rediguje známá bearer pole a zachov
   }
 });
 
+dbTest("doručovací migrace rediguje bearer URL při odstavení nejednoznačného pending pokusu", async () => {
+  const seed = randomUUID();
+  const { prisma } = await loadModules();
+  const migrationSql = await readFile(
+    "prisma/migrations/20261215150000_email_delivery_snapshot/migration.sql",
+    "utf8",
+  );
+  const updateStatement = migrationSql.match(/UPDATE "EmailLog"[\s\S]*?;\s*(?=COMMIT;)/)?.[0];
+  assert.ok(updateStatement, "Migrace musí obsahovat izolovatelný update historických pending pokusů.");
+  const rollbackMarker = "delivery-snapshot-migration-test-rollback";
+  const observed: Array<{ status: EmailLogStatus; payload: unknown }> = [];
+
+  await assert.rejects(prisma.$transaction(async (tx) => {
+    const emailLog = await tx.emailLog.create({
+      data: {
+        type: EmailLogType.BOOKING_RECEIVED,
+        status: EmailLogStatus.PENDING,
+        attemptCount: 2,
+        recipientEmail: `migration-pending-${seed}@example.test`,
+        subject: "Nejednoznačný historický pokus",
+        templateKey: "migration-test",
+        payload: {
+          manageReservationUrl: `https://example.test/manage/${seed}`,
+          cancellationUrl: `https://example.test/cancel/${seed}`,
+          approveUrl: `https://example.test/approve/${seed}`,
+          rejectUrl: `https://example.test/reject/${seed}`,
+          customAuditValue: "zachovat",
+        },
+      },
+    });
+    await tx.$executeRawUnsafe(updateStatement);
+    const stored = await tx.emailLog.findUniqueOrThrow({
+      where: { id: emailLog.id },
+      select: { status: true, payload: true },
+    });
+    observed.push({ status: stored.status, payload: stored.payload });
+    throw new Error(rollbackMarker);
+  }), { message: rollbackMarker });
+
+  assert.equal(observed[0]?.status, EmailLogStatus.FAILED);
+  assert.deepEqual(observed[0]?.payload, {
+    manageReservationUrl: "[REDACTED]",
+    cancellationUrl: "[REDACTED]",
+    approveUrl: "[REDACTED]",
+    rejectUrl: "[REDACTED]",
+    customAuditValue: "zachovat",
+  });
+});
+
 dbTest("migrace communicationGeneration selektivně zachová jen prokazatelně aktuální legacy log", async () => {
   const seed = randomUUID().slice(0, 8);
   const { prisma } = await loadModules();
@@ -1648,6 +1855,43 @@ dbTest("scheduler catch-up doplní reminder po úzkém okně, deduplikuje jej a 
         type: EmailLogType.BOOKING_REMINDER,
       },
     }), 0);
+  } finally {
+    await cleanupBookingFixture(fixture);
+  }
+});
+
+dbTest("scheduler nevytvoří duplicitní reminder po terminálním pokusu stejné generace", async () => {
+  const seed = randomUUID().slice(0, 8);
+  const { prisma, runBookingReminderSchedulerOnce } = await loadModules();
+  const window = await findIsolatedWorkerWindow(prisma, seed, 60);
+  const fixture = await createConfirmedManualBooking(seed, window.startsAt);
+  try {
+    const booking = await prisma.booking.findUniqueOrThrow({
+      where: { id: fixture.bookingId },
+      select: { clientId: true, clientEmailSnapshot: true, communicationGeneration: true },
+    });
+    const failedAttempt = await prisma.emailLog.create({
+      data: {
+        bookingId: fixture.bookingId,
+        clientId: booking.clientId,
+        type: EmailLogType.BOOKING_REMINDER,
+        audience: EmailAudience.CLIENT,
+        status: EmailLogStatus.FAILED,
+        attemptCount: 3,
+        communicationGeneration: booking.communicationGeneration,
+        recipientEmail: booking.clientEmailSnapshot,
+        subject: "Terminální připomínka",
+        templateKey: "booking-reminder-24h-v1",
+        payload: { bookingId: fixture.bookingId },
+      },
+    });
+
+    await runBookingReminderSchedulerOnce(addMinutes(window.startsAt, -(25 * 60 + 30)));
+
+    assert.equal(await prisma.emailLog.count({
+      where: { bookingId: fixture.bookingId, type: EmailLogType.BOOKING_REMINDER },
+    }), 1);
+    assert.equal((await prisma.emailLog.findUniqueOrThrow({ where: { id: failedAttempt.id } })).status, EmailLogStatus.FAILED);
   } finally {
     await cleanupBookingFixture(fixture);
   }
@@ -1944,14 +2188,14 @@ dbTest("claim takeover po provider ACK nesmí starým workerem zapsat reminder m
     payload: buildBookingEmailPayload(fixture),
   });
   const barrier = createBarrier();
-  const idempotencyKeys: string[] = [];
+  const providerRequests: unknown[] = [];
 
   try {
     const tokenA = await claimEmailLogForImmediateDelivery(emailLog.id);
     assert.ok(tokenA);
     const firstDelivery = deliverEmailLog(emailLog.id, tokenA, {
       sendEmail: async (input) => {
-        idempotencyKeys.push(input.idempotencyKey ?? "");
+        providerRequests.push(input);
         return { provider: "resend", messageId: "provider-accepted-before-takeover" };
       },
       beforeDeliveryFinalization: barrier.wait,
@@ -1967,6 +2211,10 @@ dbTest("claim takeover po provider ACK nesmí starým workerem zapsat reminder m
     const tokenB = await claimEmailLogForImmediateDelivery(emailLog.id);
     assert.ok(tokenB);
     assert.notEqual(tokenB, tokenA);
+    await prisma.emailLog.update({
+      where: { id: emailLog.id },
+      data: { subject: "Změněný runtime předmět" },
+    });
     const takeoverResult = await deliverEmailLog(emailLog.id, tokenB, {
       sendEmail: async () => {
         throw new Error("Provider nesmí být při cizím aktivním lease zavolán.");
@@ -1998,15 +2246,14 @@ dbTest("claim takeover po provider ACK nesmí starým workerem zapsat reminder m
     assert.ok(recoveryToken);
     const recoveryResult = await deliverEmailLog(emailLog.id, recoveryToken, {
       sendEmail: async (input) => {
-        idempotencyKeys.push(input.idempotencyKey ?? "");
+        providerRequests.push(input);
         return { provider: "resend", messageId: "provider-accepted-before-takeover" };
       },
     });
     assert.deepEqual(recoveryResult, { status: "sent" });
-    assert.deepEqual(idempotencyKeys, [
-      `email-log/${emailLog.id}`,
-      `email-log/${emailLog.id}`,
-    ]);
+    assert.equal(providerRequests.length, 2);
+    assert.deepEqual(providerRequests[0], providerRequests[1]);
+    assert.equal((providerRequests[0] as { idempotencyKey: string }).idempotencyKey, `email-log/${emailLog.id}`);
 
     const recovered = await Promise.all([
       prisma.booking.findUniqueOrThrow({

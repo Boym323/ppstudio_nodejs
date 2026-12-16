@@ -5,6 +5,7 @@ import type {
   PreparedImageBuffer,
   ValidatedMediaFile,
 } from '@/lib/media/media-types';
+import { mediaUploadPolicy } from '@/lib/media/media-config';
 
 const pipelineMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -40,7 +41,12 @@ async function buildImageBuffer(input: {
   width?: number;
   quality: number;
 }): Promise<PreparedImageBuffer> {
-  const image = sharp(input.buffer, { animated: false }).rotate();
+  const image = sharp(input.buffer, {
+    animated: false,
+    failOn: 'warning',
+    limitInputPixels: mediaUploadPolicy.maxImagePixels,
+    pages: 1,
+  }).rotate();
 
   if (input.width) {
     image.resize({
@@ -112,8 +118,8 @@ export async function createMediaVariants(file: PreparedImageBuffer) {
     return [];
   }
 
-  return Promise.all([
-    buildVariantBuffer(file, 'optimized', 1920),
-    buildVariantBuffer(file, 'thumbnail', 400),
-  ]);
+  return [
+    await buildVariantBuffer(file, 'optimized', 1920),
+    await buildVariantBuffer(file, 'thumbnail', 400),
+  ];
 }

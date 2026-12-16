@@ -36,7 +36,7 @@ import {
   advanceBookingCommunicationGeneration,
   assertNoActiveClientDeliveryLease,
 } from "@/lib/email/booking-delivery-fence";
-import { getBookingPolicySettings, getEmailBrandingSettings, isBookingWithinWindow } from "@/lib/site-settings";
+import { getBookingPolicySettings, getEmailBrandingSettings, hasCurrentBookingPolicySettings, isBookingWithinWindow } from "@/lib/site-settings";
 import { resolveBookingTimingSnapshot } from "./booking-cleanup";
 import { canPreserveAutoLunchForBooking } from "./booking-auto-lunch-enforcement";
 import {
@@ -164,6 +164,7 @@ type BookingRescheduledNotificationInput = {
 type BookingReschedulingDependencies = {
   prisma: typeof prisma;
   getBookingPolicySettings: typeof getBookingPolicySettings;
+  hasCurrentBookingPolicySettings: typeof hasCurrentBookingPolicySettings;
   isBookingWithinWindow: typeof isBookingWithinWindow;
   queueBookingRescheduledNotification: typeof queueBookingRescheduledNotification;
   createBookingRescheduledClientEmailLog?: typeof createBookingRescheduledClientEmailLog;
@@ -1168,6 +1169,7 @@ async function rescheduleBookingInTransaction(
 const defaultBookingReschedulingDependencies: BookingReschedulingDependencies = {
   prisma,
   getBookingPolicySettings,
+  hasCurrentBookingPolicySettings,
   isBookingWithinWindow,
   queueBookingRescheduledNotification,
   sendOwnerBookingPushover,
@@ -1193,6 +1195,13 @@ export function createBookingReschedulingApi(
           bookingRescheduleErrorCodes.invalidDateTime,
           "Vyplňte platný nový datum a čas rezervace.",
           "newTime",
+        );
+      }
+
+      if (!(await resolvedDependencies.hasCurrentBookingPolicySettings())) {
+        throw new BookingRescheduleError(
+          bookingRescheduleErrorCodes.temporaryFailure,
+          "Pravidla rezervace se právě ověřují. Zkuste změnu termínu znovu za chvíli.",
         );
       }
 

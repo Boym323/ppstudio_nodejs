@@ -335,6 +335,7 @@ export function measureFragmentation(input: FragmentationInput): FragmentationMe
 function compare(left: LunchCandidate, leftMetrics: FragmentationMetrics, right: LunchCandidate, rightMetrics: FragmentationMetrics, center: number) {
   return [
     leftMetrics.fragmentCount - rightMetrics.fragmentCount,
+    leftMetrics.orphanMinutes - rightMetrics.orphanMinutes,
     rightMetrics.largestFreeBlockMinutes - leftMetrics.largestFreeBlockMinutes,
     rightMetrics.bookingAdjacencyMinutes - leftMetrics.bookingAdjacencyMinutes,
     rightMetrics.availabilityEdgeMinutes - leftMetrics.availabilityEdgeMinutes,
@@ -370,11 +371,13 @@ function chronologicalSuggestedSlots<T extends SuggestedSlotCandidate>(candidate
   });
 }
 
-export function findBestAutoLunch(input: { active: boolean; availability: ScheduleInterval[]; lunchCandidates: LunchCandidate[]; bookedBlocks?: BookingBlock[] }) {
+export function findBestAutoLunch(input: { active: boolean; availability: ScheduleInterval[]; lunchCandidates: LunchCandidate[]; bookedBlocks?: BookingBlock[]; serviceBlockOptions?: readonly ServiceBookingBlockOption[] }, maxUtilization?: MaxInternalUtilization) {
   if (!input.active) return null;
   const availability = normalized(input.availability);
   const bookedBlocks = normalized(input.bookedBlocks ?? []);
   const free = subtractNormalized(availability, bookedBlocks);
+  const options = validServiceOptions(input.serviceBlockOptions);
+  const utilization = maxUtilization ?? (options ? createMaxInternalUtilization(options) : undefined);
   const candidates = input.lunchCandidates.filter((candidate) => covered(candidate, free));
   const center = candidates.length ? (candidates[0].startsAt + candidates.at(-1)!.startsAt) / 2 : 0;
   let best: LunchCandidate | null = null;
@@ -385,7 +388,8 @@ export function findBestAutoLunch(input: { active: boolean; availability: Schedu
       freeIntervals: subtractNormalized(availability, booked),
       availability,
       bookingBlocks: booked,
-    });
+      serviceBlockOptions: options ?? undefined,
+    }, utilization);
     if (!best || !bestMetrics || compare(candidate, metrics, best, bestMetrics, center) < 0) {
       best = candidate;
       bestMetrics = metrics;
@@ -449,7 +453,8 @@ function rankSuggestedSlotsWithQuality<T extends SuggestedSlotCandidate>(input: 
           availability,
           lunchCandidates,
           bookedBlocks: [...bookedBlocks, hypotheticalBlock],
-        });
+          serviceBlockOptions: orphanOptions ?? undefined,
+        }, maxUtilization);
         if (active && !lunch) return null;
         const resultBlocks = [...bookedBlocks, hypotheticalBlock, ...(lunch ? [lunch] : [])];
         const metrics = measureFragmentationWithUtilization({
@@ -510,14 +515,21 @@ export function selectSuggestedSlots<T extends SuggestedSlotCandidate>(input: {
   const limit = input.limit ?? 6;
   if (limit <= 0) return [];
 
-  const chronological = chronologicalSuggestedSlots(input.candidates);
+  const seenStartsAt = new Set<string>();
+  const candidates = input.candidates.filter((candidate) => {
+    if (seenStartsAt.has(candidate.startsAt)) return false;
+    seenStartsAt.add(candidate.startsAt);
+    return true;
+  });
+  const chronological = chronologicalSuggestedSlots(candidates);
   if (input.capacity !== 1 || input.serviceDurationMinutes <= 0 || input.cleanupBlockMinutes < 0) {
     return chronological.slice(0, limit);
   }
 
-  const rankedResult = rankSuggestedSlotsWithQuality(input);
+  const rankedResult = rankSuggestedSlotsWithQuality({ ...input, candidates });
   const ranked = rankedResult.candidates;
   const grouped = new Map<string, T[]>();
+  const rankedByDate = new Map<string, T[]>();
   for (const candidate of ranked) {
     const startsAt = new Date(candidate.startsAt).getTime();
     if (!Number.isFinite(startsAt)) return chronological.slice(0, limit);
@@ -525,6 +537,9 @@ export function selectSuggestedSlots<T extends SuggestedSlotCandidate>(input: {
     const group = grouped.get(dateKey) ?? [];
     group.push(candidate);
     grouped.set(dateKey, group);
+    const rankedGroup = rankedByDate.get(dateKey) ?? [];
+    rankedGroup.push(candidate);
+    rankedByDate.set(dateKey, rankedGroup);
   }
 
   const selected = [...grouped.values()].flatMap((candidates) => {
@@ -532,7 +547,15 @@ export function selectSuggestedSlots<T extends SuggestedSlotCandidate>(input: {
     if (!best) return [];
     const localDate = getPragueLocalDate(new Date(best.startsAt));
     const hasExistingBooking = input.bookedBlocks.some((block) => getPragueLocalDate(new Date(block.startsAt)) === localDate);
-    if (!hasExistingBooking) return chronologicalSuggestedSlots(candidates).slice(0, limit);
+    if (!hasExistingBooking) {
+      const chronologicalCandidates = chronologicalSuggestedSlots(candidates);
+      const preserved = chronologicalCandidates.slice(0, Math.min(3, limit));
+      const preservedSet = new Set(preserved);
+      const qualityFill = (rankedByDate.get(localDate) ?? [])
+        .filter((candidate) => !preservedSet.has(candidate))
+        .slice(0, Math.max(0, limit - preserved.length));
+      return chronologicalSuggestedSlots([...preserved, ...qualityFill]);
+    }
     const bestQuality = rankedResult.qualities.get(best);
     if (!bestQuality) return chronologicalSuggestedSlots(candidates).slice(0, limit);
     const sameQuality = candidates.filter((candidate) => {

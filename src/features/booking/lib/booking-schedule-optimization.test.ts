@@ -114,6 +114,20 @@ test("optimizer fills an exact gap and tie-breaks deterministically", () => {
   assert.deepEqual(findBestAutoLunch({ active: true, availability, lunchCandidates: candidates }), findBestAutoLunch({ active: true, availability, lunchCandidates: candidates }));
 });
 
+test("lunch choice accounts for bookable service blocks and cleanup", () => {
+  const date = "2026-01-15";
+  const availability = fullDay(date);
+  const input = {
+    active: true,
+    availability,
+    lunchCandidates: generateLunchCandidates({ localDate: date, availability }),
+    bookedBlocks: [interval(date, "09:00", "10:45")],
+  };
+  assert.deepEqual(findBestAutoLunch(input), interval(date, "11:00", "11:45"));
+  assert.deepEqual(findBestAutoLunch({ ...input, serviceBlockOptions: [{ durationMinutes: 30, cleanupBlockMinutes: 0 }] }), interval(date, "11:15", "12:00"));
+  assert.deepEqual(findBestAutoLunch({ ...input, serviceBlockOptions: [{ durationMinutes: 30, cleanupBlockMinutes: 15 }] }), interval(date, "11:00", "11:45"));
+});
+
 test("placement at an availability edge preserves one long free block over a middle split", () => {
   const date = "2026-01-15";
   const availability = fullDay(date);
@@ -158,16 +172,21 @@ function rank(input: {
   capacity?: number;
   autoLunch?: boolean;
   dayLunchModes?: Record<string, "AUTO" | "OFF" | undefined>;
+  serviceDurationMinutes?: number;
+  cleanupBlockMinutes?: number;
+  serviceBlockOptions?: Array<{ durationMinutes: number; cleanupBlockMinutes: number }>;
+  limit?: number;
 }) {
   return rankSuggestedSlots({
     candidates: input.candidates,
     availability: input.availability ?? fullDay(input.date),
     bookedBlocks: input.bookedBlocks ?? [],
-    serviceDurationMinutes: 60,
-    cleanupBlockMinutes: 0,
+    serviceDurationMinutes: input.serviceDurationMinutes ?? 60,
+    cleanupBlockMinutes: input.cleanupBlockMinutes ?? 0,
     capacity: input.capacity ?? 1,
     globalAutoLunchEnabled: input.autoLunch ?? false,
     dayLunchModes: input.dayLunchModes ?? {},
+    serviceBlockOptions: input.serviceBlockOptions,
   });
 }
 
@@ -176,11 +195,13 @@ function select(input: Parameters<typeof rank>[0]) {
     candidates: input.candidates,
     availability: input.availability ?? fullDay(input.date),
     bookedBlocks: input.bookedBlocks ?? [],
-    serviceDurationMinutes: 60,
-    cleanupBlockMinutes: 0,
+    serviceDurationMinutes: input.serviceDurationMinutes ?? 60,
+    cleanupBlockMinutes: input.cleanupBlockMinutes ?? 0,
     capacity: input.capacity ?? 1,
     globalAutoLunchEnabled: input.autoLunch ?? false,
     dayLunchModes: input.dayLunchModes ?? {},
+    serviceBlockOptions: input.serviceBlockOptions,
+    limit: input.limit,
   });
 }
 
@@ -292,7 +313,7 @@ test("recommendation selection chooses ranking quality but always presents the s
   assert.ok(selected.every((candidate) => candidates.includes(candidate)));
 });
 
-test("recommendation selection limits equivalent empty-day candidates chronologically without mutating selectable options", () => {
+test("recommendation selection keeps equivalent empty-day candidates chronological without mutating selectable options", () => {
   const date = "2026-01-15";
   const candidates = suggested(date, "13:30", "09:00", "12:30", "10:00", "11:30", "09:30", "11:00", "10:30", "12:00", "13:00");
   const snapshot = structuredClone(candidates);
@@ -301,6 +322,75 @@ test("recommendation selection limits equivalent empty-day candidates chronologi
   assert.deepEqual(candidates, snapshot);
   assert.equal(selected.length, 6);
   assert.deepEqual(selected.map((candidate) => candidate.id), ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30"]);
+});
+
+test("empty-day recommendations preserve the first three times and use quality for the remaining mobile and desktop slots", () => {
+  const date = "2026-01-15";
+  const candidates = suggested(date, "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00");
+  const input = {
+    date,
+    candidates,
+    availability: [interval(date, "09:00", "14:00")],
+    serviceDurationMinutes: 60,
+    cleanupBlockMinutes: 15,
+    serviceBlockOptions: [
+      { durationMinutes: 60, cleanupBlockMinutes: 15 },
+      { durationMinutes: 100, cleanupBlockMinutes: 30 },
+    ],
+  };
+  const qualityOrder = rank(input);
+  const baseline = candidates.slice(0, 6);
+  const desktop = select(input);
+  const mobile = select({ ...input, limit: 4 });
+  const expectedMobile = [...candidates.slice(0, 3), qualityOrder
+    .find((candidate) => !candidates.slice(0, 3).includes(candidate))!]
+    .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
+  const expected = [...candidates.slice(0, 3), ...qualityOrder
+    .filter((candidate) => !candidates.slice(0, 3).includes(candidate))
+    .slice(0, 3)]
+    .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
+
+  assert.deepEqual(desktop, expected);
+  assert.deepEqual(select(input), desktop, "stejné vstupy dávají deterministický výsledek");
+  assert.deepEqual(mobile.slice(0, 3), baseline.slice(0, 3), "první tři mobilní návrhy zůstávají stejné");
+  assert.notDeepEqual(desktop, baseline, "kvalita mění jen doplňující výběr");
+  assert.deepEqual(mobile, expectedMobile, "čtvrtý mobilní návrh využívá kvalitativní pořadí");
+  assert.equal(new Set(desktop.map((candidate) => candidate.startsAt)).size, desktop.length, "bez duplicitních časů");
+  assert.ok(desktop.every((candidate) => candidates.includes(candidate)), "kalendářní kandidáti zůstávají platným zdrojem");
+  assert.deepEqual(desktop, [...desktop].sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt)), "výsledek se zobrazuje chronologicky");
+});
+
+test("empty-day recommendation fallback respects limits, duplicates, day filters and capacity", () => {
+  const date = "2026-01-15";
+  const candidates = suggested(date, "09:00", "09:30", "10:00", "10:30", "11:00", "12:00", "12:30", "13:00");
+  const duplicated = [...candidates, candidates[1]!];
+  const morning = duplicated.filter((candidate) => Number(candidate.id.slice(0, 2)) < 12);
+  const afternoon = duplicated.filter((candidate) => Number(candidate.id.slice(0, 2)) >= 12);
+  assert.deepEqual(select({ date, candidates: morning, limit: 6 }).map((candidate) => candidate.id), ["09:00", "09:30", "10:00", "10:30", "11:00"]);
+  assert.deepEqual(select({ date, candidates: afternoon, limit: 6 }).map((candidate) => candidate.id), ["12:00", "12:30", "13:00"]);
+  assert.deepEqual(select({ date, candidates: duplicated, limit: 2 }).map((candidate) => candidate.id), ["09:00", "09:30"]);
+  assert.deepEqual(select({ date, candidates: duplicated, capacity: 2, limit: 4 }).map((candidate) => candidate.id), ["09:00", "09:30", "10:00", "10:30"]);
+  assert.deepEqual(select({ date, candidates: duplicated, limit: 0 }), []);
+});
+
+test("empty-day recommendations retain chronological context for 100-minute services and longer cleanup", () => {
+  const date = "2026-01-15";
+  const candidates = suggested(date, "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00");
+  const selected = select({
+    date,
+    candidates,
+    availability: [interval(date, "09:00", "17:00")],
+    serviceDurationMinutes: 100,
+    cleanupBlockMinutes: 30,
+    serviceBlockOptions: [
+      { durationMinutes: 60, cleanupBlockMinutes: 15 },
+      { durationMinutes: 100, cleanupBlockMinutes: 30 },
+    ],
+  });
+
+  assert.deepEqual(selected.slice(0, 3), candidates.slice(0, 3));
+  assert.deepEqual(selected, [...selected].sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt)));
+  assert.equal(new Set(selected.map((candidate) => candidate.startsAt)).size, selected.length);
 });
 
 test("service-aware orphan DP maximally packs actual booking blocks without rounding fragments", () => {

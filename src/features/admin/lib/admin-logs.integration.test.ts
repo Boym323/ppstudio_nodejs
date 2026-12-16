@@ -145,10 +145,11 @@ dbTest("admin logy rozliší submission typy, Pozornost a SALON scope", async ()
     assert.equal(systemInfo.items.length, 3);
     assert.equal(systemInfo.items.every((item) => item.severity === "info"), true);
     const systemErrors = await getAdminLogsData({ area: "owner", view: "system", query: suffix, severity: "error" });
-    assert.deepEqual(systemErrors.items.map((item) => item.description), [`Kritická chyba ${suffix}`]);
+    const criticalDescription = `Kritická chyba ${suffix} Přesná příčina není v tomto záznamu uložena.`;
+    assert.deepEqual(systemErrors.items.map((item) => item.description), [criticalDescription]);
 
     const attention = await getAdminLogsData({ area: "owner", view: "attention", query: suffix });
-    assert.deepEqual(attention.items.map((item) => item.description), [`Kritická chyba ${suffix}`]);
+    assert.deepEqual(attention.items.map((item) => item.description), [criticalDescription]);
     assert.ok(attention.attention.critical >= 1);
 
     const salonAttention = await getAdminLogsData({ area: "salon", view: "attention", query: suffix });
@@ -324,7 +325,7 @@ dbTest("admin event feed potlačí jen booking audit kanonického voucherového 
   try {
     await prisma.voucherRedemption.createMany({ data: [
       { voucherId: voucher.id, bookingId: bookings[0].id, amountCzk: 500, redeemedAt: canonicalRedemptionAt },
-      { voucherId: secondVoucher.id, bookingId: bookings[2].id, amountCzk: 300 },
+      { voucherId: secondVoucher.id, bookingId: bookings[1].id, amountCzk: 300 },
       { voucherId: thirdVoucher.id, bookingId: bookings[2].id, amountCzk: 200 },
     ] });
     await prisma.bookingStatusHistory.createMany({ data: [
@@ -334,7 +335,7 @@ dbTest("admin event feed potlačí jen booking audit kanonického voucherového 
       { bookingId: bookings[1].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Dokončeno" },
       { bookingId: bookings[1].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: `LEGACY-${suffix}` } },
       { bookingId: bookings[0].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "legacy-completion-audit", voucherCode: voucher.code }, createdAt: duplicateAuditAt },
-      { bookingId: bookings[2].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: secondVoucher.code } },
+      { bookingId: bookings[1].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: secondVoucher.code } },
       { bookingId: bookings[2].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Voucher uplatněn při dokončení návštěvy", metadata: { source: "admin-booking-complete-flow-v1", voucherCode: thirdVoucher.code } },
       { bookingId: bookings[2].id, status: BookingStatus.COMPLETED, actorType: BookingActorType.USER, reason: "Dokončeno" },
       ...Array.from({ length: 51 }, (_, index) => ({

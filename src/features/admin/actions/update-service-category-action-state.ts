@@ -1,5 +1,6 @@
 export type UpdateServiceCategoryActionState = {
   status: "idle" | "success" | "error";
+  conflict?: boolean;
   successMessage?: string;
   formError?: string;
   category?: {

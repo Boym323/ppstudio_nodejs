@@ -1,11 +1,14 @@
 import "dotenv/config";
 
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { assertTestDatabaseIdentity } from "@/test/test-database-safety.mjs";
 
-const SMOKE_DB_NAME = "ppstudio_voucher_bootstrap";
-const SMOKE_STORAGE = "/tmp/ppstudio-voucher-first-rollout";
+const smokeDatabaseName = `ppstudio_voucher_${randomUUID().replaceAll("-", "")}_test`;
 
 function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
   const result = spawnSync(command, args, {
@@ -19,27 +22,23 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
 }
 
 function databaseUrls() {
-  const base = new URL(
-    process.env.DATABASE_URL
-      ?? "postgresql://postgres:postgres@127.0.0.1:5432/ppstudio?schema=public",
-  );
+  const base = new URL(process.env.DATABASE_URL!);
   const admin = new URL(base);
   admin.pathname = "/postgres";
   admin.search = "";
 
   const smoke = new URL(base);
-  smoke.pathname = `/${SMOKE_DB_NAME}`;
+  smoke.pathname = `/${smokeDatabaseName}`;
   smoke.searchParams.set("schema", "public");
   return { admin: admin.toString(), smoke: smoke.toString() };
 }
 
-async function resetSmokeDatabase(adminUrl: string) {
+async function createSmokeDatabase(adminUrl: string) {
   const { Client } = await import("pg");
   const client = new Client({ connectionString: adminUrl });
   await client.connect();
   try {
-    await client.query(`DROP DATABASE IF EXISTS "${SMOKE_DB_NAME}" WITH (FORCE)`);
-    await client.query(`CREATE DATABASE "${SMOKE_DB_NAME}"`);
+    await client.query(`CREATE DATABASE "${smokeDatabaseName}"`);
   } finally {
     await client.end();
   }
@@ -50,23 +49,35 @@ async function dropSmokeDatabase(adminUrl: string) {
   const client = new Client({ connectionString: adminUrl });
   await client.connect();
   try {
-    await client.query(`DROP DATABASE IF EXISTS "${SMOKE_DB_NAME}" WITH (FORCE)`);
+    await client.query(`DROP DATABASE "${smokeDatabaseName}" WITH (FORCE)`);
   } finally {
     await client.end();
   }
 }
 
 async function main() {
+  await assertTestDatabaseIdentity(process.env);
   const { admin, smoke } = databaseUrls();
-  await resetSmokeDatabase(admin);
-  await rm(SMOKE_STORAGE, { recursive: true, force: true });
+  const storage = await mkdtemp(join(tmpdir(), "ppstudio-voucher-first-rollout-"));
+  try {
+    await createSmokeDatabase(admin);
+    try {
+      await verifyRollout(smoke, storage);
+    } finally {
+      await dropSmokeDatabase(admin);
+    }
+  } finally {
+    await rm(storage, { recursive: true, force: true });
+  }
+}
 
+async function verifyRollout(smoke: string, storage: string) {
   process.env.DATABASE_URL = smoke;
-  process.env.MEDIA_STORAGE_ROOT = SMOKE_STORAGE;
+  process.env.MEDIA_STORAGE_ROOT = storage;
   process.env.NEXT_PUBLIC_APP_URL ??= "https://ppstudio.cz";
   process.env.ADMIN_SESSION_SECRET ??= "voucher-first-rollout-smoke-secret-32-characters";
 
-  const smokeEnv = { ...process.env, DATABASE_URL: smoke, MEDIA_STORAGE_ROOT: SMOKE_STORAGE };
+  const smokeEnv = { ...process.env };
   run("npx", ["prisma", "migrate", "deploy"], smokeEnv);
   run("npx", ["prisma", "generate"], smokeEnv);
 
@@ -243,8 +254,6 @@ async function main() {
     });
   } finally {
     await prisma.$disconnect();
-    await rm(SMOKE_STORAGE, { recursive: true, force: true });
-    await dropSmokeDatabase(admin);
   }
 }
 
