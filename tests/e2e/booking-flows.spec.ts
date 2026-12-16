@@ -1491,8 +1491,8 @@ test.describe("rezervační toky", () => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);
     const requests = await installMatomoRequestSpy(page);
-    await page.goto("/sluzby?mtm_campaign=e2e_campaign&mtm_source=ig&mtm_medium=paid_social&mtm_content=e2e_creative&mtm_placement=story");
-    await expect.poll(() => requests.some(({ params }) => !params.e_a && params.url?.includes("mtm_campaign=e2e_campaign") && params.url?.includes("mtm_source=ig") && params.url?.includes("mtm_medium=paid_social") && params.url?.includes("mtm_content=e2e_creative") && params.url?.includes("mtm_placement=story"))).toBe(true);
+    await page.goto("/sluzby?mtm_campaign=e2e_campaign&mtm_source=ig&mtm_medium=paid_social&mtm_content=e2e_creative&mtm_placement=story&mtm_cid=120000000000000001&mtm_adset=120000000000000002&mtm_ad=120000000000000003");
+    await expect.poll(() => requests.some(({ params }) => !params.e_a && params.url?.includes("mtm_campaign=e2e_campaign") && params.url?.includes("mtm_source=ig") && params.url?.includes("mtm_medium=paid_social") && params.url?.includes("mtm_content=e2e_creative") && params.url?.includes("mtm_placement=story") && params.url?.includes("mtm_cid=120000000000000001") && params.url?.includes("mtm_adset=120000000000000002") && params.url?.includes("mtm_ad=120000000000000003"))).toBe(true);
     const card = page.locator("article").filter({ has: page.getByRole("heading", { name: fixture.serviceName, exact: true }) });
     await card.getByRole("link", { name: "Detail služby" }).click();
     await expect(page).toHaveURL(new RegExp("/sluzby/" + fixture.serviceSlug + "$"));
