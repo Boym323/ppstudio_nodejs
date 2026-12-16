@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+- Administrace nabízí na vyžádání marketingové přehledy za 7 a 30 ukončených dní: všechny a filtrované návštěvy, zahájení, výběr času, vytvoření rezervace a podíl návštěv s vytvořením podle kampaní a zdrojů. Denní diagnostika MTM zůstává samostatná.
+
 - Výhradně Matomo zachovává vymezená číselná ID kampaní, sad a reklam Meta v označených paid_social odkazech; Google Ads tyto identifikátory ani makra nepřebírá do explicitního page_path. Běžná ochrana osobních údajů zůstává zachována.
 
 - Marketingový přehled započítává výsledky kampaní i při vstupu přes katalog, homepage či jinou stránku, zobrazuje zahájení a výběr času podle zdrojů a odlišuje validované webové domény. Neznámé názvy kampaní se v administraci nezobrazují jednotlivě.
