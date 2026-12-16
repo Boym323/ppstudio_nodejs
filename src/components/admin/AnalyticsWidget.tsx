@@ -82,6 +82,8 @@ function isMarketingDiagnostics(value: unknown): value is MarketingDiagnostics {
   if (details === null) return true;
   return row(details)
     && Array.isArray(details.campaigns) && details.campaigns.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits","unresolvedVisits"]) && fields(c.direct, ["visits","timeSelected","created"]) && fields(c.detail, ["visits","timeSelected","created"]))
+    && Array.isArray(details.sources) && details.sources.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits"]))
+    && Array.isArray(details.detailClicks) && details.detailClicks.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","reservationClicked"]))
     && Array.isArray(details.tags) && details.tags.every(t => row(t) && typeof t.key === "string" && fields(t, ["visits","unresolved"]))
     && Array.isArray(details.ctas) && details.ctas.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","timeSelected","created"]));
 }
@@ -468,6 +470,8 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
       <AnalyticsRow label="Podezřelé návštěvy (Meta/Linux)" value={data.excludedVisits} />
       {data.details === null ? <p className="text-xs text-white/60">Úplnost podrobné diagnostiky nebylo možné ověřit.</p> : (
         <>
+          <p className="text-xs font-medium text-white">Zdroje (všechny / po filtraci)</p>
+          {data.details.sources.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.rawVisits} / {c.filteredVisits}</p>)}
           <p className="text-xs text-white/60">Kampaně: všechny / po filtraci / s nerozbalenou MTM značkou. Cesty: návštěvy / výběr času / vytvoření rezervace po filtraci.</p>
           {data.details.campaigns.map(c => (
             <div key={c.label} className="rounded-lg border border-white/8 p-2 text-xs text-white/72 break-words">
@@ -479,6 +483,8 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
           <p className="text-xs font-medium text-white">MTM v dostupných URL (všechny návštěvy / nerozbalené)</p>
           {data.details.tags.map(t => <p key={t.key} className="text-xs text-white/72">{t.key}: {t.visits} / {t.unresolved}</p>)}
           <p className="text-xs text-white/52">URL mohou být zkrácené; nezachycený parametr neprokazuje, že v odkazu chyběl. Hodnoty parametrů se zde nevypisují.</p>
+          <p className="text-xs font-medium text-white">Prokliky na detail služby (návštěvy / následný rezervační proklik stejné služby)</p>
+          {data.details.detailClicks.length === 0 ? <p className="text-xs text-white/60">Zatím bez zaznamenaných událostí.</p> : data.details.detailClicks.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.visits} / {c.reservationClicked}</p>)}
           <p className="text-xs font-medium text-white">Rezervační CTA po filtraci</p>
           <p className="text-xs text-white/60">Návštěvy s kliknutím / pozdějším výběrem času / pozdějším vytvořením (stejná služba, pokud je v CTA uvedena). Jedna návštěva může patřit do více řádků.</p>
           {data.details.ctas.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.visits} / {c.timeSelected} / {c.created}{c.visits > 0 ? " · " + formatPercent(100 * c.created / c.visits) : ""}</p>)}
