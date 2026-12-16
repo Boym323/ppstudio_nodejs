@@ -787,7 +787,7 @@ test.describe("rezervační toky", () => {
     ).toEqual([expect.stringMatching(new RegExp(String.raw`^cenik \| (řádek|karta) \| ${fixture.serviceSlug}$`))]);
   });
 
-  test("Matomo keeps the first booking pageview and prefilled booking events in one visit", async ({ page }) => {
+  test("Matomo keeps passive prefill separate from active booking in one visit", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);
     const matomoRequests = await installMatomoRequestSpy(page);
@@ -800,7 +800,15 @@ test.describe("rezervační toky", () => {
         .filter((request) => request.params.url === `/rezervace?service=${fixture.serviceSlug}`)
         .filter((request) => request.params.e_a)
         .map((request) => request.params.e_a),
-    ).toEqual(expect.arrayContaining(["Rezervace zahájena", "Služba vybrána"]));
+    ).toEqual(expect.arrayContaining(["Služba předvyplněna"]));
+
+    const passiveActions = matomoRequests.filter((request) => request.params.url === `/rezervace?service=${fixture.serviceSlug}`).map((request) => request.params.e_a);
+    expect(passiveActions).not.toContain("Rezervace zahájena");
+    expect(passiveActions).not.toContain("Služba vybrána");
+    const filter = page.getByRole("group", { name: "Zobrazit termíny podle části dne" });
+    const dayPart = Number(fixture.slotLabels.primaryTime.split(":")[0]) < 12 ? "Dopoledne" : "Odpoledne";
+    await filter.getByRole("button", { name: dayPart, exact: true }).click();
+    await expect.poll(() => matomoRequests.filter((request) => request.params.e_a === "Rezervace zahájena").length).toBe(1);
 
     const bookingRequests = matomoRequests.filter(
       (request) => request.params.url === `/rezervace?service=${fixture.serviceSlug}`,
@@ -810,7 +818,7 @@ test.describe("rezervační toky", () => {
 
     expect(pageviews).toHaveLength(1);
     expect(events.map((request) => request.params.e_a)).toEqual(
-      expect.arrayContaining(["Rezervace zahájena", "Služba vybrána"]),
+      expect.arrayContaining(["Rezervace zahájena", "Služba předvyplněna"]),
     );
     expect(bookingRequests.every((request) => request.endpoint === "https://matomo.example.test/matomo.php")).toBe(true);
     expect(bookingRequests.every((request) => request.params.idsite === "1")).toBe(true);
@@ -1477,6 +1485,30 @@ test.describe("rezervační toky", () => {
     const firstSlotButton = page.getByRole("button", { name: /^Vybrat termín / }).first();
     await expect(firstSlotButton).toBeVisible();
     await clickUntilFocused(firstSlotButton, page.getByLabel("Jméno a příjmení"));
+  });
+
+  test("Matomo measures campaign entry, catalog detail and booking CTA without passive start", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    const requests = await installMatomoRequestSpy(page);
+    await page.goto("/sluzby?mtm_campaign=e2e_campaign&mtm_source=ig&mtm_medium=paid_social&mtm_content=e2e_creative&mtm_placement=story&mtm_cid=120000000000000001&mtm_adset=120000000000000002&mtm_ad=120000000000000003");
+    await expect.poll(() => requests.some(({ params }) => !params.e_a && params.url?.includes("mtm_campaign=e2e_campaign") && params.url?.includes("mtm_source=ig") && params.url?.includes("mtm_medium=paid_social") && params.url?.includes("mtm_content=e2e_creative") && params.url?.includes("mtm_placement=story") && params.url?.includes("mtm_cid=120000000000000001") && params.url?.includes("mtm_adset=120000000000000002") && params.url?.includes("mtm_ad=120000000000000003"))).toBe(true);
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { name: fixture.serviceName, exact: true }) });
+    await card.getByRole("link", { name: "Detail služby" }).click();
+    await expect(page).toHaveURL(new RegExp("/sluzby/" + fixture.serviceSlug + "$"));
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Detail služby klik").map(({ params }) => params.e_n))
+      .toEqual(["sluzby | karta | " + fixture.serviceSlug]);
+    await page.getByRole("link", { name: "Rezervovat službu" }).click();
+    await expect(page).toHaveURL(new RegExp("/rezervace\\?service=" + fixture.serviceSlug + "&source=service_detail$"));
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Rezervace klik").map(({ params }) => params.e_n))
+      .toEqual(["service_detail | hero | " + fixture.serviceSlug]);
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Služba předvyplněna").map(({ params }) => params.e_n))
+      .toEqual([fixture.serviceSlug]);
+    expect(requests.some(({ params }) => params.e_a === "Rezervace zahájena" || params.e_a === "Služba vybrána")).toBe(false);
+    await clickUntilFocused(page.getByRole("button", { name: /^Vybrat termín / }).first(), page.getByLabel("Jméno a příjmení"));
+    await expect.poll(() => requests.filter(({ params }) => params.e_a === "Rezervace zahájena").map(({ params }) => params.e_n)).toEqual(["Detail služby"]);
+    await expect.poll(() => requests.some(({ params }) => params.e_a === "Čas vybrán" && params.e_n?.includes(fixture.serviceSlug))).toBe(true);
+    expect(requests.every(({ params }) => params._id === "e2e-visitor-id" && params.new_visit === undefined)).toBe(true);
   });
 
   test("service detail CTA drives the Meta Pixel funnel through booking success", async ({ page }) => {

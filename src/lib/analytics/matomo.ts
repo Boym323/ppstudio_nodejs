@@ -6,6 +6,7 @@ import { unstable_cache } from "next/cache";
 import { env } from "@/config/env";
 import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
 import { buildSourceRows, mapReferrerTypeLabel } from "./matomo-sources";
+import { summarizeMarketingVisits, type MarketingDiagnostics, type MarketingVisit } from "./marketing-diagnostics";
 
 export type MatomoVisits = { nb_visits: number };
 export type MatomoReferrer = { label: string; nb_visits: number; nb_conversions: number };
@@ -36,6 +37,7 @@ export type DashboardAnalytics = {
   sourcesAvailable?: boolean;
   sourceDetailsAvailable?: boolean;
   periodLabel: string;
+  marketingDiagnostics?: MarketingDiagnostics;
   visits: number;
   conversions: number;
   conversionRate: number | null;
@@ -75,6 +77,9 @@ export type DashboardAnalytics = {
 
 const BOOKING_GOAL_ID = "1";
 const BOOKING_EVENT_CATEGORY = "Rezervace";
+// Conservative, visit-scoped heuristic: exclude only the observed Meta/Linux combination.
+// A comma is Matomo OR; a semicolon is AND. The provider name itself must be escaped.
+const DASHBOARD_TRAFFIC_SEGMENT = `provider!=${encodeURIComponent("Facebook, Inc.")},operatingSystemCode!=LIN`;
 const DASHBOARD_ANALYTICS_PERIOD_LABEL = "Dnes";
 const MATOMO_REQUEST_TIMEOUT_MS = 2_500;
 const MATOMO_REPORT_TIMEOUT_MS = 5_000;
@@ -202,6 +207,7 @@ function buildMatomoApiUrl(
   method: MatomoMethod,
   reportDate: string,
   extraSearchParams?: Record<string, string>,
+  unfiltered = false,
 ) {
   const config = getMatomoConfig();
 
@@ -225,6 +231,9 @@ function buildMatomoApiUrl(
       apiUrl.searchParams.set(key, value);
     }
 
+    const reportSegment = extraSearchParams?.segment;
+    if (!unfiltered) apiUrl.searchParams.set("segment", reportSegment ? `${DASHBOARD_TRAFFIC_SEGMENT};${reportSegment}` : DASHBOARD_TRAFFIC_SEGMENT);
+    else if (!reportSegment) apiUrl.searchParams.delete("segment");
     apiUrl.searchParams.set("date", reportDate);
     return apiUrl;
   } catch (error) {
@@ -243,7 +252,9 @@ function toFiniteNumber(value: unknown) {
 }
 
 function toFinitePercent(value: unknown) {
-  return toFiniteNumber(typeof value === "string" ? value.replace(/\s*%$/, "") : value);
+  if (typeof value !== "string") return toFiniteNumber(value);
+  const normalized = value.replace(/\s*%$/, "").trim();
+  return toFiniteNumber(/^\d+,\d+$/.test(normalized) ? normalized.replace(",", ".") : normalized);
 }
 
 function isMatomoApiErrorPayload(value: unknown): value is MatomoApiErrorPayload {
@@ -296,8 +307,9 @@ async function fetchMatomoJsonRaw(
   reportDate: string,
   extraSearchParams?: Record<string, string>,
   deadlineAt = Date.now() + MATOMO_REQUEST_TIMEOUT_MS,
+  unfiltered = false,
 ) {
-  const url = buildMatomoApiUrl(method, reportDate, extraSearchParams);
+  const url = buildMatomoApiUrl(method, reportDate, extraSearchParams, unfiltered);
   const config = getMatomoConfig();
   const requestTimeoutMs = Math.min(MATOMO_REQUEST_TIMEOUT_MS, deadlineAt - Date.now());
 
@@ -343,8 +355,9 @@ async function fetchMatomoJson(
   reportDate: string,
   extraSearchParams?: Record<string, string>,
   deadlineAt?: number,
+  unfiltered = false,
 ) {
-  const payload = await fetchMatomoJsonRaw(method, reportDate, extraSearchParams, deadlineAt);
+  const payload = await fetchMatomoJsonRaw(method, reportDate, extraSearchParams, deadlineAt, unfiltered);
 
   if (getMatomoErrorMessage(payload)) {
     return null;
@@ -519,10 +532,19 @@ async function fetchAvailabilityServiceBreakdown(reportDate: string, deadlineAt:
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
     const actionRow = candidate as Record<string, unknown>;
     if (isMatomoSummaryRow(actionRow.label)) return null;
+    const label = String(actionRow.label ?? "");
+    if (![...availabilityActionAliases.offered, ...availabilityActionAliases.visible, ...availabilityActionAliases.time].some(action => action === label)) continue;
     const expectedEvents = toFiniteNumber(actionRow.nb_events);
     if (expectedEvents === null || !Number.isSafeInteger(expectedEvents)) return null;
-    const firstPage = actionRow.subtable === undefined && expectedEvents === 0 ? [] : actionRow.subtable;
-    if (!Array.isArray(firstPage)) return null;
+    let firstPage = actionRow.subtable === undefined && expectedEvents === 0 ? [] : actionRow.subtable;
+    if (firstPage === undefined && expectedEvents > 0) {
+      const subtableId = String(actionRow.idsubdatatable ?? "");
+      if (!/^\d+$/.test(subtableId)) return null;
+      firstPage = await fetchMatomoJson("Events.getNameFromActionId", reportDate, {
+        ...reportScope, idSubtable: subtableId, filter_limit: String(AVAILABILITY_EVENT_NAMES_PAGE_SIZE), filter_offset: "0",
+      }, deadlineAt);
+    }
+    if (!Array.isArray(firstPage) || firstPage.length > AVAILABILITY_EVENT_NAMES_PAGE_SIZE) return null;
 
     const names: EventNameRow[] = [];
     const seenNames = new Set<string>();
@@ -747,11 +769,48 @@ export async function getMatomoReportingHealth(reportDate = getPragueLocalDate(n
   };
 }
 
+// Separate unfiltered diagnostic report; only its aggregates are cached or returned.
+export async function fetchMarketingDiagnostics(reportDate: string, filteredVisits: Promise<MatomoVisits | null>, deadlineAt: number): Promise<MarketingDiagnostics> {
+  const summary = normalizeVisitsPayload(await fetchMatomoJson("VisitsSummary.get", reportDate, { columns: "nb_visits" }, deadlineAt, true));
+  const rawVisits = summary?.nb_visits ?? null;
+  const partial = { rawVisits, excludedVisits: null, details: null };
+  if (rawVisits === null || rawVisits > AVAILABILITY_VISITS_PAGE_SIZE * AVAILABILITY_VISITS_MAX_PAGES) return partial;
+  const visits: MarketingVisit[] = [];
+  const seen = new Set<string>();
+  for (let page = 0; rawVisits > visits.length && page < AVAILABILITY_VISITS_MAX_PAGES; page++) {
+    const rows = await fetchMatomoJson("Live.getLastVisitsDetails", reportDate, {
+      filter_limit: String(AVAILABILITY_VISITS_PAGE_SIZE), filter_offset: String(page * AVAILABILITY_VISITS_PAGE_SIZE),
+      flat: "0", doNotFetchActions: "0",
+      showColumns: "idVisit,lastActionTimestamp,provider,operatingSystemCode,referrerType,referrerName,actionDetails",
+    }, deadlineAt, true);
+    if (!Array.isArray(rows)) return partial;
+    for (const candidate of rows) {
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return partial;
+      const row = candidate as Record<string, unknown>;
+      const id = String(row.idVisit ?? "");
+      const timestamp = toFiniteNumber(row.lastActionTimestamp);
+      if (!/^\d+$/.test(id) || seen.has(id) || timestamp === null || !Number.isSafeInteger(timestamp)) return partial;
+      const date = new Date(timestamp * 1000);
+      if (Number.isNaN(date.getTime())) return partial;
+      seen.add(id);
+      if (getPragueLocalDate(date) !== reportDate) continue;
+      if (typeof row.provider !== "string" || typeof row.operatingSystemCode !== "string" ||
+          typeof row.referrerType !== "string" || typeof row.referrerName !== "string" || !Array.isArray(row.actionDetails) ||
+          row.actionDetails.some(a => !a || typeof a !== "object" || Array.isArray(a))) return partial;
+      visits.push({ provider: row.provider, operatingSystemCode: row.operatingSystemCode, referrerType: row.referrerType, referrerName: row.referrerName, actionDetails: row.actionDetails });
+    }
+    if (rows.length < AVAILABILITY_VISITS_PAGE_SIZE) break;
+  }
+  if (visits.length !== rawVisits) return partial;
+  return summarizeMarketingVisits(visits, (await filteredVisits)?.nb_visits ?? null);
+}
+
 async function collectDashboardAnalytics(reportDate: string): Promise<DashboardAnalytics> {
   try {
     const availabilityDeadline = Date.now() + AVAILABILITY_REPORT_TIMEOUT_MS;
-    const [visitsSummary, bookingGoal, pageUrls, eventCounts, referrers, campaigns, searchEngines, socials, availabilityVisits, availabilityBreakdown] = await Promise.all([
-      fetchVisits(reportDate),
+    const filteredVisits = fetchVisits(reportDate);
+    const [visitsSummary, bookingGoal, pageUrls, eventCounts, referrers, campaigns, searchEngines, socials, availabilityVisits, availabilityBreakdown, marketingDiagnostics] = await Promise.all([
+      filteredVisits,
       fetchBookingGoal(reportDate),
       fetchPageUrls(reportDate),
       Promise.all([
@@ -771,6 +830,7 @@ async function collectDashboardAnalytics(reportDate: string): Promise<DashboardA
       fetchSocials(reportDate),
       fetchAvailabilityVisitCounts(reportDate, availabilityDeadline),
       fetchAvailabilityServiceBreakdown(reportDate, availabilityDeadline),
+      fetchMarketingDiagnostics(reportDate, filteredVisits, availabilityDeadline),
     ]);
 
     const visitsAvailable = visitsSummary !== null;
@@ -829,7 +889,7 @@ async function collectDashboardAnalytics(reportDate: string): Promise<DashboardA
     if (availabilityDiagnostics.coverageStatus === "partial" || availabilityDiagnostics.coverageStatus === "unavailable") {
       reportingMessages.push("Diagnostika výběru termínu je částečná nebo dočasně nedostupná.");
     }
-    const hasAnyReport = [visitsAvailable, bookingGoal !== null, pageUrls !== null, bookingEventsAvailable, sourcesAvailable].some(Boolean);
+    const hasAnyReport = [visitsAvailable, bookingGoal !== null, pageUrls !== null, bookingEventsAvailable, sourcesAvailable, marketingDiagnostics.rawVisits !== null].some(Boolean);
 
     return {
       bookingGoalAvailable: bookingGoal !== null,
@@ -843,6 +903,7 @@ async function collectDashboardAnalytics(reportDate: string): Promise<DashboardA
         : "error",
       reportingMessage: hasAnyReport ? reportingMessages.join(" ") || undefined : "Matomo reporting je dočasně nedostupný.",
       periodLabel: DASHBOARD_ANALYTICS_PERIOD_LABEL,
+      marketingDiagnostics,
       visits,
       conversions,
       conversionRate: bookingGoal && visitsAvailable && visits > 0 ? bookingGoal.conversion_rate : null,
@@ -879,7 +940,7 @@ const getCachedDashboardAnalytics = unstable_cache(
     if (report.reportingStatus === "error") throw new MatomoUnavailableReportError();
     return report;
   },
-  ["matomo-dashboard-report-v5"],
+  ["matomo-dashboard-report-v8"],
   { revalidate: MATOMO_REVALIDATE_SECONDS },
 );
 

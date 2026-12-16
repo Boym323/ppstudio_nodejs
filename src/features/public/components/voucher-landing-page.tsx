@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TrackedLink } from "@/features/analytics/tracked-link";
 import { connection } from "next/server";
 
 import { services, type Service } from "@/content/public-site";
@@ -93,9 +93,10 @@ Děkuji.`);
           />
           <div className="grid gap-4 lg:grid-cols-3">
             {suggestedServices.map((service) => (
-              <Link
+              <TrackedLink
                 key={service.slug}
                 href={`/sluzby/${service.slug}`}
+          tracking={{ kind: "service_detail", page: "vouchery", location: "karta", detail: service.slug }}
                 className="rounded-[var(--radius-panel)] border border-black/6 bg-white p-5 shadow-[var(--shadow-panel)] transition hover:border-black/12 hover:bg-[#fdfaf7]"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -106,7 +107,7 @@ Děkuji.`);
                   </div>
                 </div>
                 <p className="mt-4 text-[15px] leading-7 text-[var(--color-muted)] sm:text-base">{service.intro}</p>
-              </Link>
+              </TrackedLink>
             ))}
           </div>
         </Container>

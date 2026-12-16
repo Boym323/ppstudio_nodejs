@@ -4,8 +4,7 @@ import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { buildSafeMatomoPath } from "./matomo";
-import { isGoogleAdsConfigured, shouldInitializeGoogleAdsTracking } from "./google-ads";
+import { buildSafeGoogleAdsPath, isGoogleAdsConfigured, shouldInitializeGoogleAdsTracking } from "./google-ads";
 
 declare global {
   interface Window {
@@ -23,14 +22,14 @@ export function GoogleAdsTracker({ disabled = false }: GoogleAdsTrackerProps) {
   const searchParams = useSearchParams();
   const tagId = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
   const shouldInitialize = isGoogleAdsConfigured() && shouldInitializeGoogleAdsTracking(pathname, { disabled }, searchParams);
-  const trackedPathRef = useRef(buildSafeMatomoPath(pathname, searchParams));
+  const trackedPathRef = useRef(buildSafeGoogleAdsPath(pathname, searchParams));
 
   useEffect(() => {
     if (!shouldInitialize || !tagId || !window.gtag) {
       return;
     }
 
-    const safePath = buildSafeMatomoPath(pathname, searchParams);
+    const safePath = buildSafeGoogleAdsPath(pathname, searchParams);
 
     if (safePath === trackedPathRef.current) {
       return;
@@ -53,7 +52,7 @@ export function GoogleAdsTracker({ disabled = false }: GoogleAdsTrackerProps) {
     return null;
   }
 
-  const safeInitialPath = buildSafeMatomoPath(pathname, searchParams);
+  const safeInitialPath = buildSafeGoogleAdsPath(pathname, searchParams);
 
   return (
     <>

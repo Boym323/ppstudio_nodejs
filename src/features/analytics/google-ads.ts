@@ -1,6 +1,10 @@
 "use client";
 
 import { isSafeAnalyticsContext } from "./tracking-boundary";
+import { buildSafeAnalyticsPath } from "./matomo";
+
+// Google Ads must never opt into Matomo-only Meta identifiers.
+export const buildSafeGoogleAdsPath = buildSafeAnalyticsPath;
 
 export function isGoogleAdsConfigured() {
   return (

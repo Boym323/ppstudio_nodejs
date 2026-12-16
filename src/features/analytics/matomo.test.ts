@@ -291,3 +291,32 @@ test("ensureMatomoTrackingPath bootstraps token route without pageview", () => {
     ["setCustomUrl", "/rezervace/storno/[token]"],
   ]);
 });
+
+
+test("Matomo zachová pouze vymezené Meta ID a odpovídající makra v paid_social", () => {
+  const valid = new URLSearchParams({
+    mtm_medium: "paid_social", mtm_cid: "120000000000000001",
+    mtm_adset: "120000000000000002", mtm_ad: "120000000000000003",
+    mtm_source: "ig", phone: "120000000000000004", arbitrary: "120000000000000005",
+  });
+  const result = new URL(buildSafeMatomoPath("/rezervace", valid), "https://ppstudio.cz");
+  assert.equal(result.searchParams.get("mtm_cid"), "120000000000000001");
+  assert.equal(result.searchParams.get("mtm_adset"), "120000000000000002");
+  assert.equal(result.searchParams.get("mtm_ad"), "120000000000000003");
+  assert.equal(result.searchParams.has("phone"), false);
+  assert.equal(result.searchParams.has("arbitrary"), false);
+  const macros = new URLSearchParams("mtm_medium=paid_social&mtm_cid={{campaign.id}}&mtm_adset={{adset.id}}&mtm_ad={{ad.id}}");
+  assert.equal(buildSafeMatomoPath("/", macros), "/?" + macros.toString());
+  for (const value of ["777123456", "+420777123456", "Synthetic_Person", "120000000000000001@example.test", "{{ad.id}}", "1200000000000000010", "012000000000000001"]) {
+    const params = new URLSearchParams({ mtm_medium: "paid_social", mtm_cid: value });
+    assert.equal(buildSafeMatomoPath("/", params), "/?mtm_medium=paid_social");
+  }
+  assert.equal(buildSafeMatomoPath("/", new URLSearchParams("mtm_cid=120000000000000001")), "/");
+  assert.equal(buildSafeMatomoPath("/", new URLSearchParams("mtm_medium=email&mtm_ad=120000000000000003")), "/?mtm_medium=email");
+  assert.equal(buildSafeMatomoPath("/", new URLSearchParams("mtm_medium=paid_social&mtm_ad=120000000000000003&mtm_ad=120000000000000004")), "/?mtm_medium=paid_social");
+  assert.equal(buildSafeMatomoPath("/", new URLSearchParams("mtm_medium=paid_social&mtm_medium=paid_social&mtm_ad=120000000000000003")), "/?mtm_medium=paid_social");
+  assert.equal(buildSafeMatomoPath("/rezervace/sprava/synthetic-token", valid), "/rezervace/sprava/[token]");
+  setMatomoConfigured();
+  valid.set("voucher", "SYNTHETIC-VOUCHER");
+  assert.equal(shouldInitializeMatomoTracking("/rezervace", {}, valid), false);
+});

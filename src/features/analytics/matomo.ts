@@ -7,6 +7,7 @@ export type MatomoEventValue = number | undefined;
 export type BookingEventAction =
   | "Rezervace zahájena"
   | "Služba vybrána"
+  | "Služba předvyplněna"
   | "Datum vybráno"
   | "Počet nabídnutých časů"
   | "Nabídka časů zobrazena"
@@ -165,7 +166,16 @@ export function shouldInitializeMatomoTracking(
   return !options?.disabled && shouldInitializeMatomo(pathname) && isSafeAnalyticsContext(pathname, searchParams);
 }
 
+// The shared default is strict; only Matomo opts into its own Meta identifiers.
+export function buildSafeAnalyticsPath(pathname: string, searchParams?: SearchParamsLike | null) {
+  return buildSafeTrackingPath(pathname, searchParams, false);
+}
+
 export function buildSafeMatomoPath(pathname: string, searchParams?: SearchParamsLike | null) {
+  return buildSafeTrackingPath(pathname, searchParams, true);
+}
+
+function buildSafeTrackingPath(pathname: string, searchParams: SearchParamsLike | null | undefined, allowMatomoMetaIds: boolean) {
   if (pathname.startsWith("/rezervace/sprava/")) return "/rezervace/sprava/[token]";
   if (pathname.startsWith("/rezervace/storno/")) return "/rezervace/storno/[token]";
   if (pathname.startsWith("/rezervace/akce/")) return "/rezervace/akce/[intent]/[token]";
@@ -174,8 +184,31 @@ export function buildSafeMatomoPath(pathname: string, searchParams?: SearchParam
   const safeSearchParams = new URLSearchParams();
   const sensitiveKeys = /^(?:code|voucher)$|token|email|e-mail|mail|phone|telefon|tel|name|jmeno|client|note|poznam/i;
 
+  // Meta entity IDs are not visitor/click IDs. Permit only the documented
+  // paid-social fields, currently observed Meta ID format, and matching macros.
+  // Never weaken the general numeric/PII filter or the sensitive workflow boundary.
+  const metaIdMacros = new Map([
+    ["mtm_cid", "{{campaign.id}}"],
+    ["mtm_adset", "{{adset.id}}"],
+    ["mtm_ad", "{{ad.id}}"],
+  ]);
+  let paidSocial = false;
+  let mediumCount = 0;
+  const metaKeyCounts = new Map<string, number>();
   searchParams.forEach((value, key) => {
-    if (sensitiveKeys.test(key) || sensitivePathValuePattern.test(value)) return;
+    if (key === "mtm_medium") { mediumCount++; paidSocial = value === "paid_social"; }
+    if (metaIdMacros.has(key)) metaKeyCounts.set(key, (metaKeyCounts.get(key) ?? 0) + 1);
+  });
+
+  searchParams.forEach((value, key) => {
+    if (sensitiveKeys.test(key)) return;
+    const macro = metaIdMacros.get(key);
+    if (macro !== undefined) {
+      if (allowMatomoMetaIds && paidSocial && mediumCount === 1 && metaKeyCounts.get(key) === 1 &&
+          (/^120[0-9]{15}$/.test(value) || value === macro)) safeSearchParams.set(key, value);
+      return;
+    }
+    if (sensitivePathValuePattern.test(value)) return;
     safeSearchParams.set(key, value);
   });
 
@@ -285,6 +318,10 @@ export function trackBookingEvent(
 
 export function trackReservationCtaClick(location: string, page: string, detail?: string) {
   trackMatomoEvent("CTA", "Rezervace klik", [page, location, detail].filter(Boolean).join(" | "));
+}
+
+export function trackServiceDetailClick(location: string, page: string, service: string) {
+  trackMatomoEvent("CTA", "Detail služby klik", [page, location, service].join(" | "));
 }
 
 export function trackContactCtaClick(type: "phone" | "email" | "instagram" | "contact form" | "map", location: string) {

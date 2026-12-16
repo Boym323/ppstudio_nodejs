@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
+import type { MarketingDiagnostics } from "@/lib/analytics/marketing-diagnostics";
 
 export type AnalyticsDashboardData = {
   reportingStatus: "ok" | "partial" | "disabled" | "blocked" | "error";
@@ -14,6 +15,7 @@ export type AnalyticsDashboardData = {
   sourcesAvailable?: boolean;
   sourceDetailsAvailable?: boolean;
   periodLabel: string;
+  marketingDiagnostics?: MarketingDiagnostics;
   visits: number;
   conversions: number;
   conversionRate: number | null;
@@ -71,6 +73,22 @@ const percentFormatter = new Intl.NumberFormat("cs-CZ", {
   maximumFractionDigits: 2,
 });
 
+function isMarketingDiagnostics(value: unknown): value is MarketingDiagnostics {
+  const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+  const row = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const fields = (v: unknown, keys: string[]) => row(v) && keys.every(k => count(v[k]));
+  if (!row(value) || !["rawVisits", "excludedVisits"].every(k => value[k] === null || count(value[k]))) return false;
+  const details = value.details;
+  if (details === null) return true;
+  const counts = (v: unknown) => fields(v, ["visits", "started", "timeSelected", "created"]);
+  return row(details)
+    && Array.isArray(details.campaigns) && details.campaigns.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits","unresolvedVisits"]) && counts(c.total) && counts(c.direct) && counts(c.detail) && counts(c.other))
+    && Array.isArray(details.sources) && details.sources.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits"]) && counts(c.total))
+    && Array.isArray(details.detailClicks) && details.detailClicks.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","reservationClicked"]))
+    && Array.isArray(details.tags) && details.tags.every(t => row(t) && typeof t.key === "string" && fields(t, ["visits","unresolved"]))
+    && Array.isArray(details.ctas) && details.ctas.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","timeSelected","created"]));
+}
+
 export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDashboardData {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -92,6 +110,7 @@ export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDash
   const contactStepQualityCandidate = contactStepQuality as Record<string, unknown>;
 
   return (
+    (candidate.marketingDiagnostics === undefined || isMarketingDiagnostics(candidate.marketingDiagnostics)) &&
     Number.isFinite(candidate.visits) &&
     Number.isFinite(candidate.conversions) &&
     (candidate.conversionRate === null || Number.isFinite(candidate.conversionRate)) &&
@@ -171,7 +190,7 @@ export function getAnalyticsRateDisplay(value: number | null) {
 export function hasAvailableAnalyticsData(data: AnalyticsDashboardData) {
   return data.visitsAvailable === true || data.bookingGoalAvailable === true
     || data.bookingEventsAvailable === true || data.bookingPageviewsAvailable === true
-    || data.sourcesAvailable === true || data.availabilityDiagnostics?.available === true;
+    || data.sourcesAvailable === true || data.availabilityDiagnostics?.available === true || data.marketingDiagnostics?.rawVisits != null;
 }
 
 function AnalyticsRow({
@@ -329,8 +348,15 @@ export function AnalyticsWidget({
                 {state.data.reportingMessage || "Některé údaje o rezervacích mohou být neúplné."}
               </div>
             ) : null}
+            {state.data.marketingDiagnostics && (
+              <div className="grid grid-cols-2 gap-2">
+                <AnalyticsMetric label="celkem v Matomu" value={state.data.marketingDiagnostics.rawVisits === null ? "Nedostupné" : formatNumber(state.data.marketingDiagnostics.rawVisits)} />
+                <AnalyticsMetric label="vyloučené" value={state.data.marketingDiagnostics.excludedVisits === null ? "Nedostupné" : formatNumber(state.data.marketingDiagnostics.excludedVisits)} />
+              </div>
+            )}
+            <p className="text-xs leading-5 text-white/52">Přehled vylučuje podezřelé návštěvy ze sítě Facebook, Inc. s Linuxem. Jde o odhad, nikoli spolehlivou identifikaci robotů; úplná data zůstávají v Matomu.</p>
             <div className="grid grid-cols-3 gap-2">
-              <AnalyticsMetric label="návštěv" value={getAnalyticsMetricDisplay(state.data.visits, state.data.visitsAvailable !== false)} />
+              <AnalyticsMetric label="po filtraci" value={getAnalyticsMetricDisplay(state.data.visits, state.data.visitsAvailable !== false)} />
               <AnalyticsMetric label="konverze cíle" value={getAnalyticsMetricDisplay(state.data.conversions, state.data.bookingGoalAvailable !== false)} />
               <AnalyticsMetric label="míra" value={getAnalyticsRateDisplay(state.data.bookingGoalAvailable === false || state.data.visitsAvailable === false ? null : state.data.conversionRate)} />
             </div>
@@ -340,8 +366,9 @@ export function AnalyticsWidget({
                 Zobrazit analytiku
               </summary>
               <div className="mt-3 space-y-3">
+                <MarketingOverview data={state.data.marketingDiagnostics} />
                 <p className="text-sm text-white/72">
-                  Nejsilnější zdroj návštěv:{" "}
+                  Nejsilnější zdroj návštěv po filtraci:{" "}
                   <span className="font-medium text-white">
                     {state.data.sourcesAvailable === false ? "Nedostupné" : state.data.topSource.trim().length > 0 ? state.data.topSource : "—"}
                   </span>
@@ -355,6 +382,8 @@ export function AnalyticsWidget({
                     Počty jsou nezávislé agregáty, nikoli průchod stejných návštěv jednotlivými kroky.
                     Z jejich rozdílů nelze určit, kolik lidí rezervaci opustilo. Zobrazení stránky se mohou
                     při jedné návštěvě opakovat; ostatní řádky počítají návštěvy s danou událostí.
+                    Služba zahrnuje i předvyplnění z odkazu; v historických datech mohlo samotné předvyplnění
+                    znamenat také zahájení rezervace. Nově zahájení vyžaduje interakci v rezervačním toku.
                   </p>
                   <div className="grid gap-2">
                     <AnalyticsRow
@@ -364,7 +393,7 @@ export function AnalyticsWidget({
                     {state.data.bookingEventsAvailable !== false && (
                       <>
                         <AnalyticsRow label="Rezervace zahájena" value={state.data.bookingActivity.started} />
-                        <AnalyticsRow label="Služba vybrána" value={state.data.bookingActivity.service} />
+                        <AnalyticsRow label="Služba zvolena nebo předvyplněna" value={state.data.bookingActivity.service} />
                         <AnalyticsRow label="Čas vybrán" value={state.data.bookingActivity.term} />
                         <AnalyticsRow label="Kontakt zahájen" value={state.data.bookingActivity.contact} />
                         <AnalyticsRow label="Odeslána rezervace" value={state.data.bookingActivity.submitted} />
@@ -436,6 +465,55 @@ export function AnalyticsWidget({
         )
       ) : null}
     </section>
+  );
+}
+
+function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
+  if (!data) return null;
+  return (
+    <div className="space-y-2 rounded-lg border border-white/8 bg-black/18 p-3">
+      <p className="text-sm font-medium text-white">Marketingová diagnostika</p>
+      {data.details === null ? <p className="text-xs text-white/60">Úplnost podrobné diagnostiky nebylo možné ověřit.</p> : (
+        <>
+          <p className="text-xs font-medium text-white">Výsledky kampaní – všechny vstupní stránky</p>
+          <p className="text-xs text-white/60">Návštěvy po filtraci / zahájení / výběr času / vytvoření. Jde o nezávislé počty návštěv s událostí, nikoliv sekvenční funnel. Starší zahájení zahrnuje i pasivní předvyplnění.</p>
+          <MarketingTable rows={data.details.campaigns.map(c => ({ label: c.label, rawVisits: c.rawVisits, total: c.total }))} />
+          <p className="text-xs font-medium text-white">Výsledky zdrojů</p>
+          <MarketingTable rows={data.details.sources} />
+          <p className="text-xs text-white/60">Kampaně: všechny / po filtraci / s nerozbalenou MTM značkou. Cesty: návštěvy / zahájení / výběr času / vytvoření rezervace po filtraci. Neznámé názvy kampaní jsou skryty pouze v tomto přehledu; úplné názvy jsou v Matomu.</p>
+          {data.details.campaigns.map(c => (
+            <div key={c.label} className="rounded-lg border border-white/8 p-2 text-xs text-white/72 break-words">
+              <p className="font-medium">{c.label}: {c.rawVisits} / {c.filteredVisits} / {c.unresolvedVisits}</p>
+              <p>Přímý vstup do rezervace: {c.direct.visits} / {c.direct.started} / {c.direct.timeSelected} / {c.direct.created}</p>
+              <p>Vstup na detail služby: {c.detail.visits} / {c.detail.started} / {c.detail.timeSelected} / {c.detail.created}</p>
+              <p>Ostatní vstupy: {c.other.visits} / {c.other.started} / {c.other.timeSelected} / {c.other.created}</p>
+            </div>
+          ))}
+          <p className="text-xs font-medium text-white">MTM v dostupných URL (všechny návštěvy / nerozbalené)</p>
+          {data.details.tags.map(t => <p key={t.key} className="text-xs text-white/72">{t.key}: {t.visits} / {t.unresolved}</p>)}
+          <p className="text-xs text-white/52">URL mohou být zkrácené; nezachycený parametr neprokazuje, že v odkazu chyběl. Hodnoty parametrů se zde nevypisují.</p>
+          <p className="text-xs font-medium text-white">Prokliky na detail služby (návštěvy / následný rezervační proklik stejné služby)</p>
+          {data.details.detailClicks.length === 0 ? <p className="text-xs text-white/60">Zatím bez zaznamenaných událostí.</p> : data.details.detailClicks.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.visits} / {c.reservationClicked}</p>)}
+          <p className="text-xs font-medium text-white">Rezervační CTA po filtraci</p>
+          <p className="text-xs text-white/60">Návštěvy s kliknutím / pozdějším výběrem času / pozdějším vytvořením (stejná služba, pokud je v CTA uvedena). Jedna návštěva může patřit do více řádků.</p>
+          {data.details.ctas.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.visits} / {c.timeSelected} / {c.created}{c.visits > 0 ? " · " + formatPercent(100 * c.created / c.visits) : ""}</p>)}
+        </>
+      )}
+    </div>
+  );
+}
+
+function MarketingTable({ rows }: { rows: Array<{ label: string; rawVisits: number; total: { visits: number; started: number; timeSelected: number; created: number } }> }) {
+  if (rows.length === 0) return <p className="text-xs text-white/60">Zatím bez návštěv.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-xs text-white/72">
+        <thead><tr className="border-b border-white/10"><th scope="col" className="p-1">Zdroj</th><th scope="col" className="p-1">Celkem</th><th scope="col" className="p-1">Po filtraci</th><th scope="col" className="p-1">Zahájeno</th><th scope="col" className="p-1">Čas</th><th scope="col" className="p-1">Vytvořeno</th></tr></thead>
+        <tbody>{rows.map(row => (
+          <tr key={row.label} className="border-b border-white/8"><th scope="row" className="p-1 font-normal break-all">{row.label}</th><td className="p-1 tabular-nums">{row.rawVisits}</td><td className="p-1 tabular-nums">{row.total.visits}</td><td className="p-1 tabular-nums">{row.total.started}</td><td className="p-1 tabular-nums">{row.total.timeSelected}</td><td className="p-1 tabular-nums">{row.total.created}</td></tr>
+        ))}</tbody>
+      </table>
+    </div>
   );
 }
 

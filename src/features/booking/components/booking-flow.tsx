@@ -947,11 +947,9 @@ export function BookingFlow({
     }
 
     prefilledServiceTrackedRef.current = true;
-    trackBookingStarted();
-    serviceSelectedTrackedRef.current = true;
-    trackBookingEvent("Služba vybrána", `${trackedService.slug} | předvybraná`);
+    trackBookingEvent("Služba předvyplněna", trackedService.slug);
     trackSelectedServiceMetaEvent(trackedService);
-  }, [initialSelectedServiceSlug, selectedService, trackBookingStarted]);
+  }, [initialSelectedServiceSlug, selectedService]);
 
   const trackContactStarted = () => {
     trackInitiateCheckout();
@@ -1336,6 +1334,7 @@ export function BookingFlow({
               dayPartFilterRef={dayPartFilterRef}
               onDayPartChange={(dayPart) => {
                 if (dayPart === selectedDayPart) return;
+                trackBookingStarted();
                 if (!dayPartFilterSeenRef.current) {
                   dayPartFilterSeenRef.current = true;
                   trackBookingDayPartEvent("Filtr zobrazen", selectedDayPart);
@@ -1380,6 +1379,7 @@ export function BookingFlow({
               onSuggestedSlotSelect={(slot) => selectSlot(slot, "suggested")}
               onCalendarSlotSelect={(slot) => selectSlot(slot, "calendar")}
               onSelectDate={(dateKey) => {
+                trackBookingStarted();
                 markFormChanged();
                 setSelectedDateKey(dateKey);
                 trackSelectedDateMetaEvent(dateKey);
@@ -1391,12 +1391,14 @@ export function BookingFlow({
               onPreviousMonth={() => {
                 const monthIndex = availableMonths.indexOf(effectiveVisibleMonthKey);
                 if (monthIndex > 0) {
+                  trackBookingStarted();
                   updateVisibleMonth(availableMonths[monthIndex - 1] ?? "");
                 }
               }}
               onNextMonth={() => {
                 const monthIndex = availableMonths.indexOf(effectiveVisibleMonthKey);
                 if (monthIndex < availableMonths.length - 1) {
+                  trackBookingStarted();
                   updateVisibleMonth(availableMonths[monthIndex + 1] ?? "");
                 }
               }}
