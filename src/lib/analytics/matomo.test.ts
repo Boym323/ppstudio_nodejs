@@ -93,10 +93,17 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
 
     if (method === "Events.getAction") {
       return Response.json([
-        { label: "Počet nabídnutých časů", avg_event_value: "3.5", subtable: [{ label: "skin-balance | 2026-12-16 | 60min", nb_events: 2, avg_event_value: "3.5" }] },
+        { label: "Počet nabídnutých časů", idsubdatatable: 27, avg_event_value: "3.5", subtable: Array.from({ length: 100 }, () => ({ label: "skin-balance | 2026-12-16 | 60min", nb_events: 2, avg_event_value: "3.5" })) },
         { label: "Nabídka časů zobrazena", subtable: [{ label: "skin-balance | 2026-12-16 | 60min", nb_events: 1 }] },
         { label: "Čas vybrán", subtable: [{ label: "2026-12-16 | 09:00–10:00 | skin-balance | 60min", nb_events: 1 }] },
       ]);
+    }
+
+    if (method === "Events.getNameFromActionId") {
+      assert.equal(url.searchParams.get("idSubtable"), "27");
+      assert.equal(url.searchParams.get("filter_limit"), "100");
+      assert.equal(url.searchParams.get("filter_offset"), "100");
+      return Response.json([{ label: "lash-lifting | 2026-12-16 | 60min", nb_events: 5, avg_event_value: "4.5" }]);
     }
 
     if (method === "Events.getCategory") {
@@ -185,7 +192,10 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     dateWithoutTimeRate: 0,
     visibleWithoutTimeRate: 0,
     averageOfferedTimes: 3.5,
-    services: [{ service: "skin-balance", durationMinutes: 60, averageOfferedTimes: 3.5, offeredEvents: 2, visibleEvents: 1, selectedTimeEvents: 1 }],
+    services: [
+      { service: "lash-lifting", durationMinutes: 60, averageOfferedTimes: 4.5, offeredEvents: 5, visibleEvents: 0, selectedTimeEvents: 0 },
+      { service: "skin-balance", durationMinutes: 60, averageOfferedTimes: 3.5, offeredEvents: 200, visibleEvents: 1, selectedTimeEvents: 1 },
+    ],
   });
 
   segmentAvailable = false;

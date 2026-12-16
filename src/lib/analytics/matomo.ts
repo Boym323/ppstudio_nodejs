@@ -170,6 +170,7 @@ type MatomoMethod =
   | "VisitsSummary.get"
   | "Actions.getPageUrls"
   | "Events.getAction"
+  | "Events.getNameFromActionId"
   | "Live.getLastVisitsDetails"
   | "Goals.get"
   | "Referrers.getReferrerType"
@@ -502,13 +503,40 @@ async function fetchAvailabilityServiceBreakdown() {
     ...availabilityActionAliases.time,
   ];
   const actionSegment = [...new Set(actions)].map((action) => `eventAction==${encodeURIComponent(action)}`).join(",");
+  const deadlineAt = Date.now() + MATOMO_REPORT_TIMEOUT_MS;
   const payload = await fetchMatomoJson("Events.getAction", {
     segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${actionSegment}`,
     expanded: "1",
     secondaryDimension: "eventName",
     filter_limit: "100",
-  });
+  }, Math.min(MATOMO_REQUEST_TIMEOUT_MS, Math.max(0, deadlineAt - Date.now())));
   if (!Array.isArray(payload)) return null;
+
+  const completePayload: Record<string, unknown>[] = [];
+  for (const candidate of payload) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
+    const actionRow = candidate as Record<string, unknown>;
+    const names = Array.isArray(actionRow.subtable) ? [...actionRow.subtable] : [];
+    if (names.length === 100) {
+      const subtableId = String(actionRow.idsubdatatable ?? "");
+      if (!/^\d+$/.test(subtableId)) return null;
+      let offset = names.length;
+      while (true) {
+        const remainingMs = deadlineAt - Date.now();
+        if (remainingMs <= 0) return null;
+        const nextPage = await fetchMatomoJson("Events.getNameFromActionId", {
+          idSubtable: subtableId,
+          filter_limit: "100",
+          filter_offset: String(offset),
+        }, Math.min(MATOMO_REQUEST_TIMEOUT_MS, remainingMs));
+        if (!Array.isArray(nextPage) || nextPage.length > 100) return null;
+        names.push(...nextPage);
+        offset += nextPage.length;
+        if (nextPage.length < 100) break;
+      }
+    }
+    completePayload.push({ ...actionRow, subtable: names });
+  }
 
   const byService = new Map<string, {
     service: string;
@@ -520,7 +548,7 @@ async function fetchAvailabilityServiceBreakdown() {
     averageWeight: number;
   }>();
   let averageOfferedTimes: number | null = null;
-  for (const candidate of payload) {
+  for (const candidate of completePayload) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
     const actionRow = candidate as Record<string, unknown>;
     const action = String(actionRow.label ?? "");

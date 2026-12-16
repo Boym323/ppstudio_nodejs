@@ -26,20 +26,25 @@ function createHarness({ hidden = false, covered: initiallyCovered = false } = {
   } as unknown as Window & typeof globalThis;
   let visibility = hidden ? "hidden" : "visible";
   let covered = initiallyCovered;
+  let visibleButtonIndex = 1;
   const doc = {
     get visibilityState() { return visibility; },
     addEventListener(type: string, listener: EventListener) { const set = docListeners.get(type) ?? new Set(); set.add(listener); docListeners.set(type, set); },
     removeEventListener(type: string, listener: EventListener) { docListeners.get(type)?.delete(listener); },
-    elementFromPoint() { return covered ? ({}) : buttons[1]; },
+    elementFromPoint() { return covered ? ({}) : buttons[visibleButtonIndex]; },
   } as unknown as Document;
   const buttons = [0, 1].map((index) => ({
-    getBoundingClientRect: () => ({ left: 20, right: 120, top: index === 0 ? -200 : 20, bottom: index === 0 ? -100 : 120, width: 100, height: 100 }),
+    getBoundingClientRect: () => ({ left: 20, right: 120, top: index === visibleButtonIndex ? 20 : -200, bottom: index === visibleButtonIndex ? 120 : -100, width: 100, height: 100 }),
     contains: () => false,
   } as unknown as HTMLButtonElement));
   return {
     buttons, scope, doc, listeners, docListeners,
     observe: (callback: () => void) => observeTimeAvailabilityVisibility(buttons, callback, scope, doc),
-    intersect: (targets = observed) => observerCallback?.(targets.map((target) => ({ target, isIntersecting: true, intersectionRatio: 0.6 }))),
+    intersect: (targets = observed) => observerCallback?.(targets.map((target) => {
+      const isIntersecting = buttons.indexOf(target as HTMLButtonElement) === visibleButtonIndex;
+      return { target, isIntersecting, intersectionRatio: isIntersecting ? 0.6 : 0 };
+    })),
+    setVisibleButton(index: number) { visibleButtonIndex = index; this.intersect(); },
     setHidden(value: boolean) { visibility = value ? "hidden" : "visible"; docListeners.get("visibilitychange")?.forEach((listener) => listener(new Event("visibilitychange"))); },
     setCovered(value: boolean) { covered = value; },
     dispatch(type: string) { listeners.get(type)?.forEach((listener) => listener(new Event(type))); },
@@ -88,6 +93,19 @@ test("visibility interruption clears the timer and requires a fresh 400 ms", asy
   await new Promise((resolve) => setTimeout(resolve, 250));
   assert.equal(impressions, 0);
   await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(impressions, 1);
+});
+
+test("switching between buttons restarts the 400 ms interval for the newly visible button", async () => {
+  const harness = createHarness();
+  let impressions = 0;
+  harness.observe(() => { impressions += 1; });
+  harness.intersect();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  harness.setVisibleButton(0);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(impressions, 0);
+  await new Promise((resolve) => setTimeout(resolve, 180));
   assert.equal(impressions, 1);
 });
 

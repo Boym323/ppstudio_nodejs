@@ -11,10 +11,12 @@ export function observeTimeAvailabilityVisibility(
 
   const intersecting = new Set<Element>();
   let timer: number | null = null;
+  let timedButton: HTMLButtonElement | null = null;
   let sent = false;
   const clearTimer = () => {
     if (timer !== null) scope.clearTimeout(timer);
     timer = null;
+    timedButton = null;
   };
   const isVisible = (button: HTMLButtonElement) => {
     if (!intersecting.has(button) || doc.visibilityState !== "visible") return false;
@@ -32,14 +34,21 @@ export function observeTimeAvailabilityVisibility(
   };
   const evaluate = () => {
     if (sent) return;
-    if (!buttons.some(isVisible)) {
+    const visibleButton = buttons.find(isVisible) ?? null;
+    if (!visibleButton) {
       clearTimer();
       return;
     }
-    if (timer !== null) return;
+    if (timer !== null && timedButton === visibleButton) return;
+    clearTimer();
+    timedButton = visibleButton;
     timer = scope.setTimeout(() => {
       timer = null;
-      if (sent || !buttons.some(isVisible)) return;
+      const stillVisibleButton = buttons.find(isVisible) ?? null;
+      if (sent || stillVisibleButton !== timedButton) {
+        timedButton = null;
+        return;
+      }
       sent = true;
       onVisible();
       observer.disconnect();

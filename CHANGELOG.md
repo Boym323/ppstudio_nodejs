@@ -6,6 +6,12 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.47.0] - 2026-12-16
+
+### Opraveno
+
+- Diagnostika termínů v Matomo započítá zobrazení až po souvislé viditelnosti jednoho tlačítka po dobu 400 ms a načte celý rozpad Events i nad prvních 100 položek.
+
 ## [3.46.0] - 2026-12-16
 
 ### Zabezpečení
