@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.46.0] - 2026-12-16
+
 ### Zabezpečení
 
 - E-mailový worker pozastaví zmrazený požadavek při nesouladu s aktuálním transportem; režim `log` tak nemůže odeslat starý SMTP/Resend job. Migrační odstavení nejednoznačných pokusů zároveň rediguje akční URL a Next Image nezapisuje optimalizovaná média do diskové cache.
