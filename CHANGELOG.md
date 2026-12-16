@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+- Marketingová diagnostika v administraci zobrazuje celkové a filtrované návštěvy, podezřelé návštěvy Meta/Linux, kampaně a zdroje, výskyt MTM parametrů a nerozbalených maker i návaznost prokliků na stejnou službu. Přidává měření detailu služby z katalogu, homepage a voucherů; rozpad Events podporuje i líně načítané podtabulky.
+
 - Dashboard Matomo používá jednotný segment vylučující podezřelou kombinaci sítě Facebook, Inc. a Linuxu; původní data zachovává. Předvyplnění služby již samo nezahajuje rezervaci a má vlastní událost. Konverzní poměr přijímá i český desetinný formát.
 
 ## [3.48.1] - 2026-12-16
