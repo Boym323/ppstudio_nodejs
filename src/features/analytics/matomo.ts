@@ -288,6 +288,10 @@ export function trackReservationCtaClick(location: string, page: string, detail?
   trackMatomoEvent("CTA", "Rezervace klik", [page, location, detail].filter(Boolean).join(" | "));
 }
 
+export function trackServiceDetailClick(location: string, page: string, service: string) {
+  trackMatomoEvent("CTA", "Detail služby klik", [page, location, service].join(" | "));
+}
+
 export function trackContactCtaClick(type: "phone" | "email" | "instagram" | "contact form" | "map", location: string) {
   trackMatomoEvent("CTA", "Kontakt klik", `${type} ${location}`);
 }
