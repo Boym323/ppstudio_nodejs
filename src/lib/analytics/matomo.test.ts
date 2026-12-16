@@ -30,6 +30,8 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   let segmentAvailable = true;
   let pageUrlsAvailable = true;
   let goalAvailable = true;
+  let availabilityNamePage: Array<Record<string, unknown>> = [{ label: "lash-lifting | 2026-12-16 | 60min", nb_events: 5, avg_event_value: "4.5" }];
+  let eventReportScope: Record<string, string> | null = null;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = typeof input === "string" ? input : input.toString();
     const url = new URL(rawUrl);
@@ -92,8 +94,12 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     }
 
     if (method === "Events.getAction") {
+      assert.equal(url.searchParams.get("idSite"), "1");
+      assert.equal(url.searchParams.get("period"), "day");
+      assert.equal(url.searchParams.get("date"), "today");
+      eventReportScope = Object.fromEntries(["idSite", "period", "date", "segment"].map((key) => [key, url.searchParams.get(key) ?? ""]));
       return Response.json([
-        { label: "Počet nabídnutých časů", idsubdatatable: 27, avg_event_value: "3.5", subtable: Array.from({ length: 100 }, () => ({ label: "skin-balance | 2026-12-16 | 60min", nb_events: 2, avg_event_value: "3.5" })) },
+        { label: "Počet nabídnutých časů", idsubdatatable: 27, nb_events: 205, avg_event_value: "3.5", subtable: Array.from({ length: 100 }, (_, index) => ({ label: `skin-balance-${index} | 2026-12-16 | 60min`, nb_events: 2, avg_event_value: "3.5" })) },
         { label: "Nabídka časů zobrazena", subtable: [{ label: "skin-balance | 2026-12-16 | 60min", nb_events: 1 }] },
         { label: "Čas vybrán", subtable: [{ label: "2026-12-16 | 09:00–10:00 | skin-balance | 60min", nb_events: 1 }] },
       ]);
@@ -103,7 +109,9 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
       assert.equal(url.searchParams.get("idSubtable"), "27");
       assert.equal(url.searchParams.get("filter_limit"), "100");
       assert.equal(url.searchParams.get("filter_offset"), "100");
-      return Response.json([{ label: "lash-lifting | 2026-12-16 | 60min", nb_events: 5, avg_event_value: "4.5" }]);
+      assert.ok(eventReportScope);
+      for (const [key, value] of Object.entries(eventReportScope)) assert.equal(url.searchParams.get(key), value, `${key} musí odpovídat Events.getAction`);
+      return Response.json(availabilityNamePage);
     }
 
     if (method === "Events.getCategory") {
@@ -182,21 +190,30 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     inputRate: 50,
     errorRate: 0,
   });
-  assert.deepEqual(analytics.availabilityDiagnostics, {
-    available: true,
-    coverageStatus: "active",
-    dateSelected: 1,
-    availabilityOffered: 1,
-    availabilityVisible: 1,
-    timeSelected: 1,
-    dateWithoutTimeRate: 0,
-    visibleWithoutTimeRate: 0,
-    averageOfferedTimes: 3.5,
-    services: [
-      { service: "lash-lifting", durationMinutes: 60, averageOfferedTimes: 4.5, offeredEvents: 5, visibleEvents: 0, selectedTimeEvents: 0 },
-      { service: "skin-balance", durationMinutes: 60, averageOfferedTimes: 3.5, offeredEvents: 200, visibleEvents: 1, selectedTimeEvents: 1 },
-    ],
+  assert.equal(analytics.availabilityDiagnostics.available, true);
+  assert.equal(analytics.availabilityDiagnostics.coverageStatus, "active");
+  assert.equal(analytics.availabilityDiagnostics.averageOfferedTimes, 3.5);
+  assert.equal(analytics.availabilityDiagnostics.services?.length, 102);
+  assert.deepEqual(analytics.availabilityDiagnostics.services?.find((row) => row.service === "lash-lifting"), {
+    service: "lash-lifting", durationMinutes: 60, averageOfferedTimes: 4.5, offeredEvents: 5, visibleEvents: 0, selectedTimeEvents: 0,
   });
+  assert.deepEqual(analytics.availabilityDiagnostics.services?.find((row) => row.service === "skin-balance-99"), {
+    service: "skin-balance-99", durationMinutes: 60, averageOfferedTimes: 3.5, offeredEvents: 2, visibleEvents: 0, selectedTimeEvents: 0,
+  });
+  assert.equal(analytics.availabilityDiagnostics.services?.find((row) => row.service === "skin-balance")?.visibleEvents, 1);
+
+  availabilityNamePage = [{ label: "skin-balance-0 | 2026-12-16 | 60min", nb_events: 2 }];
+  const duplicateAvailabilityPage = await getDashboardAnalytics();
+  assert.equal(duplicateAvailabilityPage.availabilityDiagnostics.available, false);
+  assert.equal(duplicateAvailabilityPage.availabilityDiagnostics.coverageStatus, "partial");
+  assert.equal(duplicateAvailabilityPage.availabilityDiagnostics.services, null);
+
+  availabilityNamePage = [];
+  const incompleteAvailabilityPage = await getDashboardAnalytics();
+  assert.equal(incompleteAvailabilityPage.availabilityDiagnostics.available, false);
+  assert.equal(incompleteAvailabilityPage.availabilityDiagnostics.coverageStatus, "partial");
+  assert.equal(incompleteAvailabilityPage.availabilityDiagnostics.services, null);
+  availabilityNamePage = [{ label: "lash-lifting | 2026-12-16 | 60min", nb_events: 5, avg_event_value: "4.5" }];
 
   segmentAvailable = false;
   const partialAnalytics = await getDashboardAnalytics();

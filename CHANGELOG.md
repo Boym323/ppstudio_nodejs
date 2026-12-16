@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- Stránkování rozpadu Matomo Events zachovává shodný web, období a segment; duplicitní nebo neúplné stránky nezobrazí jako úplný rozpad.
+
 ## [3.47.0] - 2026-12-16
 
 ### Opraveno

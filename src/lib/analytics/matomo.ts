@@ -503,9 +503,17 @@ async function fetchAvailabilityServiceBreakdown() {
     ...availabilityActionAliases.time,
   ];
   const actionSegment = [...new Set(actions)].map((action) => `eventAction==${encodeURIComponent(action)}`).join(",");
+  const config = getMatomoConfig();
+  if (!config) return null;
+  const reportScope = {
+    idSite: config.siteId,
+    period: "day",
+    date: "today",
+    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${actionSegment}`,
+  };
   const deadlineAt = Date.now() + MATOMO_REPORT_TIMEOUT_MS;
   const payload = await fetchMatomoJson("Events.getAction", {
-    segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${actionSegment}`,
+    ...reportScope,
     expanded: "1",
     secondaryDimension: "eventName",
     filter_limit: "100",
@@ -520,19 +528,41 @@ async function fetchAvailabilityServiceBreakdown() {
     if (names.length === 100) {
       const subtableId = String(actionRow.idsubdatatable ?? "");
       if (!/^\d+$/.test(subtableId)) return null;
+      const expectedEvents = toFiniteNumber(actionRow.nb_events);
+      if (expectedEvents === null || !Number.isSafeInteger(expectedEvents)) return null;
+      const seenNames = new Set<string>();
+      let actualEvents = 0;
+      const validatePage = (rows: unknown[]) => {
+        for (const row of rows) {
+          if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+          const nameRow = row as Record<string, unknown>;
+          const label = typeof nameRow.label === "string" ? nameRow.label : "";
+          const count = toFiniteNumber(nameRow.nb_events);
+          if (!label || seenNames.has(label) || count === null || !Number.isSafeInteger(count)) return false;
+          seenNames.add(label);
+          actualEvents += count;
+        }
+        return true;
+      };
+      if (!validatePage(names)) return null;
       let offset = names.length;
       while (true) {
         const remainingMs = deadlineAt - Date.now();
         if (remainingMs <= 0) return null;
         const nextPage = await fetchMatomoJson("Events.getNameFromActionId", {
+          ...reportScope,
           idSubtable: subtableId,
           filter_limit: "100",
           filter_offset: String(offset),
         }, Math.min(MATOMO_REQUEST_TIMEOUT_MS, remainingMs));
         if (!Array.isArray(nextPage) || nextPage.length > 100) return null;
+        if (!validatePage(nextPage)) return null;
         names.push(...nextPage);
         offset += nextPage.length;
-        if (nextPage.length < 100) break;
+        if (nextPage.length < 100) {
+          if (actualEvents !== expectedEvents) return null;
+          break;
+        }
       }
     }
     completePayload.push({ ...actionRow, subtable: names });
