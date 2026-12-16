@@ -175,8 +175,31 @@ export function buildSafeMatomoPath(pathname: string, searchParams?: SearchParam
   const safeSearchParams = new URLSearchParams();
   const sensitiveKeys = /^(?:code|voucher)$|token|email|e-mail|mail|phone|telefon|tel|name|jmeno|client|note|poznam/i;
 
+  // Meta entity IDs are not visitor/click IDs. Permit only the documented
+  // paid-social fields, currently observed Meta ID format, and matching macros.
+  // Never weaken the general numeric/PII filter or the sensitive workflow boundary.
+  const metaIdMacros = new Map([
+    ["mtm_cid", "{{campaign.id}}"],
+    ["mtm_adset", "{{adset.id}}"],
+    ["mtm_ad", "{{ad.id}}"],
+  ]);
+  let paidSocial = false;
+  let mediumCount = 0;
+  const metaKeyCounts = new Map<string, number>();
   searchParams.forEach((value, key) => {
-    if (sensitiveKeys.test(key) || sensitivePathValuePattern.test(value)) return;
+    if (key === "mtm_medium") { mediumCount++; paidSocial = value === "paid_social"; }
+    if (metaIdMacros.has(key)) metaKeyCounts.set(key, (metaKeyCounts.get(key) ?? 0) + 1);
+  });
+
+  searchParams.forEach((value, key) => {
+    if (sensitiveKeys.test(key)) return;
+    const macro = metaIdMacros.get(key);
+    if (macro !== undefined) {
+      if (paidSocial && mediumCount === 1 && metaKeyCounts.get(key) === 1 &&
+          (/^120[0-9]{15}$/.test(value) || value === macro)) safeSearchParams.set(key, value);
+      return;
+    }
+    if (sensitivePathValuePattern.test(value)) return;
     safeSearchParams.set(key, value);
   });
 
