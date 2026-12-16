@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+- Dashboard Matomo používá jednotný segment vylučující podezřelou kombinaci sítě Facebook, Inc. a Linuxu; původní data zachovává. Předvyplnění služby již samo nezahajuje rezervaci a má vlastní událost. Konverzní poměr přijímá i český desetinný formát.
+
 ## [3.48.1] - 2026-12-16
 
 ### Opraveno
