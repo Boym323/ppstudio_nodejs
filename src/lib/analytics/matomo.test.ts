@@ -16,6 +16,14 @@ process.env.MATOMO_AUTH_TOKEN = "synthetic-test-token";
 
 const originalFetch = global.fetch;
 
+const trafficSegment = "provider!=Facebook%2C%20Inc.,operatingSystemCode!=LIN";
+
+function getEventSegment(url: URL) {
+  const segment = url.searchParams.get("segment");
+  assert.ok(segment === trafficSegment || segment?.startsWith(`${trafficSegment};`), "Všechny reporty musí mít stejný návštěvní segment");
+  return segment === trafficSegment ? null : segment!.slice(trafficSegment.length + 1);
+}
+
 afterEach(() => {
   global.fetch = originalFetch;
 });
@@ -48,7 +56,7 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     const method = url.searchParams.get("method");
 
     if (method === "VisitsSummary.get") {
-      const segment = url.searchParams.get("segment");
+      const segment = getEventSegment(url);
       if (segment) {
         assert.equal(url.searchParams.get("columns"), "nb_visits");
         if (segment === "eventCategory==Rezervace") return Response.json({ nb_visits: 1 });
@@ -320,6 +328,7 @@ test("všechny reporty dashboardu včetně dalších stránek používají datum
   assert.equal(report.availabilityDiagnostics.services?.length, 101);
   assert.equal(getTodayInPrague(), "2026-01-17");
   assert.deepEqual(new Set(requests.map((url) => url.searchParams.get("date"))), new Set(["2026-01-16"]));
+  for (const url of requests) getEventSegment(url);
   assert.deepEqual(new Set(requests.map((url) => url.searchParams.get("method"))), new Set([
     "VisitsSummary.get", "Goals.get", "Actions.getPageUrls", "Referrers.getReferrerType", "Referrers.getCampaigns",
     "Referrers.getSearchEngines", "Referrers.getSocials", "Live.getLastVisitsDetails", "Events.getAction", "Events.getNameFromActionId",
@@ -336,13 +345,13 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
       assert.equal(url.searchParams.get("idGoal"), "1");
     }
 
-    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) {
+    if (method === "VisitsSummary.get" && getEventSegment(url) !== null) {
       return Response.json({ value: 0 });
     }
 
     const data: Record<string, unknown> = {
       "VisitsSummary.get": { nb_visits: 14 },
-      "Goals.get": { nb_conversions: 4, conversion_rate: 28.57, revenue: 0 },
+      "Goals.get": { nb_conversions: 4, conversion_rate: "28,57\u00a0%", revenue: 0 },
       "Actions.getPageUrls": [],
       "Referrers.getReferrerType": [
         { label: "Campaigns", nb_visits: 8, nb_conversions: 2 },
@@ -371,6 +380,7 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
   const dashboard = await getDashboardAnalytics();
 
   assert.equal(dashboard.visits, 14);
+  assert.equal(dashboard.conversionRate, 28.57);
   assert.deepEqual(dashboard.sources.find((row) => row.label === "Sklik"), {
     label: "Sklik",
     visits: 5,
@@ -399,7 +409,7 @@ test("platné nuly zůstávají dostupné a výpadek detailu zachová souhrn ref
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     const method = url.searchParams.get("method");
-    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ nb_visits: 0 });
+    if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ nb_visits: 0 });
     if (method === "VisitsSummary.get") return Response.json({ nb_visits: 0 });
     if (method === "Goals.get") return Response.json({ nb_conversions: 0, conversion_rate: 0, revenue: 0 });
     if (method === "Actions.getPageUrls") return Response.json([]);
@@ -423,7 +433,7 @@ test("neplatná a chybějící návštěvnost není zobrazena jako nula a health
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     const method = url.searchParams.get("method");
-    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ nb_visits: 0 });
+    if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ nb_visits: 0 });
     if (method === "VisitsSummary.get") return Response.json({ nb_visits: "not-a-number" });
     if (method === "Goals.get") return Response.json({ nb_conversions: 2, conversion_rate: 25, revenue: 0 });
     if (method === "Actions.getPageUrls") return Response.json([]);
@@ -461,7 +471,7 @@ test("pomalé hlavičky a tělo Live reportu sdílejí limit diagnostiky a zacho
     const url = new URL(input.toString());
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get") {
-      const segment = url.searchParams.get("segment");
+      const segment = getEventSegment(url);
       if (segment === "eventCategory==Rezervace") {
         await new Promise((resolve) => setTimeout(resolve, 2_400));
         return Response.json({ nb_visits: 1 });
@@ -531,7 +541,7 @@ test("chybné JSON a nevalidní referrery jsou nedostupné a nevyrobí pořadí 
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     const method = url.searchParams.get("method");
-    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ value: 0 });
+    if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ value: 0 });
     if (method === "VisitsSummary.get") return new Response("{broken", { status: 200 });
     if (method === "Goals.get") return Response.json({ nb_conversions: 0, conversion_rate: 0, revenue: 0 });
     if (method === "Actions.getPageUrls") return Response.json([]);
@@ -551,7 +561,7 @@ test("výpadek souhrnného reportu zdrojů zachová nezávislé návštěvy a ko
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     const method = url.searchParams.get("method");
-    if (method === "VisitsSummary.get" && url.searchParams.has("segment")) return Response.json({ nb_visits: 0 });
+    if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ nb_visits: 0 });
     if (method === "VisitsSummary.get") return Response.json({ nb_visits: 9 });
     if (method === "Goals.get") return Response.json({ nb_conversions: 2, conversion_rate: 22.22, revenue: 0 });
     if (method === "Actions.getPageUrls") return Response.json([]);
@@ -582,7 +592,7 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get") {
       assert.equal(url.searchParams.get("columns"), "nb_visits");
-      assert.equal(url.searchParams.get("segment"), "eventCategory==Rezervace");
+      assert.equal(getEventSegment(url), "eventCategory==Rezervace");
       return Response.json({ nb_visits: 201 });
     }
     assert.equal(method, "Live.getLastVisitsDetails");
