@@ -137,6 +137,19 @@ function joinRows(scopes: Record<MarketingMetric, ReturnType<typeof parseScope>>
   return rows.every(validRow) ? rows.filter(row => row.rawVisits > 0).sort((a,b) => b.filteredVisits - a.filteredVisits || a.label.localeCompare(b.label, "cs")) : null;
 }
 
+// Validate the five summary responses before requesting any breakdowns.
+export function summarizeMarketingTotals(payloads: Record<MarketingMetric, MarketingScopePayload>): MarketingPeriodRow | null {
+  const candidate = {
+    label: "Celkem",
+    rawVisits: parseSummary(payloads.rawVisits.summary) ?? -1,
+    filteredVisits: parseSummary(payloads.filteredVisits.summary) ?? -1,
+    started: parseSummary(payloads.started.summary) ?? -1,
+    timeSelected: parseSummary(payloads.timeSelected.summary) ?? -1,
+    created: parseSummary(payloads.created.summary) ?? -1,
+  };
+  return validRow(candidate) ? candidate : null;
+}
+
 export function summarizeMarketingPeriod(range: MarketingPeriodRange, payloads: Record<MarketingMetric, MarketingScopePayload>): MarketingPeriodReport {
   const scopes = {
     rawVisits: parseScope(payloads.rawVisits),
@@ -145,15 +158,7 @@ export function summarizeMarketingPeriod(range: MarketingPeriodRange, payloads: 
     timeSelected: parseScope(payloads.timeSelected),
     created: parseScope(payloads.created),
   };
-  const candidate = {
-    label: "Celkem",
-    rawVisits: scopes.rawVisits.visits ?? -1,
-    filteredVisits: scopes.filteredVisits.visits ?? -1,
-    started: scopes.started.visits ?? -1,
-    timeSelected: scopes.timeSelected.visits ?? -1,
-    created: scopes.created.visits ?? -1,
-  };
-  const totals = validRow(candidate) ? candidate : null;
+  const totals = summarizeMarketingTotals(payloads);
   const campaigns = totals ? joinRows(scopes, "campaigns") : null;
   const sources = totals ? joinRows(scopes, "sources") : null;
   return { ...range, status: totals === null ? "error" : campaigns === null || sources === null ? "partial" : "ok", totals, campaigns, sources };
