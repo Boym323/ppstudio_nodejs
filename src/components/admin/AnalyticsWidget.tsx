@@ -368,7 +368,6 @@ export function AnalyticsWidget({
               </summary>
               <div className="mt-3 space-y-3">
                 <MarketingOverview data={state.data.marketingDiagnostics} />
-                <MarketingPeriodOverview />
                 <p className="text-sm text-white/72">
                   Nejsilnější zdroj návštěv po filtraci:{" "}
                   <span className="font-medium text-white">
@@ -466,6 +465,7 @@ export function AnalyticsWidget({
           </div>
         )
       ) : null}
+      {enabled ? <div className="mt-3"><MarketingPeriodOverview /></div> : null}
     </section>
   );
 }
@@ -505,14 +505,14 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
   );
 }
 
-function MarketingTable({ rows }: { rows: Array<{ label: string; rawVisits: number; total: { visits: number; started: number; timeSelected: number; created: number } }> }) {
+function MarketingTable({ rows, showRate = false }: { rows: Array<{ label: string; rawVisits: number; total: { visits: number; started: number; timeSelected: number; created: number } }>; showRate?: boolean }) {
   if (rows.length === 0) return <p className="text-xs text-white/60">Zatím bez návštěv.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs text-white/72">
-        <thead><tr className="border-b border-white/10"><th scope="col" className="p-1">Zdroj</th><th scope="col" className="p-1">Celkem</th><th scope="col" className="p-1">Po filtraci</th><th scope="col" className="p-1">Zahájeno</th><th scope="col" className="p-1">Čas</th><th scope="col" className="p-1">Vytvořeno</th></tr></thead>
+        <thead><tr className="border-b border-white/10"><th scope="col" className="p-1">Zdroj</th><th scope="col" className="p-1">Celkem</th><th scope="col" className="p-1">Po filtraci</th><th scope="col" className="p-1">Zahájeno</th><th scope="col" className="p-1">Čas</th><th scope="col" className="p-1">Vytvořeno</th>{showRate ? <th scope="col" className="p-1">Podíl vytvoření</th> : null}</tr></thead>
         <tbody>{rows.map(row => (
-          <tr key={row.label} className="border-b border-white/8"><th scope="row" className="p-1 font-normal break-all">{row.label}</th><td className="p-1 tabular-nums">{row.rawVisits}</td><td className="p-1 tabular-nums">{row.total.visits}</td><td className="p-1 tabular-nums">{row.total.started}</td><td className="p-1 tabular-nums">{row.total.timeSelected}</td><td className="p-1 tabular-nums">{row.total.created}</td></tr>
+          <tr key={row.label} className="border-b border-white/8"><th scope="row" className="p-1 font-normal break-all">{row.label}</th><td className="p-1 tabular-nums">{row.rawVisits}</td><td className="p-1 tabular-nums">{row.total.visits}</td><td className="p-1 tabular-nums">{row.total.started}</td><td className="p-1 tabular-nums">{row.total.timeSelected}</td><td className="p-1 tabular-nums">{row.total.created}</td>{showRate ? <td className="p-1 tabular-nums whitespace-nowrap">{row.total.visits > 0 ? formatPercent(100 * row.total.created / row.total.visits) : "—"}</td> : null}</tr>
         ))}</tbody>
       </table>
     </div>
@@ -556,8 +556,8 @@ function MarketingPeriodOverview() {
       <p className="text-xs text-white/60">Celé ukončené dny v českém čase; dnešek zůstává v denní diagnostice výše. Načítá se až po výběru období.</p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Období marketingového přehledu">
         {([7, 30] as const).map(days => (
-          <button key={days} type="button" aria-pressed={period === days} onClick={() => select(days)}
-            className={cn("rounded-lg border border-white/15 px-3 py-2 text-sm text-white/75", period === days && "border-[var(--color-accent-soft)] bg-white/10 text-white")}>
+          <button key={days} type="button" aria-pressed={period === days} disabled={period !== null && !report && !failed} onClick={() => select(days)}
+            className={cn("rounded-lg border border-white/15 px-3 py-2 text-sm text-white/75 disabled:opacity-50", period === days && "border-[var(--color-accent-soft)] bg-white/10 text-white")}>
             {days} dní
           </button>
         ))}
@@ -575,6 +575,7 @@ function MarketingPeriodOverview() {
             <AnalyticsMetric label="výběr času" value={formatNumber(report.totals.timeSelected)} />
             <AnalyticsMetric label="vytvořeno" value={formatNumber(report.totals.created)} />
           </div>
+          <p className="text-xs text-white/70">Podíl návštěv s vytvořením: {report.totals.filteredVisits > 0 ? formatPercent(100 * report.totals.created / report.totals.filteredVisits) : "—"}</p>
           <p className="text-xs text-white/60">Počty návštěv s událostí po filtraci, nikoliv počty osob nebo dokončených rezervací. Nejde o sekvenční funnel. Historické zahájení může zahrnovat pasivní předvyplnění služby.</p>
           {report.status === "partial" ? <p role="status" className="text-xs text-amber-100/80">Některé rozpady se nepodařilo ověřit; nejsou nahrazeny nulami.</p> : null}
           <p className="text-xs font-medium text-white">Kampaně – všechny vstupní stránky</p>
@@ -590,12 +591,7 @@ function MarketingPeriodOverview() {
 
 function MarketingPeriodTable({ rows }: { rows: MarketingPeriodRow[] }) {
   return (
-    <div className="space-y-1">
-      <MarketingTable rows={rows.map(row => ({ label: row.label, rawVisits: row.rawVisits, total: { visits: row.filteredVisits, started: row.started, timeSelected: row.timeSelected, created: row.created } }))} />
-      {rows.filter(row => row.filteredVisits > 0).map(row => (
-        <p key={row.label} className="text-xs text-white/60 break-words">{row.label}: podíl návštěv s vytvořením {formatPercent(100 * row.created / row.filteredVisits)}</p>
-      ))}
-    </div>
+    <MarketingTable showRate rows={rows.map(row => ({ label: row.label, rawVisits: row.rawVisits, total: { visits: row.filteredVisits, started: row.started, timeSelected: row.timeSelected, created: row.created } }))} />
   );
 }
 
