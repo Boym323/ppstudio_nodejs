@@ -33,6 +33,11 @@ test("GET zachová dostupné agregáty i při problému health sondy Matomo", as
       visits: 8, conversions: 2, conversionRate: 25, topSource: "Přímý vstup",
       sources: [{ label: "Přímý vstup", visits: 8, conversions: 2 }], bookingPageviews: 4,
       bookingActivity: { started: 4, service: 3, term: 2, contact: 2, submitted: 1, created: 1 },
+      availabilityDiagnostics: {
+        available: false, coverageStatus: "unavailable", dateSelected: null, availabilityOffered: null,
+        availabilityVisible: null, timeSelected: null, dateWithoutTimeRate: null,
+        visibleWithoutTimeRate: null, averageOfferedTimes: null, services: null,
+      },
       contactStepQuality: { started: 2, fieldFocus: 1, fieldInputStarted: 1, fieldError: 0, focusRate: 50, inputRate: 50, errorRate: 0 },
       visitsAvailable: true, sourcesAvailable: true, sourceDetailsAvailable: false,
       bookingGoalAvailable: true, bookingEventsAvailable: true, bookingPageviewsAvailable: true, periodLabel: "Dnes",
@@ -125,6 +130,11 @@ test("GET keeps the legacy funnel alongside the new metrics", async () => {
       reportingMessage: "Zobrazené počty mohou být nižší než skutečné.",
       periodLabel: "Dnes", visits: 10, conversions: 1, conversionRate: 10,
       topSource: "Přímý vstup", sources: [], bookingPageviews: 5, bookingActivity,
+      availabilityDiagnostics: {
+        available: false, coverageStatus: "not_measured", dateSelected: null, availabilityOffered: null, availabilityVisible: null,
+        timeSelected: null, dateWithoutTimeRate: null, visibleWithoutTimeRate: null,
+        averageOfferedTimes: null, services: [],
+      },
       contactStepQuality: {
         started: 2, fieldFocus: 2, fieldInputStarted: 2, fieldError: 0, focusRate: 100, inputRate: 100, errorRate: 0,
       },

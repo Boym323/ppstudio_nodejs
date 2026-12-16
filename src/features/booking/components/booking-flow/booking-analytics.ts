@@ -61,6 +61,19 @@ export function shouldTrackBookingDateSelection(
   return Boolean(nextDateKey && nextDateKey !== lastTrackedDateKey);
 }
 
+export function formatAvailableTimesMatomoName(serviceSlug: string, dateKey: string, durationMinutes?: number) {
+  const base = `${getSafeBookingServiceSlug(serviceSlug)} | ${/^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : "unknown-date"}`;
+  return Number.isSafeInteger(durationMinutes) && (durationMinutes ?? 0) > 0 ? `${base} | ${durationMinutes}min` : base;
+}
+
+export function getAvailableTimesSetKey(serviceSlug: string, dateKey: string, slots: readonly SlotWithCanonicalKey[]) {
+  return `${getSafeBookingServiceSlug(serviceSlug)}|${dateKey}|${slots.map((slot) => slot.key).join(",")}`;
+}
+
+export function shouldTrackAvailableTimesSelection(lastKey: string | null, nextKey: string) {
+  return Boolean(nextKey && nextKey !== lastKey);
+}
+
 export function shouldTrackBookingTimeSelection(
   lastTrackedSlotKey: string | null,
   nextSlotKey: string,
@@ -143,8 +156,9 @@ export function formatSuggestedSlotSelectionMatomoName(
   endsAt: string,
   serviceSlug: string,
   position: number,
+  durationMinutes?: number,
 ) {
-  return `${formatBookingMatomoSlotName(startsAt, endsAt, serviceSlug)} | pozice ${position}`;
+  return `${formatBookingMatomoSlotName(startsAt, endsAt, serviceSlug, durationMinutes)} | pozice ${position}`;
 }
 
 /**
@@ -155,10 +169,11 @@ export function formatBookingMatomoSlotName(
   startsAt: string,
   endsAt: string,
   serviceSlug: string,
+  durationMinutes?: number,
 ) {
   const safeServiceSlug = getSafeBookingServiceSlug(serviceSlug);
-
-  return `${getSlotDateKey(startsAt)} | ${formatSlotTime(startsAt)}–${formatSlotTime(endsAt)} | ${safeServiceSlug}`;
+  const base = `${getSlotDateKey(startsAt)} | ${formatSlotTime(startsAt)}–${formatSlotTime(endsAt)} | ${safeServiceSlug}`;
+  return Number.isSafeInteger(durationMinutes) && (durationMinutes ?? 0) > 0 ? `${base} | ${durationMinutes}min` : base;
 }
 
 export function shouldTrackBookingServiceSelectedForPrefill(isPrefilledSelection: boolean) {

@@ -88,10 +88,12 @@ Formát je inspirovaný Keep a Changelog.
 
 - Veřejná rezervace umožňuje filtrovat dostupné termíny podle části dne. Matomo zaznamená použití filtru, počet výsledků a výsledek rezervace podle zvolené části dne.
 - Evidence veřejného ověření voucherů nově rozlišuje přihlášeného správce a návštěvu bez platného přihlášení.
-- Matomo při výběru dne zaznamená počet volitelných časů a samostatně jejich skutečné zobrazení ve viditelné části stránky.
+- Matomo měří nabídku skutečně rezervovatelných časů podle služby, dne a délky ošetření; opakované výběry stejné sady se deduplikují a viditelnost se potvrzuje po souvislé viditelnosti konkrétního tlačítka.
+- Administrativní analytika rozlišuje počty návštěv, skutečné průniky kroků výběru, historické neměřené období i neúplné a nedostupné výsledky; rozpad služeb uvádí počty událostí.
 
 ### Opraveno
 
+- Průnik výběru data a viditelné nabídky s výběrem času se počítá z deduplikovaných návštěv v úplném stránkovaném Matomo Live reportu; sběr je omezen počtem požadavků a časem, neúplné výsledky nejsou prezentovány jako úplné.
 - Administrace počítá návštěvy v jednotlivých krocích rezervace přímo ze segmentů Matoma a upozorní na nedostupné počty.
 - Rezervační analytika přesněji označuje otevření souhrnu tlačítkem a rozlišuje zobrazení stránky od návštěv s událostí; hlavní kontakt pro poukazy má jednoznačné označení v Matomo.
 

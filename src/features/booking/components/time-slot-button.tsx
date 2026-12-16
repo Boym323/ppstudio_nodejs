@@ -24,6 +24,7 @@ export function TimeSlotButton({
       onClick={onClick}
       aria-label={ariaLabel}
       aria-pressed={isSelected}
+      data-booking-time-option={!isDisabled ? "true" : undefined}
       className={cn(
         "inline-flex min-h-14 items-center justify-center rounded-2xl border px-4 py-3 text-sm font-semibold transition-all duration-100 ease-out outline-none",
         isSelected
