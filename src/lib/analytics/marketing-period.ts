@@ -73,7 +73,7 @@ function parseRows(payload: unknown, key: (row: Record<string, unknown>) => stri
     if (!record(row)) return null;
     const raw = key(row);
     const visits = count(row.nb_visits);
-    if (!raw || seen.has(raw) || visits === null) return null;
+    if (!raw || !raw.trim() || seen.has(raw) || visits === null || row.is_summary === true || /^(?:others|ostatní)$/i.test(raw)) return null;
     seen.add(raw);
     add(result, safeLabel(raw), visits);
   }
@@ -101,8 +101,8 @@ function parseScope(payload: MarketingScopePayload) {
   const search = parseBreakdown(payload.search, channels.get("search") ?? 0, name => sourceName("search", name));
   const social = parseBreakdown(payload.social, channels.get("social") ?? 0, name => sourceName("social", name));
   const websites = parseBreakdown(payload.websites, channels.get("website") ?? 0, name => sourceName("website", name));
-  // If a detail report fails, preserve the validated channel total explicitly as
-  // a channel-level row; never substitute zero for an unavailable named source.
+  // Named source rows are only available if all corresponding parent totals reconcile.
+  // Never substitute zero for an unavailable named source.
   const sources: Counts | null = search && social && websites ? new Map() : null;
   if (sources) {
     for (const [channel, n] of channels) {
