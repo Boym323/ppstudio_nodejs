@@ -1,22 +1,53 @@
 // Only aggregate, non-personal marketing diagnostics leave the reporting layer.
 export const MTM_KEYS = ["mtm_campaign", "mtm_source", "mtm_medium", "mtm_content", "mtm_placement", "mtm_cid", "mtm_adset", "mtm_ad"] as const;
-type Counts = { visits: number; timeSelected: number; created: number };
+type Counts = { visits: number; started: number; timeSelected: number; created: number };
 export type MarketingDiagnostics = {
   rawVisits: number | null;
   excludedVisits: number | null;
   details: {
-    campaigns: Array<{ label: string; rawVisits: number; filteredVisits: number; unresolvedVisits: number; direct: Counts; detail: Counts }>;
+    campaigns: Array<{ label: string; rawVisits: number; filteredVisits: number; unresolvedVisits: number; total: Counts; direct: Counts; detail: Counts; other: Counts }>;
     tags: Array<{ key: string; visits: number; unresolved: number }>;
-    sources: Array<{ label: string; rawVisits: number; filteredVisits: number }>;
+    sources: Array<{ label: string; rawVisits: number; filteredVisits: number; total: Counts }>;
     detailClicks: Array<{ label: string; visits: number; reservationClicked: number }>;
     ctas: Array<{ label: string; visits: number; timeSelected: number; created: number }>;
   } | null;
 };
 type Row = Record<string, unknown>;
 export type MarketingVisit = { provider: string; operatingSystemCode: string; referrerType: string; referrerName: string; actionDetails: Row[] };
-const counts = (): Counts => ({ visits: 0, timeSelected: 0, created: 0 });
+const counts = (): Counts => ({ visits: 0, started: 0, timeSelected: 0, created: 0 });
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const safeCampaign = (value: string) => /^[a-zA-Z0-9_-]{1,100}$/.test(value) && !/\d{9,}|token|jmeno|email|telefon/i.test(value) ? value : "Ostatní / skryto";
+// Explicitly maintained public marketing identifiers, not a syntax-based PII filter.
+// Add new approved campaign identifiers here; unknown values remain in Matomo only.
+const APPROVED_CAMPAIGNS = new Set([
+  "ppstudio_meta_skin_balance", "ppstudio_meta_vouchery", "ppstudio_meta_vanocni_studio",
+  "ppstudio_meta_interier", "ppstudio_meta_osetreni", "ppstudio_meta_reel_ellen",
+  "spicule_exosome", "homepage", "ig", "sadova2",
+]);
+const HIDDEN = "Ostatní / skryto";
+const safeCampaign = (value: string) => APPROVED_CAMPAIGNS.has(value) ? value : HIDDEN;
+const PUBLIC_NETWORK_NAMES = new Set(["facebook", "instagram", "google", "bing", "seznam", "duckduckgo", "yahoo", "youtube", "tiktok", "pinterest", "linkedin", "threads", "x", "twitter", "ecosia", "brave"]);
+function safeWebsite(value: string) {
+  // Matomo website labels are hosts. Reject paths, credentials, IPs, ports and local names.
+  const host = value.trim().toLowerCase().replace(/\.$/, "");
+  if (host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)
+    || /(?:^|\.)(?:localhost|local|internal|lan|home|invalid|test)$/.test(host)) return HIDDEN;
+  return host;
+}
+function sourceName(type: string, value: string) {
+  if (type === "campaign") return safeCampaign(value);
+  if (type === "website") return safeWebsite(value);
+  if (["social", "socialnetwork", "search", "searchengine"].includes(type)) {
+    const name = value.trim().toLowerCase();
+    return PUBLIC_NETWORK_NAMES.has(name) ? name : HIDDEN;
+  }
+  return HIDDEN;
+}
+function addVisit(count: Counts, started: boolean, time: boolean, created: boolean) {
+  count.visits++;
+  if (started) count.started++;
+  if (time) count.timeSelected++;
+  if (created) count.created++;
+}
 function safeUrl(value: unknown) {
   if (typeof value !== "string") return null;
   try {
@@ -50,24 +81,26 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
     }
     const excluded = isExcluded(visit);
     const sourceType = ["campaign", "social", "socialnetwork", "search", "searchengine", "website", "direct"].includes(visit.referrerType.toLowerCase()) ? visit.referrerType.toLowerCase() : "other";
-    const sourceLabel = sourceType === "direct" ? "direct" : `${sourceType} / ${safeCampaign(visit.referrerName)}`;
-    const source = sources.get(sourceLabel) ?? { label: sourceLabel, rawVisits: 0, filteredVisits: 0 };
-    source.rawVisits++;
-    if (!excluded) source.filteredVisits++;
-    sources.set(sourceLabel, source);
+    const sourceLabel = sourceType === "direct" ? "direct" : `${sourceType} / ${sourceName(sourceType, visit.referrerName)}`;
+    const source = sources.get(sourceLabel) ?? { label: sourceLabel, rawVisits: 0, filteredVisits: 0, total: counts() };
     const actions = visit.actionDetails;
+    const started = actions.some(a => a.type === "event" && a.eventCategory === "Rezervace" && a.eventAction === "Rezervace zahájena");
     const time = actions.some(a => a.eventAction === "Čas vybrán" && actionSlug(a));
     const created = actions.some(a => a.eventAction === "Vytvořena" && actionSlug(a));
-    if (visit.referrerType === "campaign") {
+    source.rawVisits++;
+    if (!excluded) { source.filteredVisits++; addVisit(source.total, started, time, created); }
+    sources.set(sourceLabel, source);
+    if (sourceType === "campaign") {
       const label = safeCampaign(visit.referrerName);
-      const row = campaigns.get(label) ?? { label, rawVisits: 0, filteredVisits: 0, unresolvedVisits: 0, direct: counts(), detail: counts() };
+      const row = campaigns.get(label) ?? { label, rawVisits: 0, filteredVisits: 0, unresolvedVisits: 0, total: counts(), direct: counts(), detail: counts(), other: counts() };
       row.rawVisits++;
       if (unresolved) row.unresolvedVisits++;
       if (!excluded) {
         row.filteredVisits++;
+        addVisit(row.total, started, time, created);
         const entry = urls[0]?.pathname;
-        const cohort = entry === "/rezervace" || entry === "/rezervace/" ? row.direct : /^\/sluzby\/[^/]+\/?$/.test(entry ?? "") ? row.detail : null;
-        if (cohort) { cohort.visits++; if (time) cohort.timeSelected++; if (created) cohort.created++; }
+        const cohort = entry === "/rezervace" || entry === "/rezervace/" ? row.direct : /^\/sluzby\/[^/]+\/?$/.test(entry ?? "") ? row.detail : row.other;
+        addVisit(cohort, started, time, created);
       }
       campaigns.set(label, row);
     }
