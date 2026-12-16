@@ -7,6 +7,7 @@ export type MatomoEventValue = number | undefined;
 export type BookingEventAction =
   | "Rezervace zahájena"
   | "Služba vybrána"
+  | "Služba předvyplněna"
   | "Datum vybráno"
   | "Počet nabídnutých časů"
   | "Nabídka časů zobrazena"
