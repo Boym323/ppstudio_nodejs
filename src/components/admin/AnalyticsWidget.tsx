@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
+import type { MarketingDiagnostics } from "@/lib/analytics/marketing-diagnostics";
 
 export type AnalyticsDashboardData = {
   reportingStatus: "ok" | "partial" | "disabled" | "blocked" | "error";
@@ -14,6 +15,7 @@ export type AnalyticsDashboardData = {
   sourcesAvailable?: boolean;
   sourceDetailsAvailable?: boolean;
   periodLabel: string;
+  marketingDiagnostics?: MarketingDiagnostics;
   visits: number;
   conversions: number;
   conversionRate: number | null;
@@ -71,6 +73,19 @@ const percentFormatter = new Intl.NumberFormat("cs-CZ", {
   maximumFractionDigits: 2,
 });
 
+function isMarketingDiagnostics(value: unknown): value is MarketingDiagnostics {
+  const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+  const row = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const fields = (v: unknown, keys: string[]) => row(v) && keys.every(k => count(v[k]));
+  if (!row(value) || !["rawVisits", "excludedVisits"].every(k => value[k] === null || count(value[k]))) return false;
+  const details = value.details;
+  if (details === null) return true;
+  return row(details)
+    && Array.isArray(details.campaigns) && details.campaigns.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits","unresolvedVisits"]) && fields(c.direct, ["visits","timeSelected","created"]) && fields(c.detail, ["visits","timeSelected","created"]))
+    && Array.isArray(details.tags) && details.tags.every(t => row(t) && typeof t.key === "string" && fields(t, ["visits","unresolved"]))
+    && Array.isArray(details.ctas) && details.ctas.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","timeSelected","created"]));
+}
+
 export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDashboardData {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -92,6 +107,7 @@ export function isAnalyticsDashboardData(value: unknown): value is AnalyticsDash
   const contactStepQualityCandidate = contactStepQuality as Record<string, unknown>;
 
   return (
+    (candidate.marketingDiagnostics === undefined || isMarketingDiagnostics(candidate.marketingDiagnostics)) &&
     Number.isFinite(candidate.visits) &&
     Number.isFinite(candidate.conversions) &&
     (candidate.conversionRate === null || Number.isFinite(candidate.conversionRate)) &&
@@ -171,7 +187,7 @@ export function getAnalyticsRateDisplay(value: number | null) {
 export function hasAvailableAnalyticsData(data: AnalyticsDashboardData) {
   return data.visitsAvailable === true || data.bookingGoalAvailable === true
     || data.bookingEventsAvailable === true || data.bookingPageviewsAvailable === true
-    || data.sourcesAvailable === true || data.availabilityDiagnostics?.available === true;
+    || data.sourcesAvailable === true || data.availabilityDiagnostics?.available === true || data.marketingDiagnostics?.rawVisits != null;
 }
 
 function AnalyticsRow({
@@ -331,7 +347,7 @@ export function AnalyticsWidget({
             ) : null}
             <p className="text-xs leading-5 text-white/52">Přehled vylučuje podezřelé návštěvy ze sítě Facebook, Inc. s Linuxem. Jde o odhad, nikoli spolehlivou identifikaci robotů; úplná data zůstávají v Matomu.</p>
             <div className="grid grid-cols-3 gap-2">
-              <AnalyticsMetric label="návštěv" value={getAnalyticsMetricDisplay(state.data.visits, state.data.visitsAvailable !== false)} />
+              <AnalyticsMetric label="po filtraci" value={getAnalyticsMetricDisplay(state.data.visits, state.data.visitsAvailable !== false)} />
               <AnalyticsMetric label="konverze cíle" value={getAnalyticsMetricDisplay(state.data.conversions, state.data.bookingGoalAvailable !== false)} />
               <AnalyticsMetric label="míra" value={getAnalyticsRateDisplay(state.data.bookingGoalAvailable === false || state.data.visitsAvailable === false ? null : state.data.conversionRate)} />
             </div>
@@ -341,8 +357,9 @@ export function AnalyticsWidget({
                 Zobrazit analytiku
               </summary>
               <div className="mt-3 space-y-3">
+                <MarketingOverview data={state.data.marketingDiagnostics} />
                 <p className="text-sm text-white/72">
-                  Nejsilnější zdroj návštěv:{" "}
+                  Nejsilnější zdroj návštěv po filtraci:{" "}
                   <span className="font-medium text-white">
                     {state.data.sourcesAvailable === false ? "Nedostupné" : state.data.topSource.trim().length > 0 ? state.data.topSource : "—"}
                   </span>
@@ -439,6 +456,35 @@ export function AnalyticsWidget({
         )
       ) : null}
     </section>
+  );
+}
+
+function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
+  if (!data) return null;
+  return (
+    <div className="space-y-2 rounded-lg border border-white/8 bg-black/18 p-3">
+      <p className="text-sm font-medium text-white">Marketingová diagnostika</p>
+      <AnalyticsRow label="Všechny návštěvy Matomo" value={data.rawVisits} />
+      <AnalyticsRow label="Podezřelé návštěvy (Meta/Linux)" value={data.excludedVisits} />
+      {data.details === null ? <p className="text-xs text-white/60">Úplnost podrobné diagnostiky nebylo možné ověřit.</p> : (
+        <>
+          <p className="text-xs text-white/60">Kampaně: všechny / po filtraci / s nerozbalenou MTM značkou. Cesty: návštěvy / výběr času / vytvoření rezervace po filtraci.</p>
+          {data.details.campaigns.map(c => (
+            <div key={c.label} className="rounded-lg border border-white/8 p-2 text-xs text-white/72 break-words">
+              <p className="font-medium">{c.label}: {c.rawVisits} / {c.filteredVisits} / {c.unresolvedVisits}</p>
+              <p>Přímý vstup do rezervace: {c.direct.visits} / {c.direct.timeSelected} / {c.direct.created}</p>
+              <p>Vstup na detail služby: {c.detail.visits} / {c.detail.timeSelected} / {c.detail.created}</p>
+            </div>
+          ))}
+          <p className="text-xs font-medium text-white">MTM v dostupných URL (všechny návštěvy / nerozbalené)</p>
+          {data.details.tags.map(t => <p key={t.key} className="text-xs text-white/72">{t.key}: {t.visits} / {t.unresolved}</p>)}
+          <p className="text-xs text-white/52">URL mohou být zkrácené; nezachycený parametr neprokazuje, že v odkazu chyběl. Hodnoty parametrů se zde nevypisují.</p>
+          <p className="text-xs font-medium text-white">Rezervační CTA po filtraci</p>
+          <p className="text-xs text-white/60">Návštěvy s kliknutím / pozdějším výběrem času / pozdějším vytvořením (stejná služba, pokud je v CTA uvedena). Jedna návštěva může patřit do více řádků.</p>
+          {data.details.ctas.map(c => <p key={c.label} className="text-xs text-white/72 break-words">{c.label}: {c.visits} / {c.timeSelected} / {c.created}{c.visits > 0 ? " · " + formatPercent(100 * c.created / c.visits) : ""}</p>)}
+        </>
+      )}
+    </div>
   );
 }
 
