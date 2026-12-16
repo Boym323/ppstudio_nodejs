@@ -26,6 +26,10 @@ function getTodayInPrague() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function getTodayVisitTimestamp() {
+  return Date.parse(`${getTodayInPrague()}T10:00:00Z`) / 1_000;
+}
+
 test("getDashboardAnalytics odděluje pageviewy a počítá události z návštěv, ne z počtu událostí", async () => {
   let segmentAvailable = true;
   let pageUrlsAvailable = true;
@@ -87,7 +91,7 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
       assert.equal(url.searchParams.get("filter_offset"), "0");
       assert.equal(url.searchParams.get("date"), getTodayInPrague());
       const event = (eventAction: string) => ({ type: "event", eventCategory: "Rezervace", eventAction });
-      return Response.json([{ idVisit: 1, serverDate: `${getTodayInPrague()} 10:00:00`, actionDetails: [
+      return Response.json([{ idVisit: 1, lastActionTimestamp: getTodayVisitTimestamp(), actionDetails: [
         event("Diagnostika výběru termínu aktivní"), event("Datum vybráno"), event("Počet nabídnutých časů"),
         event("Nabídka časů zobrazena"), event("Čas vybrán"),
       ] }]);
@@ -96,8 +100,9 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     if (method === "Events.getAction") {
       assert.equal(url.searchParams.get("idSite"), "1");
       assert.equal(url.searchParams.get("period"), "day");
-      assert.equal(url.searchParams.get("date"), "today");
-      eventReportScope = Object.fromEntries(["idSite", "period", "date", "segment"].map((key) => [key, url.searchParams.get(key) ?? ""]));
+      assert.equal(url.searchParams.get("date"), getTodayInPrague());
+      assert.equal(url.searchParams.get("language"), "en");
+      eventReportScope = Object.fromEntries(["idSite", "period", "date", "segment", "language"].map((key) => [key, url.searchParams.get(key) ?? ""]));
       return Response.json([
         { label: "Počet nabídnutých časů", idsubdatatable: 27, nb_events: 205, avg_event_value: "3.5", subtable: Array.from({ length: 100 }, (_, index) => ({ label: `skin-balance-${index} | 2026-12-16 | 60min`, nb_events: 2, avg_event_value: "3.5" })) },
         { label: "Nabídka časů zobrazena", subtable: [{ label: "skin-balance | 2026-12-16 | 60min", nb_events: 1 }] },
@@ -204,15 +209,23 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
 
   availabilityNamePage = [{ label: "skin-balance-0 | 2026-12-16 | 60min", nb_events: 2 }];
   const duplicateAvailabilityPage = await getDashboardAnalytics();
-  assert.equal(duplicateAvailabilityPage.availabilityDiagnostics.available, false);
+  assert.equal(duplicateAvailabilityPage.availabilityDiagnostics.available, true);
   assert.equal(duplicateAvailabilityPage.availabilityDiagnostics.coverageStatus, "partial");
   assert.equal(duplicateAvailabilityPage.availabilityDiagnostics.services, null);
 
   availabilityNamePage = [];
   const incompleteAvailabilityPage = await getDashboardAnalytics();
-  assert.equal(incompleteAvailabilityPage.availabilityDiagnostics.available, false);
+  assert.equal(incompleteAvailabilityPage.availabilityDiagnostics.available, true);
   assert.equal(incompleteAvailabilityPage.availabilityDiagnostics.coverageStatus, "partial");
   assert.equal(incompleteAvailabilityPage.availabilityDiagnostics.services, null);
+  availabilityNamePage = [{ label: "Others", nb_events: 5 }];
+  const truncatedBreakdown = await getDashboardAnalytics();
+  assert.equal(truncatedBreakdown.availabilityDiagnostics.available, true);
+  assert.equal(truncatedBreakdown.availabilityDiagnostics.coverageStatus, "partial");
+  assert.equal(truncatedBreakdown.availabilityDiagnostics.services, null);
+  assert.equal(truncatedBreakdown.availabilityDiagnostics.averageOfferedTimes, null);
+  assert.equal(truncatedBreakdown.availabilityDiagnostics.availabilityVisible, 1);
+  assert.equal(truncatedBreakdown.availabilityDiagnostics.visibleWithoutTimeRate, 0);
   availabilityNamePage = [{ label: "lash-lifting | 2026-12-16 | 60min", nb_events: 5, avg_event_value: "4.5" }];
 
   segmentAvailable = false;
@@ -371,6 +384,71 @@ test("Matomo request timeout aborts the request and reporting resolves with an e
   assert.match(data.reportingMessage ?? "", /nedostupný|časový limit/);
 });
 
+test("pomalé hlavičky a tělo Live reportu sdílejí limit diagnostiky a zachovají ostatní reporty", async (context) => {
+  const { getDashboardAnalytics } = await import("./matomo");
+  context.mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date("2026-01-16T10:00:00Z") });
+  let liveAborted = false;
+  global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input.toString());
+    const method = url.searchParams.get("method");
+    if (method === "VisitsSummary.get") {
+      const segment = url.searchParams.get("segment");
+      if (segment === "eventCategory==Rezervace") {
+        await new Promise((resolve) => setTimeout(resolve, 2_400));
+        return Response.json({ nb_visits: 1 });
+      }
+      return Response.json({ nb_visits: 12 });
+    }
+    if (method === "Goals.get") return Response.json({ nb_conversions: 2, conversion_rate: "16.67%", revenue: 400 });
+    if (method === "Live.getLastVisitsDetails") {
+      init?.signal?.addEventListener("abort", () => { liveAborted = true; }, { once: true });
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      const response = Response.json([]);
+      response.json = () => new Promise(() => {});
+      return response;
+    }
+    return Response.json([]);
+  }) as typeof fetch;
+
+  const report = getDashboardAnalytics();
+  context.mock.timers.tick(2_400);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  context.mock.timers.tick(1_000);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  context.mock.timers.tick(1_099);
+  assert.equal(liveAborted, false);
+  context.mock.timers.tick(1);
+  assert.equal(liveAborted, true);
+
+  const data = await report;
+  assert.equal(data.reportingStatus, "partial");
+  assert.equal(data.availabilityDiagnostics.coverageStatus, "partial");
+  assert.equal(data.visits, 12);
+  assert.equal(data.conversions, 2);
+});
+
+test("hlavičky a tělo jedné odpovědi Matoma mají společný limit 2,5 s", async (context) => {
+  const { getMatomoReportingHealth } = await import("./matomo");
+  context.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  let aborted = false;
+  global.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => {
+    init?.signal?.addEventListener("abort", () => { aborted = true; }, { once: true });
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    const response = Response.json({ nb_visits: 1 });
+    response.json = () => new Promise(() => {});
+    return response;
+  }) as typeof fetch;
+
+  const health = getMatomoReportingHealth();
+  context.mock.timers.tick(2_000);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  context.mock.timers.tick(499);
+  assert.equal(aborted, false);
+  context.mock.timers.tick(1);
+  assert.equal(aborted, true);
+  assert.equal((await health).status, "error");
+});
+
 test("health Matoma označí HTTP autentizační chybu jako blocked", async () => {
   global.fetch = (async () => new Response("unauthorized", { status: 401 })) as typeof fetch;
   const { getMatomoReportingHealth } = await import("./matomo");
@@ -442,7 +520,7 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
     const offset = url.searchParams.get("filter_offset") ?? "";
     offsets.push(offset);
     assert.equal(url.searchParams.get("filter_limit"), "200");
-    assert.equal(url.searchParams.get("showColumns"), "idVisit,serverDate,actionDetails");
+    assert.equal(url.searchParams.get("showColumns"), "idVisit,lastActionTimestamp,actionDetails");
     assert.equal(url.searchParams.get("date"), getTodayInPrague());
     assert.equal(url.searchParams.get("doNotFetchActions"), "0");
     assert.equal(url.searchParams.get("flat"), "0");
@@ -452,7 +530,7 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
       const actions = [action("Diagnostika výběru termínu aktivní")];
       if (visitNumber === 1) actions.push(action("Datum vybráno"));
       if (visitNumber === 2) actions.push(action("Datum vybráno"), action("Nabídka časů zobrazena"), action("Čas vybrán"));
-      return { idVisit: visitNumber, serverDate: `${getTodayInPrague()} 10:00:00`, actionDetails: actions };
+      return { idVisit: visitNumber, lastActionTimestamp: getTodayVisitTimestamp(), actionDetails: actions };
     }));
   }) as typeof fetch;
 
@@ -470,8 +548,8 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
     const url = new URL(typeof input === "string" ? input : input.toString());
     if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 2 });
     return Response.json([
-      { idVisit: 1, serverDate: `${getTodayInPrague()} 10:00:00`, actionDetails: [action("Diagnostika výběru termínu aktivní")] },
-      { idVisit: 1, serverDate: `${getTodayInPrague()} 10:01:00`, actionDetails: [action("Diagnostika výběru termínu aktivní")] },
+      { idVisit: 1, lastActionTimestamp: getTodayVisitTimestamp(), actionDetails: [action("Diagnostika výběru termínu aktivní")] },
+      { idVisit: 1, lastActionTimestamp: getTodayVisitTimestamp() + 60, actionDetails: [action("Diagnostika výběru termínu aktivní")] },
     ]);
   }) as typeof fetch;
   assert.equal((await fetchAvailabilityVisitCounts()).coverageStatus, "partial");
@@ -503,30 +581,43 @@ test("diagnostika označí příliš velký nebo nedostupný Live soubor jako ne
   assert.equal((await fetchAvailabilityVisitCounts()).coverageStatus, "partial");
 });
 
-test("diagnostika z Live API vyřadí sousední den a ověří serverDate", async () => {
+test("diagnostika z Live API vybírá pražský den podle poslední akce v zimě i v létě", async () => {
   const { fetchAvailabilityVisitCounts } = await import("./matomo");
-  const today = getTodayInPrague();
-  const yesterdayDate = new Date(`${today}T12:00:00+01:00`);
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterday = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit" })
-    .formatToParts(yesterdayDate).reduce<Record<string, string>>((values, part) => ({ ...values, [part.type]: part.value }), {});
-  const yesterdayKey = `${yesterday.year}-${yesterday.month}-${yesterday.day}`;
   const action = (eventAction: string) => ({ type: "event", eventCategory: "Rezervace", eventAction });
-  global.fetch = (async (input: RequestInfo | URL) => {
-    const url = new URL(typeof input === "string" ? input : input.toString());
-    if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 2 });
-    return Response.json([
-      { idVisit: 1, serverDate: `${today} 10:00:00`, actionDetails: [action("Diagnostika výběru termínu aktivní"), action("Datum vybráno"), action("Čas vybrán")] },
-      { idVisit: 2, serverDate: `${yesterdayKey} 23:00:00`, actionDetails: [action("Datum vybráno"), action("Nabídka časů zobrazena")] },
-      { idVisit: 3, serverDate: `${yesterdayKey} 21:00:00`, actionDetails: [action("Diagnostika výběru termínu aktivní"), action("Datum vybráno"), action("Čas vybrán")] },
-      { idVisit: 4, serverDate: `${today} 11:00:00`, actionDetails: [action("Diagnostika výběru termínu aktivní"), action("Datum vybráno")] },
-    ]);
-  }) as typeof fetch;
+  const marker = action("Diagnostika výběru termínu aktivní");
+  for (const [today, previousDay, utcHour] of [
+    ["2026-01-16", "2026-01-15", "23"],
+    ["2026-07-16", "2026-07-15", "22"],
+  ]) {
+    const timestamp = (iso: string) => Date.parse(iso) / 1_000;
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input.toString());
+      assert.equal(url.searchParams.get("date"), today);
+      if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 2 });
+      return Response.json([
+        {
+          idVisit: 1,
+          lastActionTimestamp: String(timestamp(`${previousDay}T${utcHour}:00:00Z`)),
+          actionDetails: [marker, action("Datum vybráno"), action("Čas vybrán")],
+        },
+        {
+          idVisit: 2,
+          lastActionTimestamp: timestamp(`${previousDay}T${utcHour}:00:00Z`) - 1,
+          actionDetails: [action("Datum vybráno"), action("Nabídka časů zobrazena")],
+        },
+        {
+          idVisit: 3,
+          lastActionTimestamp: timestamp(`${today}T10:00:00Z`),
+          actionDetails: [marker, action("Datum vybráno")],
+        },
+      ]);
+    }) as typeof fetch;
 
-  const result = await fetchAvailabilityVisitCounts();
-  assert.equal(result.coverageStatus, "active");
-  assert.equal(result.dateSelected, 2);
-  assert.equal(result.availabilityVisible, 0);
-  assert.equal(result.timeSelected, 1);
-  assert.equal(result.dateAndTime, 1);
+    const result = await fetchAvailabilityVisitCounts(today);
+    assert.equal(result.coverageStatus, "active");
+    assert.equal(result.dateSelected, 2);
+    assert.equal(result.availabilityVisible, 0);
+    assert.equal(result.timeSelected, 1);
+    assert.equal(result.dateAndTime, 1);
+  }
 });

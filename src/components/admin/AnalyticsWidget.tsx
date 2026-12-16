@@ -412,9 +412,9 @@ export function AnalyticsWidget({
                       <AnalyticsRow label="Návštěvy s výběrem času" value={state.data.availabilityDiagnostics.timeSelected} />
                       <AnalyticsRow label="Datum bez výběru času" value={state.data.availabilityDiagnostics.dateWithoutTimeRate} suffix=" %" unavailableLabel="Neměřeno" />
                       <AnalyticsRow label="Viditelné hodiny bez výběru času" value={state.data.availabilityDiagnostics.visibleWithoutTimeRate} suffix=" %" unavailableLabel="Neměřeno" />
-                      <AnalyticsRow label="Průměr nabídnutých časů" value={state.data.availabilityDiagnostics.averageOfferedTimes} unavailableLabel="Neměřeno" />
+                      <AnalyticsRow label="Průměr nabídnutých časů" value={state.data.availabilityDiagnostics.averageOfferedTimes} unavailableLabel={state.data.availabilityDiagnostics.services === null ? "Nedostupné" : "Neměřeno"} />
                       {state.data.availabilityDiagnostics.services === null ? (
-                        <p className="text-sm text-white/60">Rozpad služeb: Neměřeno.</p>
+                        <p className="text-sm text-white/60">Úplný rozpad služeb není dostupný.</p>
                       ) : state.data.availabilityDiagnostics.services.length === 0 ? (
                         <p className="text-sm text-white/60">Rozpad služeb: Zatím bez dat.</p>
                       ) : state.data.availabilityDiagnostics.services.map((service) => (

@@ -26,25 +26,29 @@ function createHarness({ hidden = false, covered: initiallyCovered = false } = {
   } as unknown as Window & typeof globalThis;
   let visibility = hidden ? "hidden" : "visible";
   let covered = initiallyCovered;
-  let visibleButtonIndex = 1;
+  let visibleButtonIndexes = [1];
   const doc = {
     get visibilityState() { return visibility; },
     addEventListener(type: string, listener: EventListener) { const set = docListeners.get(type) ?? new Set(); set.add(listener); docListeners.set(type, set); },
     removeEventListener(type: string, listener: EventListener) { docListeners.get(type)?.delete(listener); },
-    elementFromPoint() { return covered ? ({}) : buttons[visibleButtonIndex]; },
+    elementFromPoint(x: number) { return covered ? ({}) : buttons[x < 150 ? 0 : 1]; },
   } as unknown as Document;
   const buttons = [0, 1].map((index) => ({
-    getBoundingClientRect: () => ({ left: 20, right: 120, top: index === visibleButtonIndex ? 20 : -200, bottom: index === visibleButtonIndex ? 120 : -100, width: 100, height: 100 }),
+    getBoundingClientRect: () => {
+      const left = index * 150 + 20;
+      const top = visibleButtonIndexes.includes(index) ? 20 : -200;
+      return { left, right: left + 100, top, bottom: top + 100, width: 100, height: 100 };
+    },
     contains: () => false,
   } as unknown as HTMLButtonElement));
   return {
     buttons, scope, doc, listeners, docListeners,
     observe: (callback: () => void) => observeTimeAvailabilityVisibility(buttons, callback, scope, doc),
     intersect: (targets = observed) => observerCallback?.(targets.map((target) => {
-      const isIntersecting = buttons.indexOf(target as HTMLButtonElement) === visibleButtonIndex;
+      const isIntersecting = visibleButtonIndexes.includes(buttons.indexOf(target as HTMLButtonElement));
       return { target, isIntersecting, intersectionRatio: isIntersecting ? 0.6 : 0 };
     })),
-    setVisibleButton(index: number) { visibleButtonIndex = index; this.intersect(); },
+    setVisibleButtons(...indexes: number[]) { visibleButtonIndexes = indexes; this.intersect(); },
     setHidden(value: boolean) { visibility = value ? "hidden" : "visible"; docListeners.get("visibilitychange")?.forEach((listener) => listener(new Event("visibilitychange"))); },
     setCovered(value: boolean) { covered = value; },
     dispatch(type: string) { listeners.get(type)?.forEach((listener) => listener(new Event(type))); },
@@ -102,11 +106,26 @@ test("switching between buttons restarts the 400 ms interval for the newly visib
   harness.observe(() => { impressions += 1; });
   harness.intersect();
   await new Promise((resolve) => setTimeout(resolve, 250));
-  harness.setVisibleButton(0);
+  harness.setVisibleButtons(0);
   await new Promise((resolve) => setTimeout(resolve, 250));
   assert.equal(impressions, 0);
   await new Promise((resolve) => setTimeout(resolve, 180));
   assert.equal(impressions, 1);
+});
+
+test("an earlier button appearing keeps the timer for the continuously visible button", (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const harness = createHarness();
+  let impressions = 0;
+  const stop = harness.observe(() => { impressions += 1; });
+  harness.intersect();
+  context.mock.timers.tick(350);
+  harness.setVisibleButtons(0, 1);
+  context.mock.timers.tick(49);
+  assert.equal(impressions, 0);
+  context.mock.timers.tick(1);
+  assert.equal(impressions, 1);
+  stop();
 });
 
 test("missing IntersectionObserver is a safe no-op", () => {

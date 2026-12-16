@@ -34,19 +34,16 @@ export function observeTimeAvailabilityVisibility(
   };
   const evaluate = () => {
     if (sent) return;
-    const visibleButton = buttons.find(isVisible) ?? null;
-    if (!visibleButton) {
-      clearTimer();
-      return;
-    }
-    if (timer !== null && timedButton === visibleButton) return;
+    if (timer !== null && timedButton && isVisible(timedButton)) return;
     clearTimer();
+    const visibleButton = buttons.find(isVisible) ?? null;
+    if (!visibleButton) return;
     timedButton = visibleButton;
     timer = scope.setTimeout(() => {
-      timer = null;
-      const stillVisibleButton = buttons.find(isVisible) ?? null;
-      if (sent || stillVisibleButton !== timedButton) {
-        timedButton = null;
+      clearTimer();
+      if (sent) return;
+      if (!isVisible(visibleButton)) {
+        evaluate();
         return;
       }
       sent = true;

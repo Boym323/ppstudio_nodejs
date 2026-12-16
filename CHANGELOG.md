@@ -8,7 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
-- Stránkování rozpadu Matomo Events zachovává shodný web, období a segment; duplicitní nebo neúplné stránky nezobrazí jako úplný rozpad.
+- Diagnostika termínů v Matomo řadí návštěvy podle pražského dne a zachovává dostupná data při pomalé odpovědi. Stránkování zachovává shodný web, období a segment a označuje neúplný rozpad služeb. Další viditelné tlačítko nepřerušuje měření již viditelného termínu.
 
 ## [3.47.0] - 2026-12-16
 

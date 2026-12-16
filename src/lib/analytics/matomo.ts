@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 
 import { env } from "@/config/env";
+import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
 import { buildSourceRows, mapReferrerTypeLabel } from "./matomo-sources";
 
 export type MatomoVisits = { nb_visits: number };
@@ -77,6 +78,7 @@ const BOOKING_EVENT_CATEGORY = "Rezervace";
 const DASHBOARD_ANALYTICS_PERIOD_LABEL = "Dnes";
 const MATOMO_REQUEST_TIMEOUT_MS = 2_500;
 const MATOMO_REPORT_TIMEOUT_MS = 5_000;
+const AVAILABILITY_REPORT_TIMEOUT_MS = 4_500;
 const MATOMO_REVALIDATE_SECONDS = 300;
 const AVAILABILITY_VISITS_PAGE_SIZE = 200;
 const AVAILABILITY_VISITS_MAX_PAGES = 2;
@@ -290,55 +292,55 @@ function normalizeGoalPayload(payload: unknown): MatomoGoal | null {
 async function fetchMatomoJsonRaw(
   method: MatomoMethod,
   extraSearchParams?: Record<string, string>,
-  requestTimeoutMs = MATOMO_REQUEST_TIMEOUT_MS,
+  deadlineAt = Date.now() + MATOMO_REQUEST_TIMEOUT_MS,
 ) {
   const url = buildMatomoApiUrl(method, extraSearchParams);
   const config = getMatomoConfig();
+  const requestTimeoutMs = Math.min(MATOMO_REQUEST_TIMEOUT_MS, deadlineAt - Date.now());
 
-  if (!url || !config) {
+  if (!url || !config || requestTimeoutMs <= 0) {
     return null;
   }
 
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const controller = new AbortController();
     const request = fetch(url, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
       body: new URLSearchParams({ token_auth: config.authToken }),
       cache: "no-store",
       signal: controller.signal,
+    }).then((response) => {
+      if (response.status === 401 || response.status === 403 || response.status === 429) {
+        return { result: "error", message: response.status === 429 ? "Too many failed logins" : "Authentication failed" };
+      }
+      return response.ok ? response.json() : null;
     });
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => { timeoutId = setTimeout(() => {
-      controller.abort();
-      reject(new Error("Matomo request timed out."));
-    }, requestTimeoutMs); });
-    let response: Response;
-    try { response = await Promise.race([request, timeout]); } finally { if (timeoutId) clearTimeout(timeoutId); }
-    if (response.status === 401 || response.status === 403 || response.status === 429) {
-      return { result: "error", message: response.status === 429 ? "Too many failed logins" : "Authentication failed" };
-    }
-    if (!response.ok) return null;
-
-    let jsonTimeoutId: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([response.json(), new Promise<never>((_, reject) => { jsonTimeoutId = setTimeout(() => { controller.abort(); reject(new Error("Matomo response timed out.")); }, requestTimeoutMs); })]);
-    } finally { if (jsonTimeoutId) clearTimeout(jsonTimeoutId); }
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error("Matomo request timed out."));
+        controller.abort();
+      }, requestTimeoutMs);
+    });
+    return await Promise.race([request, timeout]);
   } catch (error) {
     if (process.env.NODE_ENV === "development") {
       console.warn(`Matomo Reporting API request failed for ${method}.`, error);
     }
 
     return null;
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
 
 async function fetchMatomoJson(
   method: MatomoMethod,
   extraSearchParams?: Record<string, string>,
-  requestTimeoutMs = MATOMO_REQUEST_TIMEOUT_MS,
+  deadlineAt?: number,
 ) {
-  const payload = await fetchMatomoJsonRaw(method, extraSearchParams, requestTimeoutMs);
+  const payload = await fetchMatomoJsonRaw(method, extraSearchParams, deadlineAt);
 
   if (getMatomoErrorMessage(payload)) {
     return null;
@@ -376,18 +378,10 @@ function hasAvailabilityAction(visit: Record<string, unknown>, aliases: readonly
   });
 }
 
-function getMatomoTodayDateKey() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Prague",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
-export async function fetchAvailabilityVisitCounts(): Promise<{
+export async function fetchAvailabilityVisitCounts(
+  targetDate = getPragueLocalDate(new Date()),
+  deadlineAt = Date.now() + AVAILABILITY_REPORT_TIMEOUT_MS,
+): Promise<{
   available: boolean;
   coverageStatus: "active" | "not_measured" | "partial" | "unavailable";
   dateSelected: number | null;
@@ -398,14 +392,12 @@ export async function fetchAvailabilityVisitCounts(): Promise<{
   visibleAndTime: number | null;
 }> {
   const unavailable = { ...unavailableAvailabilityDiagnostics, dateAndTime: null, visibleAndTime: null };
-  const targetDate = getMatomoTodayDateKey();
-  const deadlineAt = Date.now() + MATOMO_REPORT_TIMEOUT_MS;
   const segment = `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)}`;
   const summary = normalizeVisitsPayload(await fetchMatomoJson("VisitsSummary.get", {
     columns: "nb_visits",
     segment,
     date: targetDate,
-  }));
+  }, deadlineAt));
   if (!summary) return unavailable;
   const expectedVisits = summary.nb_visits;
   if (expectedVisits === 0) {
@@ -414,15 +406,15 @@ export async function fetchAvailabilityVisitCounts(): Promise<{
   if (expectedVisits > AVAILABILITY_VISITS_PAGE_SIZE * AVAILABILITY_VISITS_MAX_PAGES) {
     return { ...unavailable, coverageStatus: "partial" };
   }
-  const firstPage = await fetchMatomoJson("Live.getLastVisitsDetails", {
+  const pageParams = {
     segment,
     date: targetDate,
     filter_limit: String(AVAILABILITY_VISITS_PAGE_SIZE),
-    filter_offset: "0",
     flat: "0",
     doNotFetchActions: "0",
-    showColumns: "idVisit,serverDate,actionDetails",
-  });
+    showColumns: "idVisit,lastActionTimestamp,actionDetails",
+  };
+  const firstPage = await fetchMatomoJson("Live.getLastVisitsDetails", { ...pageParams, filter_offset: "0" }, deadlineAt);
 
   const visitIds = new Set<string>();
   const targetDateVisitIds = new Set<string>();
@@ -441,10 +433,13 @@ export async function fetchAvailabilityVisitCounts(): Promise<{
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
       const visit = candidate as Record<string, unknown>;
       const id = String(visit.idVisit ?? "");
-      if (!/^\d+$/.test(id) || typeof visit.serverDate !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(visit.serverDate)
+      const timestamp = toFiniteNumber(visit.lastActionTimestamp);
+      if (!/^\d+$/.test(id) || timestamp === null || !Number.isSafeInteger(timestamp)
         || !Array.isArray(visit.actionDetails) || visitIds.has(id)) return false;
+      const lastActionAt = new Date(timestamp * 1_000);
+      if (Number.isNaN(lastActionAt.getTime())) return false;
       visitIds.add(id);
-      if (visit.serverDate.slice(0, 10) !== targetDate) continue;
+      if (getPragueLocalDate(lastActionAt) !== targetDate) continue;
       targetDateVisitIds.add(id);
       const hasMarker = hasAvailabilityAction(visit, availabilityActionAliases.marker);
       const hasDate = hasAvailabilityAction(visit, availabilityActionAliases.date);
@@ -464,17 +459,10 @@ export async function fetchAvailabilityVisitCounts(): Promise<{
   };
   if (!processPage(firstPage)) return { ...unavailable, coverageStatus: "partial" };
   if (targetDateVisitIds.size < expectedVisits && Array.isArray(firstPage) && firstPage.length === AVAILABILITY_VISITS_PAGE_SIZE) {
-    const remainingMs = deadlineAt - Date.now();
-    if (remainingMs <= 0) return { ...unavailable, coverageStatus: "partial" };
     const secondPage = await fetchMatomoJson("Live.getLastVisitsDetails", {
-      segment,
-      date: targetDate,
-      filter_limit: String(AVAILABILITY_VISITS_PAGE_SIZE),
+      ...pageParams,
       filter_offset: String(AVAILABILITY_VISITS_PAGE_SIZE),
-      flat: "0",
-      doNotFetchActions: "0",
-      showColumns: "idVisit,serverDate,actionDetails",
-    }, Math.min(MATOMO_REQUEST_TIMEOUT_MS, remainingMs));
+    }, deadlineAt);
     if (!processPage(secondPage)) return { ...unavailable, coverageStatus: "partial" };
   }
   if (targetDateVisitIds.size !== expectedVisits) return { ...unavailable, coverageStatus: "partial" };
@@ -496,7 +484,11 @@ function isPublicServiceSlug(value: string) {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
 
-async function fetchAvailabilityServiceBreakdown() {
+function isMatomoSummaryRow(label: unknown) {
+  return label === "Others" || String(label) === "-1";
+}
+
+async function fetchAvailabilityServiceBreakdown(targetDate: string, deadlineAt: number) {
   const actions = [
     ...availabilityActionAliases.offered,
     ...availabilityActionAliases.visible,
@@ -508,22 +500,23 @@ async function fetchAvailabilityServiceBreakdown() {
   const reportScope = {
     idSite: config.siteId,
     period: "day",
-    date: "today",
+    date: targetDate,
+    language: "en",
     segment: `eventCategory==${encodeURIComponent(BOOKING_EVENT_CATEGORY)};${actionSegment}`,
   };
-  const deadlineAt = Date.now() + MATOMO_REPORT_TIMEOUT_MS;
   const payload = await fetchMatomoJson("Events.getAction", {
     ...reportScope,
     expanded: "1",
     secondaryDimension: "eventName",
     filter_limit: "100",
-  }, Math.min(MATOMO_REQUEST_TIMEOUT_MS, Math.max(0, deadlineAt - Date.now())));
+  }, deadlineAt);
   if (!Array.isArray(payload)) return null;
 
   const completePayload: Record<string, unknown>[] = [];
   for (const candidate of payload) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
     const actionRow = candidate as Record<string, unknown>;
+    if (isMatomoSummaryRow(actionRow.label)) return null;
     const names = Array.isArray(actionRow.subtable) ? [...actionRow.subtable] : [];
     if (names.length === 100) {
       const subtableId = String(actionRow.idsubdatatable ?? "");
@@ -547,14 +540,12 @@ async function fetchAvailabilityServiceBreakdown() {
       if (!validatePage(names)) return null;
       let offset = names.length;
       while (true) {
-        const remainingMs = deadlineAt - Date.now();
-        if (remainingMs <= 0) return null;
         const nextPage = await fetchMatomoJson("Events.getNameFromActionId", {
           ...reportScope,
           idSubtable: subtableId,
           filter_limit: "100",
           filter_offset: String(offset),
-        }, Math.min(MATOMO_REQUEST_TIMEOUT_MS, remainingMs));
+        }, deadlineAt);
         if (!Array.isArray(nextPage) || nextPage.length > 100) return null;
         if (!validatePage(nextPage)) return null;
         names.push(...nextPage);
@@ -597,6 +588,7 @@ async function fetchAvailabilityServiceBreakdown() {
     for (const nameCandidate of names) {
       if (!nameCandidate || typeof nameCandidate !== "object" || Array.isArray(nameCandidate)) return null;
       const nameRow = nameCandidate as Record<string, unknown>;
+      if (isMatomoSummaryRow(nameRow.label)) return null;
       const name = String(nameRow.label ?? "");
       const match = actionIndex === 2
         ? name.match(/^\d{4}-\d{2}-\d{2} \| \d{2}:\d{2}–\d{2}:\d{2} \| ([a-z0-9]+(?:-[a-z0-9]+)*)(?: \| (\d+)min)?(?: \| pozice \d+)?$/)
@@ -764,8 +756,9 @@ export async function getMatomoReportingHealth(): Promise<MatomoReportingHealth>
   };
 }
 
-async function collectDashboardAnalytics(): Promise<DashboardAnalytics> {
+async function collectDashboardAnalytics(availabilityDate: string): Promise<DashboardAnalytics> {
   try {
+    const availabilityDeadline = Date.now() + AVAILABILITY_REPORT_TIMEOUT_MS;
     const [visitsSummary, bookingGoal, pageUrls, eventCounts, referrers, campaigns, searchEngines, socials, availabilityVisits, availabilityBreakdown] = await Promise.all([
       fetchVisits(),
       fetchBookingGoal(),
@@ -785,8 +778,8 @@ async function collectDashboardAnalytics(): Promise<DashboardAnalytics> {
       fetchCampaigns(),
       fetchSearchEngines(),
       fetchSocials(),
-      fetchAvailabilityVisitCounts(),
-      fetchAvailabilityServiceBreakdown(),
+      fetchAvailabilityVisitCounts(availabilityDate, availabilityDeadline),
+      fetchAvailabilityServiceBreakdown(availabilityDate, availabilityDeadline),
     ]);
 
     const visitsAvailable = visitsSummary !== null;
@@ -796,10 +789,9 @@ async function collectDashboardAnalytics(): Promise<DashboardAnalytics> {
     const [started, service, term, contact, submitted, created, contactFieldFocus, contactFieldInputStarted, contactFieldError] =
       eventCounts.map((count) => count ?? 0);
     const bookingActivity = { started, service, term, contact, submitted, created };
-    const availabilityIsComplete = availabilityVisits.available && availabilityBreakdown !== null;
-    const availabilityDiagnostics: DashboardAnalytics["availabilityDiagnostics"] = availabilityIsComplete ? {
+    const availabilityDiagnostics: DashboardAnalytics["availabilityDiagnostics"] = availabilityVisits.available ? {
       available: true,
-      coverageStatus: "active",
+      coverageStatus: availabilityBreakdown === null ? "partial" : "active",
       dateSelected: availabilityVisits.dateSelected,
       availabilityOffered: availabilityVisits.availabilityOffered,
       availabilityVisible: availabilityVisits.availabilityVisible,
@@ -810,15 +802,11 @@ async function collectDashboardAnalytics(): Promise<DashboardAnalytics> {
       visibleWithoutTimeRate: availabilityVisits.availabilityVisible && availabilityVisits.visibleAndTime !== null
         ? Math.round(((availabilityVisits.availabilityVisible - availabilityVisits.visibleAndTime) / availabilityVisits.availabilityVisible) * 10000) / 100
         : null,
-      averageOfferedTimes: availabilityBreakdown.averageOfferedTimes,
-      services: availabilityBreakdown.services,
+      averageOfferedTimes: availabilityBreakdown?.averageOfferedTimes ?? null,
+      services: availabilityBreakdown?.services ?? null,
     } : {
       ...unavailableAvailabilityDiagnostics,
-      coverageStatus: availabilityVisits.coverageStatus === "not_measured"
-        ? "not_measured"
-        : availabilityVisits.coverageStatus === "partial" || availabilityVisits.available
-          ? "partial"
-          : "unavailable",
+      coverageStatus: availabilityVisits.coverageStatus,
     };
     const conversions = bookingGoal?.nb_conversions ?? 0;
     const contactStepStarted = contact;
@@ -894,13 +882,13 @@ async function collectDashboardAnalytics(): Promise<DashboardAnalytics> {
 }
 
 const getCachedDashboardAnalytics = unstable_cache(
-  async (configurationFingerprint: string): Promise<DashboardAnalytics | null> => {
+  async (configurationFingerprint: string, availabilityDate: string): Promise<DashboardAnalytics | null> => {
     void configurationFingerprint;
-    const report = await collectDashboardAnalytics();
+    const report = await collectDashboardAnalytics(availabilityDate);
     if (report.reportingStatus === "error") throw new MatomoUnavailableReportError();
     return report;
   },
-  ["matomo-dashboard-report-v3"],
+  ["matomo-dashboard-report-v4"],
   { revalidate: MATOMO_REVALIDATE_SECONDS },
 );
 
@@ -908,14 +896,15 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalytics> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
     const config = getMatomoConfig();
+    const availabilityDate = getPragueLocalDate(new Date());
     const loadReport = async () => {
-      if (process.env.NODE_ENV !== "production" || !config) return collectDashboardAnalytics();
+      if (process.env.NODE_ENV !== "production" || !config) return collectDashboardAnalytics(availabilityDate);
       try {
-        return await getCachedDashboardAnalytics(createHash("sha256").update(`${config.url}\n${config.siteId}\n${config.authToken}`).digest("hex"))
-          ?? DEFAULT_DASHBOARD_ANALYTICS;
+        const fingerprint = createHash("sha256").update(`${config.url}\n${config.siteId}\n${config.authToken}`).digest("hex");
+        return await getCachedDashboardAnalytics(fingerprint, availabilityDate) ?? DEFAULT_DASHBOARD_ANALYTICS;
       } catch (error) {
         if (error instanceof MatomoUnavailableReportError) return DEFAULT_DASHBOARD_ANALYTICS;
-        return collectDashboardAnalytics();
+        return collectDashboardAnalytics(availabilityDate);
       }
     };
     return await Promise.race([
