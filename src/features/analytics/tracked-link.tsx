@@ -7,7 +7,7 @@ import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { ObfuscatedEmailLink } from "@/components/ui/obfuscated-email-link";
 import { buildBookingEntryHref } from "@/features/booking/lib/booking-entry-source";
 
-import { getMatomoPageLabel, trackContactCtaClick, trackReservationCtaClick } from "./matomo";
+import { getMatomoPageLabel, trackContactCtaClick, trackReservationCtaClick, trackServiceDetailClick } from "./matomo";
 
 type Tracking =
   | {
@@ -16,6 +16,7 @@ type Tracking =
       page?: string;
       detail?: string;
     }
+  | { kind: "service_detail"; location: string; page: string; detail: string }
   | {
       kind: "contact";
       type: "phone" | "email" | "instagram" | "contact form" | "map";
@@ -34,6 +35,7 @@ type TrackedAnchorProps = ComponentPropsWithoutRef<"a"> & {
 
 function trackClick(tracking: Tracking) {
   if (tracking.kind === "contact") trackContactCtaClick(tracking.type, tracking.location);
+  else if (tracking.kind === "service_detail") trackServiceDetailClick(tracking.location, tracking.page, tracking.detail);
 }
 
 export function TrackedLink({ tracking, children, ...props }: TrackedLinkProps) {
@@ -58,7 +60,7 @@ export function TrackedLink({ tracking, children, ...props }: TrackedLinkProps) 
       onClick={trackActivation}
       onAuxClick={(event) => {
         props.onAuxClick?.(event);
-        if (!event.defaultPrevented && event.button === 1 && reservation) trackActivation();
+        if (!event.defaultPrevented && event.button === 1 && (reservation || tracking.kind === "service_detail")) trackActivation();
       }}
     >
       {children}
