@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TrackedLink } from "@/features/analytics/tracked-link";
 
 import { services, type Service } from "@/content/public-site";
 import { Container } from "@/components/ui/container";
@@ -18,12 +18,13 @@ function ServiceCard({ service }: { service: Service }) {
           <p className="text-sm text-[var(--color-muted)]">{service.priceFrom}</p>
           <p className="text-sm text-[var(--color-muted)]">{service.duration}</p>
         </div>
-        <Link
+        <TrackedLink
           href={`/sluzby/${service.slug}`}
+          tracking={{ kind: "service_detail", page: "sluzby", location: "karta", detail: service.slug }}
           className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-black/10 px-5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-foreground)] hover:border-black/20 hover:bg-[var(--color-surface)] sm:w-auto sm:text-sm"
         >
           Detail služby
-        </Link>
+        </TrackedLink>
       </div>
     </article>
   );
