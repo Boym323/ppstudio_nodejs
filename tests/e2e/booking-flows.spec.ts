@@ -787,7 +787,7 @@ test.describe("rezervační toky", () => {
     ).toEqual([expect.stringMatching(new RegExp(String.raw`^cenik \| (řádek|karta) \| ${fixture.serviceSlug}$`))]);
   });
 
-  test("Matomo keeps the first booking pageview and prefilled booking events in one visit", async ({ page }) => {
+  test("Matomo keeps passive prefill separate from active booking in one visit", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);
     const matomoRequests = await installMatomoRequestSpy(page);
@@ -800,7 +800,15 @@ test.describe("rezervační toky", () => {
         .filter((request) => request.params.url === `/rezervace?service=${fixture.serviceSlug}`)
         .filter((request) => request.params.e_a)
         .map((request) => request.params.e_a),
-    ).toEqual(expect.arrayContaining(["Rezervace zahájena", "Služba vybrána"]));
+    ).toEqual(expect.arrayContaining(["Služba předvyplněna"]));
+
+    const passiveActions = matomoRequests.filter((request) => request.params.url === `/rezervace?service=${fixture.serviceSlug}`).map((request) => request.params.e_a);
+    expect(passiveActions).not.toContain("Rezervace zahájena");
+    expect(passiveActions).not.toContain("Služba vybrána");
+    const filter = page.getByRole("group", { name: "Zobrazit termíny podle části dne" });
+    const dayPart = Number(fixture.slotLabels.primaryTime.split(":")[0]) < 12 ? "Dopoledne" : "Odpoledne";
+    await filter.getByRole("button", { name: dayPart, exact: true }).click();
+    await expect.poll(() => matomoRequests.filter((request) => request.params.e_a === "Rezervace zahájena").length).toBe(1);
 
     const bookingRequests = matomoRequests.filter(
       (request) => request.params.url === `/rezervace?service=${fixture.serviceSlug}`,
@@ -810,7 +818,7 @@ test.describe("rezervační toky", () => {
 
     expect(pageviews).toHaveLength(1);
     expect(events.map((request) => request.params.e_a)).toEqual(
-      expect.arrayContaining(["Rezervace zahájena", "Služba vybrána"]),
+      expect.arrayContaining(["Rezervace zahájena", "Služba předvyplněna"]),
     );
     expect(bookingRequests.every((request) => request.endpoint === "https://matomo.example.test/matomo.php")).toBe(true);
     expect(bookingRequests.every((request) => request.params.idsite === "1")).toBe(true);
