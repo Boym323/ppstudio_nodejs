@@ -35,6 +35,8 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   let pageUrlsAvailable = true;
   let goalAvailable = true;
   let availabilityNamePage: Array<Record<string, unknown>> = [{ label: "lash-lifting | 2026-12-16 | 60min", nb_events: 5, avg_event_value: "4.5" }];
+  const visibleName = { label: "skin-balance | 2026-12-16 | 60min", nb_events: 1 };
+  let visibleBreakdown: Record<string, unknown> = { nb_events: 1, subtable: [visibleName] };
   let eventReportScope: Record<string, string> | null = null;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = typeof input === "string" ? input : input.toString();
@@ -105,8 +107,8 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
       eventReportScope = Object.fromEntries(["idSite", "period", "date", "segment", "language"].map((key) => [key, url.searchParams.get(key) ?? ""]));
       return Response.json([
         { label: "Počet nabídnutých časů", idsubdatatable: 27, nb_events: 205, avg_event_value: "3.5", subtable: Array.from({ length: 100 }, (_, index) => ({ label: `skin-balance-${index} | 2026-12-16 | 60min`, nb_events: 2, avg_event_value: "3.5" })) },
-        { label: "Nabídka časů zobrazena", subtable: [{ label: "skin-balance | 2026-12-16 | 60min", nb_events: 1 }] },
-        { label: "Čas vybrán", subtable: [{ label: "2026-12-16 | 09:00–10:00 | skin-balance | 60min", nb_events: 1 }] },
+        { label: "Nabídka časů zobrazena", ...visibleBreakdown },
+        { label: "Čas vybrán", nb_events: 1, subtable: [{ label: "2026-12-16 | 09:00–10:00 | skin-balance | 60min", nb_events: 1 }] },
       ]);
     }
 
@@ -228,6 +230,31 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   assert.equal(truncatedBreakdown.availabilityDiagnostics.visibleWithoutTimeRate, 0);
   availabilityNamePage = [{ label: "lash-lifting | 2026-12-16 | 60min", nb_events: 5, avg_event_value: "4.5" }];
 
+  for (const [scenario, actionRow] of Object.entries({
+    "nesouhlasí součet krátké podtabulky": { nb_events: 2, subtable: [visibleName] },
+    "duplicitní název při shodném součtu": { nb_events: 2, subtable: [visibleName, visibleName] },
+    "chybějící podtabulka": { nb_events: 1 },
+    "prázdná podtabulka s událostmi": { nb_events: 1, subtable: [] },
+    "chybějící součet akce": { subtable: [visibleName] },
+    "neplatný počet v podtabulce": { nb_events: 1, subtable: [{ ...visibleName, nb_events: 0.5 }] },
+    "neplatná struktura podtabulky": { nb_events: 0, subtable: {} },
+    "nesouhlasí součet delší rozbalené podtabulky": {
+      nb_events: 100,
+      subtable: Array.from({ length: 101 }, (_, index) => ({ ...visibleName, label: `sluzba-${index} | 2026-12-16 | 60min` })),
+    },
+  })) {
+    visibleBreakdown = actionRow;
+    const report = await getDashboardAnalytics();
+    assert.equal(report.availabilityDiagnostics.coverageStatus, "partial", scenario);
+    assert.equal(report.availabilityDiagnostics.services, null, scenario);
+    assert.equal(report.availabilityDiagnostics.availabilityVisible, 1, scenario);
+  }
+  visibleBreakdown = { nb_events: "0", subtable: [] };
+  const emptyBreakdown = await getDashboardAnalytics();
+  assert.equal(emptyBreakdown.availabilityDiagnostics.coverageStatus, "active");
+  assert.equal(emptyBreakdown.availabilityDiagnostics.services?.find((row) => row.service === "skin-balance")?.visibleEvents, 0);
+  visibleBreakdown = { nb_events: 1, subtable: [visibleName] };
+
   segmentAvailable = false;
   const partialAnalytics = await getDashboardAnalytics();
   assert.equal(partialAnalytics.reportingStatus, "partial");
@@ -255,6 +282,48 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   assert.equal(withoutGoal.bookingPageviews, analytics.bookingPageviews);
   assert.deepEqual(withoutGoal.bookingActivity, analytics.bookingActivity);
   assert.deepEqual(withoutGoal.sources, analytics.sources);
+});
+
+test("všechny reporty dashboardu včetně dalších stránek používají datum z doby zahájení", async (context) => {
+  const { getDashboardAnalytics } = await import("./matomo");
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-16T22:59:59.999Z") });
+  const requests: URL[] = [];
+  global.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(input.toString());
+    requests.push(url);
+    const action = url.searchParams.get("method");
+    if (action === "VisitsSummary.get") {
+      context.mock.timers.tick(1);
+      return Response.json({ nb_visits: 1 });
+    }
+    if (action === "Goals.get") return Response.json({ nb_conversions: 1, conversion_rate: "100%", revenue: 100 });
+    if (action === "Live.getLastVisitsDetails") {
+      return Response.json([{
+        idVisit: 1, lastActionTimestamp: Date.parse("2026-01-16T12:00:00Z") / 1_000,
+        actionDetails: [{ type: "event", eventCategory: "Rezervace", eventAction: "Diagnostika výběru termínu aktivní" }],
+      }]);
+    }
+    if (action === "Events.getAction") {
+      return Response.json([{
+        label: "Počet nabídnutých časů", idsubdatatable: 1, nb_events: 101,
+        subtable: Array.from({ length: 100 }, (_, index) => ({ label: `sluzba-${index} | 2026-01-16 | 60min`, nb_events: 1 })),
+      }]);
+    }
+    if (action === "Events.getNameFromActionId") {
+      return Response.json([{ label: "sluzba-100 | 2026-01-16 | 60min", nb_events: 1 }]);
+    }
+    return Response.json([]);
+  }) as typeof fetch;
+
+  const report = await getDashboardAnalytics();
+  assert.equal(report.availabilityDiagnostics.coverageStatus, "active");
+  assert.equal(report.availabilityDiagnostics.services?.length, 101);
+  assert.equal(getTodayInPrague(), "2026-01-17");
+  assert.deepEqual(new Set(requests.map((url) => url.searchParams.get("date"))), new Set(["2026-01-16"]));
+  assert.deepEqual(new Set(requests.map((url) => url.searchParams.get("method"))), new Set([
+    "VisitsSummary.get", "Goals.get", "Actions.getPageUrls", "Referrers.getReferrerType", "Referrers.getCampaigns",
+    "Referrers.getSearchEngines", "Referrers.getSocials", "Live.getLastVisitsDetails", "Events.getAction", "Events.getNameFromActionId",
+  ]));
 });
 
 test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes Matomo", async () => {

@@ -1,6 +1,7 @@
 import { AdminRole } from "@/generated/prisma/browser";
 import { NextResponse } from "next/server";
 
+import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
 import { getDashboardAnalytics, getMatomoReportingHealth } from "@/lib/analytics/matomo";
 import { getSession } from "@/lib/auth/session";
 import { sendOwnerSystemErrorPushover } from "@/lib/notifications/pushover";
@@ -77,9 +78,10 @@ export function createAdminAnalyticsRouteApi(
       }
 
       try {
+        const reportDate = getPragueLocalDate(new Date());
         const [reportingHealth, analytics] = await Promise.all([
-          dependencies.getMatomoReportingHealth(),
-          dependencies.getDashboardAnalytics(),
+          dependencies.getMatomoReportingHealth(reportDate),
+          dependencies.getDashboardAnalytics(reportDate),
         ]);
         const effectiveAnalytics = reportingHealth.status === "blocked"
           ? { ...analytics, reportingStatus: "blocked" as const }

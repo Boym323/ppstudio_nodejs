@@ -12,8 +12,10 @@ process.env.ADMIN_STAFF_EMAIL ??= "staff@example.com";
 process.env.ADMIN_STAFF_PASSWORD ??= "change-me-staff";
 process.env.EMAIL_DELIVERY_MODE ??= "log";
 
-test("GET zachová dostupné agregáty i při problému health sondy Matomo", async () => {
+test("GET zachová dostupné agregáty a sdílí stejné datum s health sondou i přes půlnoc", async (context) => {
   const { createAdminAnalyticsRouteApi } = await import("./admin-analytics-route-api");
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-07-16T21:59:59.999Z") });
+  const reportDates: string[] = [];
 
   const api = createAdminAnalyticsRouteApi({
     getSession: async () => ({
@@ -24,24 +26,28 @@ test("GET zachová dostupné agregáty i při problému health sondy Matomo", as
       iat: 1,
       exp: 999999,
     }),
-    getMatomoReportingHealth: async () => ({
-      status: "blocked",
-      message: "Matomo lockout",
-    }),
-    getDashboardAnalytics: async () => ({
-      reportingStatus: "partial", reportingMessage: "Některá data jsou neúplná.",
-      visits: 8, conversions: 2, conversionRate: 25, topSource: "Přímý vstup",
-      sources: [{ label: "Přímý vstup", visits: 8, conversions: 2 }], bookingPageviews: 4,
-      bookingActivity: { started: 4, service: 3, term: 2, contact: 2, submitted: 1, created: 1 },
-      availabilityDiagnostics: {
-        available: false, coverageStatus: "unavailable", dateSelected: null, availabilityOffered: null,
-        availabilityVisible: null, timeSelected: null, dateWithoutTimeRate: null,
-        visibleWithoutTimeRate: null, averageOfferedTimes: null, services: null,
-      },
-      contactStepQuality: { started: 2, fieldFocus: 1, fieldInputStarted: 1, fieldError: 0, focusRate: 50, inputRate: 50, errorRate: 0 },
-      visitsAvailable: true, sourcesAvailable: true, sourceDetailsAvailable: false,
-      bookingGoalAvailable: true, bookingEventsAvailable: true, bookingPageviewsAvailable: true, periodLabel: "Dnes",
-    }),
+    getMatomoReportingHealth: async (date) => {
+      reportDates.push(date ?? "");
+      context.mock.timers.tick(1);
+      return { status: "blocked", message: "Matomo lockout" };
+    },
+    getDashboardAnalytics: async (date) => {
+      reportDates.push(date ?? "");
+      return {
+        reportingStatus: "partial", reportingMessage: "Některá data jsou neúplná.",
+        visits: 8, conversions: 2, conversionRate: 25, topSource: "Přímý vstup",
+        sources: [{ label: "Přímý vstup", visits: 8, conversions: 2 }], bookingPageviews: 4,
+        bookingActivity: { started: 4, service: 3, term: 2, contact: 2, submitted: 1, created: 1 },
+        availabilityDiagnostics: {
+          available: false, coverageStatus: "unavailable", dateSelected: null, availabilityOffered: null,
+          availabilityVisible: null, timeSelected: null, dateWithoutTimeRate: null,
+          visibleWithoutTimeRate: null, averageOfferedTimes: null, services: null,
+        },
+        contactStepQuality: { started: 2, fieldFocus: 1, fieldInputStarted: 1, fieldError: 0, focusRate: 50, inputRate: 50, errorRate: 0 },
+        visitsAvailable: true, sourcesAvailable: true, sourceDetailsAvailable: false,
+        bookingGoalAvailable: true, bookingEventsAvailable: true, bookingPageviewsAvailable: true, periodLabel: "Dnes",
+      };
+    },
     notifySystemError: async () => {
       throw new Error("notifySystemError should not run when reporting is blocked");
     },
@@ -54,6 +60,7 @@ test("GET zachová dostupné agregáty i při problému health sondy Matomo", as
   const payload = (await response.json()) as Record<string, unknown>;
 
   assert.equal(response.status, 200);
+  assert.deepEqual(reportDates, ["2026-07-16", "2026-07-16"]);
   assert.equal(payload.reportingStatus, "blocked");
   assert.equal(payload.visits, 8);
   assert.equal(payload.bookingPageviews, 4);
