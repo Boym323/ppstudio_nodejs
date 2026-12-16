@@ -4,14 +4,18 @@ Všechny důležité změny v tomto projektu se zapisují do tohoto souboru.
 
 Formát je inspirovaný Keep a Changelog.
 
+## [Unreleased]
+
+### Opraveno
+
+- Unit testy vždy používají izolované testovací prostředí a syntetickou konfiguraci Matomo i při spuštění na serveru s produkčním prostředím.
+
 ## [3.48.0] - 2026-12-16
 
 ### Opraveno
 
 - Diagnostika termínů v Matomo řadí návštěvy podle pražského dne a zachovává dostupná data při pomalé odpovědi. Stránkování zachovává shodný web, období a segment a označuje neúplný rozpad služeb. Další viditelné tlačítko nepřerušuje měření již viditelného termínu.
 - Všechny reporty dashboardu Matomo i jeho cache používají stejné pražské datum. Rozpad podle služeb se zobrazí jako úplný až po ověření součtů událostí a unikátních názvů i u krátkých podtabulek.
-
-## [Unreleased]
 
 ## [3.47.0] - 2026-12-16
 

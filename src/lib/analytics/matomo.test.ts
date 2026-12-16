@@ -10,9 +10,9 @@ process.env.ADMIN_OWNER_PASSWORD ??= "change-me-owner";
 process.env.ADMIN_STAFF_EMAIL ??= "staff@example.com";
 process.env.ADMIN_STAFF_PASSWORD ??= "change-me-staff";
 process.env.EMAIL_DELIVERY_MODE ??= "log";
-process.env.MATOMO_URL ??= "https://matomo.example.com";
-process.env.MATOMO_SITE_ID ??= "1";
-process.env.MATOMO_AUTH_TOKEN ??= "token";
+process.env.MATOMO_URL = "https://matomo.example.test";
+process.env.MATOMO_SITE_ID = "1";
+process.env.MATOMO_AUTH_TOKEN = "synthetic-test-token";
 
 const originalFetch = global.fetch;
 
@@ -42,7 +42,7 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     const rawUrl = typeof input === "string" ? input : input.toString();
     const url = new URL(rawUrl);
     assert.equal(url.searchParams.has("token_auth"), false);
-    assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "token");
+    assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "synthetic-test-token");
     assert.equal(init?.method, "POST");
     assert.equal(init?.cache, "no-store");
     const method = url.searchParams.get("method");
@@ -578,7 +578,7 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
     const url = new URL(typeof input === "string" ? input : input.toString());
     assert.equal(url.searchParams.has("token_auth"), false);
     assert.equal(init?.method, "POST");
-    assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "token");
+    assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "synthetic-test-token");
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get") {
       assert.equal(url.searchParams.get("columns"), "nb_visits");
