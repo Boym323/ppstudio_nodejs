@@ -1,4 +1,5 @@
 import { META_AD_REGISTRY, META_MTM_CAMPAIGNS, type MetaAd } from "./meta-ad-registry";
+import { META_ATTRIBUTION_REASONS as reasons, type MetaAttributionReason as Reason, type MetaAdAttribution, type MetaAdCounts, type MetaAdRow } from "./meta-ad-attribution-contract";
 
 type Row = Record<string, unknown>;
 export type MetaAttributionVisit = {
@@ -7,23 +8,6 @@ export type MetaAttributionVisit = {
   provider: string;
   operatingSystemCode: string;
   actionDetails: Row[];
-};
-export type MetaAdCounts = { visits: number; started: number; timeSelected: number; created: number };
-export type MetaAdRow = { label: string; rawVisits: number; total: MetaAdCounts };
-const reasons = {
-  missing: "Chybějící reklamní ID",
-  macro: "Nerozbalené makro ID",
-  incomplete: "Neúplná nebo neplatná ID / medium",
-  unknown: "Reklama mimo ověřený registr",
-  mismatch: "Nesoulad reklamy, sestavy a kampaně",
-} as const;
-type Reason = keyof typeof reasons;
-export type MetaAdAttribution = {
-  coverage: { rawVisits: number; filteredVisits: number; assignedRaw: number; assignedFiltered: number };
-  campaigns: MetaAdRow[];
-  adsets: MetaAdRow[];
-  ads: MetaAdRow[];
-  unassigned: Array<MetaAdRow & { reason: Reason }>;
 };
 type Resolution = { kind: "assigned"; ad: MetaAd } | { kind: "unassigned"; reason: Reason } | { kind: "outside" };
 
@@ -80,7 +64,10 @@ function addRow(map: Map<string, MetaAdRow>, key: string, label: string, exclude
   map.set(key, row);
 }
 
-export function summarizeMetaAdAttribution(visits: readonly MetaAttributionVisit[]): MetaAdAttribution {
+export function summarizeMetaAdAttribution(
+  visits: readonly MetaAttributionVisit[],
+  getSignals: (visit: MetaAttributionVisit) => { started: boolean; time: boolean; created: boolean },
+): MetaAdAttribution {
   const campaigns = new Map<string, MetaAdRow>();
   const adsets = new Map<string, MetaAdRow>();
   const ads = new Map<string, MetaAdRow>();
@@ -90,12 +77,7 @@ export function summarizeMetaAdAttribution(visits: readonly MetaAttributionVisit
     const resolution = resolveMetaAd(visit);
     if (resolution.kind === "outside") continue;
     const excluded = visit.provider === "Facebook, Inc." && visit.operatingSystemCode === "LIN";
-    // Same visit-based independent signals; never count repeated events twice.
-    const action = (name: string) => visit.actionDetails.some(row => row.type === "event" && row.eventCategory === "Rezervace" &&
-      (row.eventAction === name || row.eventAction === "Rezervace / " + name));
-    const started = action("Rezervace zahájena");
-    const time = action("Čas vybrán");
-    const created = action("Vytvořena");
+    const { started, time, created } = getSignals(visit);
     coverage.rawVisits++;
     if (!excluded) coverage.filteredVisits++;
     if (resolution.kind === "assigned") {
@@ -120,28 +102,3 @@ export function summarizeMetaAdAttribution(visits: readonly MetaAttributionVisit
   };
 }
 
-export function isMetaAdAttribution(value: unknown): value is MetaAdAttribution {
-  const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-  const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
-  if (!record(value) || !record(value.coverage)) return false;
-  const { rawVisits, filteredVisits, assignedRaw, assignedFiltered } = value.coverage;
-  if (!count(rawVisits) || !count(filteredVisits) || !count(assignedRaw) || !count(assignedFiltered) ||
-      filteredVisits > rawVisits || assignedRaw > rawVisits || assignedFiltered > filteredVisits ||
-      assignedFiltered > assignedRaw || rawVisits - assignedRaw < filteredVisits - assignedFiltered) return false;
-  const row = (v: unknown): v is MetaAdRow => {
-    if (!record(v) || typeof v.label !== "string" || !count(v.rawVisits) || !record(v.total)) return false;
-    const { visits, started, timeSelected, created } = v.total;
-    return count(visits) && count(started) && count(timeSelected) && count(created) &&
-      visits <= v.rawVisits && started <= visits && timeSelected <= visits && created <= visits;
-  };
-  function validRows(v: unknown, raw: number, filtered: number) {
-    return Array.isArray(v) && v.every(row) && new Set(v.map(r => r.label)).size === v.length &&
-      v.reduce((sum, r) => sum + r.rawVisits, 0) === raw && v.reduce((sum, r) => sum + r.total.visits, 0) === filtered;
-  }
-  return validRows(value.campaigns, assignedRaw, assignedFiltered) &&
-    validRows(value.adsets, assignedRaw, assignedFiltered) &&
-    validRows(value.ads, assignedRaw, assignedFiltered) &&
-    validRows(value.unassigned, rawVisits - assignedRaw, filteredVisits - assignedFiltered) &&
-    Array.isArray(value.unassigned) && value.unassigned.every(r => Object.prototype.hasOwnProperty.call(reasons, r.reason) && r.label === reasons[r.reason as Reason]) &&
-    new Set(value.unassigned.map(r => r.reason)).size === value.unassigned.length;
-}
