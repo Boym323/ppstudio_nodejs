@@ -49,6 +49,7 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = typeof input === "string" ? input : input.toString();
     const url = new URL(rawUrl);
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     assert.equal(url.searchParams.has("token_auth"), false);
     assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "synthetic-test-token");
     assert.equal(init?.method, "POST");
@@ -121,6 +122,12 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
     }
 
     if (method === "Events.getNameFromActionId") {
+      if (url.searchParams.get("idSubtable") === "28") {
+        assert.equal(url.searchParams.get("filter_offset"), "0");
+        assert.ok(eventReportScope);
+        for (const [key, value] of Object.entries(eventReportScope)) assert.equal(url.searchParams.get(key), value);
+        return Response.json([visibleName]);
+      }
       assert.equal(url.searchParams.get("idSubtable"), "27");
       assert.equal(url.searchParams.get("filter_limit"), "100");
       assert.equal(url.searchParams.get("filter_offset"), "100");
@@ -261,6 +268,10 @@ test("getDashboardAnalytics odděluje pageviewy a počítá události z návšt�
   const emptyBreakdown = await getDashboardAnalytics();
   assert.equal(emptyBreakdown.availabilityDiagnostics.coverageStatus, "active");
   assert.equal(emptyBreakdown.availabilityDiagnostics.services?.find((row) => row.service === "skin-balance")?.visibleEvents, 0);
+  visibleBreakdown = { nb_events: 1, idsubdatatable: 28 };
+  const lazyBreakdown = await getDashboardAnalytics();
+  assert.equal(lazyBreakdown.availabilityDiagnostics.coverageStatus, "active");
+  assert.equal(lazyBreakdown.availabilityDiagnostics.services?.find(row => row.service === "skin-balance")?.visibleEvents, 1);
   visibleBreakdown = { nb_events: 1, subtable: [visibleName] };
 
   segmentAvailable = false;
@@ -298,6 +309,7 @@ test("všechny reporty dashboardu včetně dalších stránek používají datum
   const requests: URL[] = [];
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     requests.push(url);
     const action = url.searchParams.get("method");
     if (action === "VisitsSummary.get") {
@@ -338,6 +350,7 @@ test("všechny reporty dashboardu včetně dalších stránek používají datum
 test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes Matomo", async () => {
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     const method = url.searchParams.get("method");
     const withGoal = method?.startsWith("Referrers.") || method === "Goals.get";
 
@@ -408,6 +421,7 @@ test("getDashboardAnalytics rozlišuje zdroje a ověřuje jejich konverze přes 
 test("platné nuly zůstávají dostupné a výpadek detailu zachová souhrn referrerů", async () => {
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ nb_visits: 0 });
     if (method === "VisitsSummary.get") return Response.json({ nb_visits: 0 });
@@ -432,6 +446,7 @@ test("platné nuly zůstávají dostupné a výpadek detailu zachová souhrn ref
 test("neplatná a chybějící návštěvnost není zobrazena jako nula a health ověřuje payload", async () => {
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ nb_visits: 0 });
     if (method === "VisitsSummary.get") return Response.json({ nb_visits: "not-a-number" });
@@ -469,6 +484,7 @@ test("pomalé hlavičky a tělo Live reportu sdílejí limit diagnostiky a zacho
   let liveAborted = false;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get") {
       const segment = getEventSegment(url);
@@ -540,6 +556,7 @@ test("health Matoma označí HTTP autentizační chybu jako blocked", async () =
 test("chybné JSON a nevalidní referrery jsou nedostupné a nevyrobí pořadí zdrojů", async () => {
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ value: 0 });
     if (method === "VisitsSummary.get") return new Response("{broken", { status: 200 });
@@ -560,6 +577,7 @@ test("chybné JSON a nevalidní referrery jsou nedostupné a nevyrobí pořadí 
 test("výpadek souhrnného reportu zdrojů zachová nezávislé návštěvy a konverze", async () => {
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     const method = url.searchParams.get("method");
     if (method === "VisitsSummary.get" && getEventSegment(url) !== null) return Response.json({ nb_visits: 0 });
     if (method === "VisitsSummary.get") return Response.json({ nb_visits: 9 });
@@ -586,6 +604,7 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
   const action = (eventAction: string) => ({ type: "event", eventCategory: "Rezervace", eventAction });
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     assert.equal(url.searchParams.has("token_auth"), false);
     assert.equal(init?.method, "POST");
     assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "synthetic-test-token");
@@ -625,6 +644,7 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
 
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 2 });
     return Response.json([
       { idVisit: 1, lastActionTimestamp: getTodayVisitTimestamp(), actionDetails: [action("Diagnostika výběru termínu aktivní")] },
@@ -635,6 +655,7 @@ test("diagnostika používá stránkované Live návštěvy, deduplikuje průnik
 
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 0 });
     assert.fail("Historické neměřené období nemá volat Live API");
   }) as typeof fetch;
@@ -645,6 +666,7 @@ test("diagnostika označí příliš velký nebo nedostupný Live soubor jako ne
   const { fetchAvailabilityVisitCounts } = await import("./matomo");
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     return url.searchParams.get("method") === "VisitsSummary.get"
       ? Response.json({ nb_visits: 401 })
       : Response.json([]);
@@ -653,6 +675,7 @@ test("diagnostika označí příliš velký nebo nedostupný Live soubor jako ne
 
   global.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
     return url.searchParams.get("method") === "VisitsSummary.get"
       ? Response.json({ nb_visits: 1 })
       : new Response("upstream failure", { status: 503 });
@@ -671,6 +694,7 @@ test("diagnostika z Live API vybírá pražský den podle poslední akce v zimě
     const timestamp = (iso: string) => Date.parse(iso) / 1_000;
     global.fetch = (async (input: RequestInfo | URL) => {
       const url = new URL(input.toString());
+      if (!url.searchParams.has("segment")) { assert.equal(url.searchParams.get("method"), "VisitsSummary.get"); return Response.json(null); }
       assert.equal(url.searchParams.get("date"), today);
       if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ nb_visits: 2 });
       return Response.json([
@@ -699,4 +723,52 @@ test("diagnostika z Live API vybírá pražský den podle poslední akce v zimě
     assert.equal(result.timeSelected, 1);
     assert.equal(result.dateAndTime, 1);
   }
+});
+
+
+test("marketing diagnostics retain raw campaigns, flag placeholders and correlate same-service ordered CTAs", async () => {
+  const { fetchMarketingDiagnostics } = await import("./matomo");
+  const date = getTodayInPrague();
+  const stamp = getTodayVisitTimestamp();
+  const event = (eventCategory: string, eventAction: string, eventName: string) => ({ type: "event", eventCategory, eventAction, eventName });
+  const click = event("CTA", "Rezervace klik", "service_detail | hero | skin-balance");
+  const detail = event("CTA", "Detail služby klik", "sluzby | karta | skin-balance");
+  const time = event("Rezervace", "Čas vybrán", "2027-01-06 | 16:00–17:00 | skin-balance | 60min");
+  const success = event("Rezervace", "Vytvořena", "skin-balance");
+  const fixture = [
+    { idVisit: 1, lastActionTimestamp: stamp, provider: "Facebook, Inc.", operatingSystemCode: "LIN", referrerType: "campaign", referrerName: "skin_balance", actionDetails: [
+      { type: "action", url: "https://ppstudio.cz/rezervace?mtm_source=%7B%7Bsite_source_name%7D%7D&mtm_content=%7B%7Bplacement" }, click, time, success,
+    ] },
+    { idVisit: 2, lastActionTimestamp: stamp, provider: "Facebook, Inc.", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "skin_balance", actionDetails: [
+      { type: "action", url: "https://ppstudio.cz/sluzby/skin-balance?mtm_source=ig" }, detail, click, click, time, success,
+    ] },
+    { idVisit: 3, lastActionTimestamp: stamp, provider: "Vodafone", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "skin_balance", actionDetails: [
+      { type: "action", url: "https://ppstudio.cz/rezervace?mtm_source=fb" }, success, click, event("Rezervace", "Čas vybrán", "2027-01-06 | 16:00–17:00 | skin-ritual | 60min"),
+    ] },
+  ];
+  let rows = fixture;
+  global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input.toString());
+    assert.equal(url.searchParams.has("segment"), false);
+    assert.equal(url.searchParams.get("date"), date);
+    assert.equal(init?.method, "POST");
+    if (url.searchParams.get("method") === "VisitsSummary.get") return Response.json({ value: 3 });
+    assert.equal(url.searchParams.get("method"), "Live.getLastVisitsDetails");
+    return Response.json(rows);
+  }) as typeof fetch;
+  const report = () => fetchMarketingDiagnostics(date, Promise.resolve({ nb_visits: 2 }), Date.now() + 4500);
+  const result = await report();
+  assert.equal(result.rawVisits, 3);
+  assert.equal(result.excludedVisits, 1);
+  assert.deepEqual(result.details?.campaigns, [{ label: "skin_balance", rawVisits: 3, filteredVisits: 2, unresolvedVisits: 1,
+    direct: { visits: 1, timeSelected: 1, created: 1 }, detail: { visits: 1, timeSelected: 1, created: 1 } }]);
+  assert.deepEqual(result.details?.tags.find(t => t.key === "mtm_source"), { key: "mtm_source", visits: 3, unresolved: 1 });
+  assert.deepEqual(result.details?.ctas, [{ label: "service_detail | hero | skin-balance", visits: 2, timeSelected: 1, created: 1 }]);
+  assert.deepEqual(result.details?.detailClicks, [{ label: "sluzby | karta | skin-balance", visits: 1, reservationClicked: 1 }]);
+  assert.equal(JSON.stringify(result).includes("https://"), false);
+  assert.equal((await fetchMarketingDiagnostics(date, Promise.resolve({ nb_visits: 3 }), Date.now() + 4500)).details, null);
+  rows = fixture.slice(0, 2);
+  assert.deepEqual(await report(), { rawVisits: 3, excludedVisits: null, details: null });
+  rows = [fixture[0], fixture[0], fixture[2]];
+  assert.deepEqual(await report(), { rawVisits: 3, excludedVisits: null, details: null });
 });
