@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+- Veřejné měření zachovává vymezená číselná ID kampaní, sad a reklam Meta v označených paid_social odkazech; běžná ochrana osobních údajů zůstává zachována.
+
 - Marketingový přehled započítává výsledky kampaní i při vstupu přes katalog, homepage či jinou stránku, zobrazuje zahájení a výběr času podle zdrojů a odlišuje validované webové domény. Neznámé názvy kampaní se v administraci nezobrazují jednotlivě.
 
 - Marketingová diagnostika v administraci zobrazuje celkové a filtrované návštěvy, podezřelé návštěvy Meta/Linux, kampaně a zdroje, výskyt MTM parametrů a nerozbalených maker i návaznost prokliků na stejnou službu. Přidává měření detailu služby z katalogu, homepage a voucherů; rozpad Events podporuje i líně načítané podtabulky.
