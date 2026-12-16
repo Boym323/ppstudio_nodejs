@@ -166,7 +166,16 @@ export function shouldInitializeMatomoTracking(
   return !options?.disabled && shouldInitializeMatomo(pathname) && isSafeAnalyticsContext(pathname, searchParams);
 }
 
+// The shared default is strict; only Matomo opts into its own Meta identifiers.
+export function buildSafeAnalyticsPath(pathname: string, searchParams?: SearchParamsLike | null) {
+  return buildSafeTrackingPath(pathname, searchParams, false);
+}
+
 export function buildSafeMatomoPath(pathname: string, searchParams?: SearchParamsLike | null) {
+  return buildSafeTrackingPath(pathname, searchParams, true);
+}
+
+function buildSafeTrackingPath(pathname: string, searchParams: SearchParamsLike | null | undefined, allowMatomoMetaIds: boolean) {
   if (pathname.startsWith("/rezervace/sprava/")) return "/rezervace/sprava/[token]";
   if (pathname.startsWith("/rezervace/storno/")) return "/rezervace/storno/[token]";
   if (pathname.startsWith("/rezervace/akce/")) return "/rezervace/akce/[intent]/[token]";
@@ -195,7 +204,7 @@ export function buildSafeMatomoPath(pathname: string, searchParams?: SearchParam
     if (sensitiveKeys.test(key)) return;
     const macro = metaIdMacros.get(key);
     if (macro !== undefined) {
-      if (paidSocial && mediumCount === 1 && metaKeyCounts.get(key) === 1 &&
+      if (allowMatomoMetaIds && paidSocial && mediumCount === 1 && metaKeyCounts.get(key) === 1 &&
           (/^120[0-9]{15}$/.test(value) || value === macro)) safeSearchParams.set(key, value);
       return;
     }
