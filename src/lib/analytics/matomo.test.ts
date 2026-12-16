@@ -854,3 +854,26 @@ test("historická marketingová analytika používá pouze agregace a shodný ra
   assert.equal(seen.size, 30);
   assert.deepEqual(report.campaigns, [{ label: "ppstudio_meta_skin_balance", rawVisits: 20, filteredVisits: 18, started: 7, timeSelected: 5, created: 2 }]);
 });
+
+
+test("historický report po neplatném souhrnu neodesílá žádný rozpad", async () => {
+  const { collectMarketingPeriod } = await import("./matomo");
+  const { getMarketingPeriodRange } = await import("./marketing-period");
+  const range = getMarketingPeriodRange("2026-12-16", 7);
+  for (const invalid of ["http503", "invalid", "inconsistent"] as const) {
+    const methods: string[] = [];
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input.toString());
+      methods.push(url.searchParams.get("method") ?? "");
+      const segment = url.searchParams.get("segment");
+      if (segment === trafficSegment) {
+        if (invalid === "http503") return new Response(null, { status: 503 });
+        if (invalid === "invalid") return Response.json({ value: "invalid" });
+        return Response.json({ value: 21 });
+      }
+      return Response.json({ value: segment === null ? 20 : 2 });
+    }) as typeof fetch;
+    assert.deepEqual(await collectMarketingPeriod(range), { ...range, status: "error", totals: null, campaigns: null, sources: null });
+    assert.deepEqual(methods, Array(5).fill("VisitsSummary.get"));
+  }
+});
