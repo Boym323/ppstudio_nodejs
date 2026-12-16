@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import type { MarketingDiagnostics } from "@/lib/analytics/marketing-diagnostics";
+import { isMetaAdAttribution, type MetaAdAttribution } from "@/lib/analytics/meta-ad-attribution-contract";
 
 export type AnalyticsDashboardData = {
   reportingStatus: "ok" | "partial" | "disabled" | "blocked" | "error";
@@ -82,6 +83,7 @@ function isMarketingDiagnostics(value: unknown): value is MarketingDiagnostics {
   if (details === null) return true;
   const counts = (v: unknown) => fields(v, ["visits", "started", "timeSelected", "created"]);
   return row(details)
+    && (details.metaAds === undefined || isMetaAdAttribution(details.metaAds))
     && Array.isArray(details.campaigns) && details.campaigns.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits","unresolvedVisits"]) && counts(c.total) && counts(c.direct) && counts(c.detail) && counts(c.other))
     && Array.isArray(details.sources) && details.sources.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits"]) && counts(c.total))
     && Array.isArray(details.detailClicks) && details.detailClicks.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","reservationClicked"]))
@@ -478,6 +480,7 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
           <p className="text-xs font-medium text-white">Výsledky kampaní – všechny vstupní stránky</p>
           <p className="text-xs text-white/60">Návštěvy po filtraci / zahájení / výběr času / vytvoření. Jde o nezávislé počty návštěv s událostí, nikoliv sekvenční funnel. Starší zahájení zahrnuje i pasivní předvyplnění.</p>
           <MarketingTable rows={data.details.campaigns.map(c => ({ label: c.label, rawVisits: c.rawVisits, total: c.total }))} />
+          <MetaAdsOverview data={data.details.metaAds} />
           <p className="text-xs font-medium text-white">Výsledky zdrojů</p>
           <MarketingTable rows={data.details.sources} />
           <p className="text-xs text-white/60">Kampaně: všechny / po filtraci / s nerozbalenou MTM značkou. Cesty: návštěvy / zahájení / výběr času / vytvoření rezervace po filtraci. Neznámé názvy kampaní jsou skryty pouze v tomto přehledu; úplné názvy jsou v Matomu.</p>
@@ -500,6 +503,34 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
         </>
       )}
     </div>
+  );
+}
+
+function MetaAdsOverview({ data }: { data?: MetaAdAttribution }) {
+  if (!data) return null;
+  const { rawVisits, filteredVisits, assignedRaw, assignedFiltered } = data.coverage;
+  return (
+    <details className="rounded-lg border border-white/8 p-2" open>
+      <summary className="cursor-pointer text-xs font-medium text-white">Meta – reklamní sestavy a reklamy (dnes)</summary>
+      <div className="mt-2 space-y-3">
+        <p className="text-xs text-white/60">Kandidátní návštěvy podle první zaznamenané URL nebo známého názvu MTM kampaně. Přiřazení vyžaduje úplnou trojici ID z ověřeného registru; nejde o důkaz autentického prokliku ani atribuci Meta Ads.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <AnalyticsMetric label="celkem / po filtraci" value={formatNumber(rawVisits) + " / " + formatNumber(filteredVisits)} />
+          <AnalyticsMetric label="přiřazeno celkem / po filtraci" value={formatNumber(assignedRaw) + " / " + formatNumber(assignedFiltered)} />
+        </div>
+        <p className="text-xs text-white/72">Bez přiřazení po filtraci: {formatNumber(filteredVisits - assignedFiltered)}. Pokrytí: {filteredVisits > 0 ? formatPercent(100 * assignedFiltered / filteredVisits) : "—"}</p>
+        {rawVisits > 0 && assignedRaw === 0 ? <p className="text-xs text-amber-100/80">Žádnou návštěvu zatím nelze spolehlivě spojit s konkrétní reklamou. Neznamená to nulový zájem o reklamy.</p> : null}
+        <p className="text-xs font-medium text-white">Ověřené kampaně podle ID</p>
+        <MarketingTable rows={data.campaigns} />
+        <p className="text-xs font-medium text-white">Ověřené reklamní sestavy</p>
+        <MarketingTable rows={data.adsets} />
+        <p className="text-xs font-medium text-white">Ověřené reklamy</p>
+        <MarketingTable rows={data.ads} />
+        <p className="text-xs font-medium text-white">Nepřiřazené návštěvy podle důvodu</p>
+        <MarketingTable rows={data.unassigned} />
+        <p className="text-xs text-white/52">Úrovně kampaně, sestavy a reklamy popisují stejné návštěvy, nesčítají se. Kroky rezervace jsou nezávislé návštěvní metriky. Staré či zkrácené URL a dosud nezařazené reklamy zůstávají bez přiřazení. Přehled neobsahuje náklady ani konverze připisované platformou Meta.</p>
+      </div>
+    </details>
   );
 }
 
