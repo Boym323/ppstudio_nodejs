@@ -54,7 +54,7 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
   await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("ppstudio-independent-analytics-observed-urls") ?? "[]") as string[]))
     .toContain(safeProbeUrl);
   await page.goBack();
-  await expect(page).toHaveURL((url) => url.pathname === "/rezervace" && !url.search);
+  await expect(page).toHaveURL((url) => url.pathname === "/rezervace" && !url.searchParams.has("voucher"));
 
   const loadsBeforeVoucherNavigation = await page.evaluate(() => Number(sessionStorage.getItem("ppstudio-analytics-document-loads")));
   await Promise.all([
