@@ -24,7 +24,7 @@ const APPROVED_CAMPAIGNS = new Set([
   "spicule_exosome", "homepage", "ig", "sadova2",
 ]);
 const HIDDEN = "Ostatní / skryto";
-const safeCampaign = (value: string) => APPROVED_CAMPAIGNS.has(value) ? value : HIDDEN;
+export const safeCampaign = (value: string) => APPROVED_CAMPAIGNS.has(value) ? value : HIDDEN;
 const PUBLIC_NETWORK_NAMES = new Set(["facebook", "instagram", "google", "bing", "seznam", "duckduckgo", "yahoo", "youtube", "tiktok", "pinterest", "linkedin", "threads", "x", "twitter", "ecosia", "brave"]);
 function safeWebsite(value: string) {
   // Matomo website labels are hosts. Reject paths, credentials, IPs, ports and local names.
@@ -33,7 +33,7 @@ function safeWebsite(value: string) {
     || /(?:^|\.)(?:localhost|local|internal|lan|home|invalid|test)$/.test(host)) return HIDDEN;
   return host;
 }
-function sourceName(type: string, value: string) {
+export function sourceName(type: string, value: string) {
   if (type === "campaign") return safeCampaign(value);
   if (type === "website") return safeWebsite(value);
   if (["social", "socialnetwork", "search", "searchengine"].includes(type)) {
