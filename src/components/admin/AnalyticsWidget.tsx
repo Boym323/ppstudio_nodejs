@@ -347,6 +347,12 @@ export function AnalyticsWidget({
                 {state.data.reportingMessage || "Některé údaje o rezervacích mohou být neúplné."}
               </div>
             ) : null}
+            {state.data.marketingDiagnostics && (
+              <div className="grid grid-cols-2 gap-2">
+                <AnalyticsMetric label="celkem v Matomu" value={state.data.marketingDiagnostics.rawVisits === null ? "Nedostupné" : formatNumber(state.data.marketingDiagnostics.rawVisits)} />
+                <AnalyticsMetric label="vyloučené" value={state.data.marketingDiagnostics.excludedVisits === null ? "Nedostupné" : formatNumber(state.data.marketingDiagnostics.excludedVisits)} />
+              </div>
+            )}
             <p className="text-xs leading-5 text-white/52">Přehled vylučuje podezřelé návštěvy ze sítě Facebook, Inc. s Linuxem. Jde o odhad, nikoli spolehlivou identifikaci robotů; úplná data zůstávají v Matomu.</p>
             <div className="grid grid-cols-3 gap-2">
               <AnalyticsMetric label="po filtraci" value={getAnalyticsMetricDisplay(state.data.visits, state.data.visitsAvailable !== false)} />
@@ -466,8 +472,6 @@ function MarketingOverview({ data }: { data?: MarketingDiagnostics }) {
   return (
     <div className="space-y-2 rounded-lg border border-white/8 bg-black/18 p-3">
       <p className="text-sm font-medium text-white">Marketingová diagnostika</p>
-      <AnalyticsRow label="Všechny návštěvy Matomo" value={data.rawVisits} />
-      <AnalyticsRow label="Podezřelé návštěvy (Meta/Linux)" value={data.excludedVisits} />
       {data.details === null ? <p className="text-xs text-white/60">Úplnost podrobné diagnostiky nebylo možné ověřit.</p> : (
         <>
           <p className="text-xs font-medium text-white">Zdroje (všechny / po filtraci)</p>
