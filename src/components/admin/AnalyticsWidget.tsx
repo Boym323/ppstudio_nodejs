@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { MarketingDiagnostics } from "@/lib/analytics/marketing-diagnostics";
 import { isMetaAdAttribution, type MetaAdAttribution } from "@/lib/analytics/meta-ad-attribution-contract";
+import { isMarketingPeriodReport, type MarketingPeriodDays, type MarketingPeriodReport, type MarketingPeriodRow } from "@/lib/analytics/marketing-period";
 
 export type AnalyticsDashboardData = {
   reportingStatus: "ok" | "partial" | "disabled" | "blocked" | "error";
@@ -466,6 +467,7 @@ export function AnalyticsWidget({
           </div>
         )
       ) : null}
+      {enabled ? <div className="mt-3"><MarketingPeriodOverview /></div> : null}
     </section>
   );
 }
@@ -534,17 +536,93 @@ function MetaAdsOverview({ data }: { data?: MetaAdAttribution }) {
   );
 }
 
-function MarketingTable({ rows }: { rows: Array<{ label: string; rawVisits: number; total: { visits: number; started: number; timeSelected: number; created: number } }> }) {
+function MarketingTable({ rows, showRate = false }: { rows: Array<{ label: string; rawVisits: number; total: { visits: number; started: number; timeSelected: number; created: number } }>; showRate?: boolean }) {
   if (rows.length === 0) return <p className="text-xs text-white/60">Zatím bez návštěv.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs text-white/72">
-        <thead><tr className="border-b border-white/10"><th scope="col" className="p-1">Zdroj</th><th scope="col" className="p-1">Celkem</th><th scope="col" className="p-1">Po filtraci</th><th scope="col" className="p-1">Zahájeno</th><th scope="col" className="p-1">Čas</th><th scope="col" className="p-1">Vytvořeno</th></tr></thead>
+        <thead><tr className="border-b border-white/10"><th scope="col" className="p-1">Zdroj</th><th scope="col" className="p-1">Celkem</th><th scope="col" className="p-1">Po filtraci</th><th scope="col" className="p-1">Zahájeno</th><th scope="col" className="p-1">Čas</th><th scope="col" className="p-1">Vytvořeno</th>{showRate ? <th scope="col" className="p-1">Podíl vytvoření</th> : null}</tr></thead>
         <tbody>{rows.map(row => (
-          <tr key={row.label} className="border-b border-white/8"><th scope="row" className="p-1 font-normal break-all">{row.label}</th><td className="p-1 tabular-nums">{row.rawVisits}</td><td className="p-1 tabular-nums">{row.total.visits}</td><td className="p-1 tabular-nums">{row.total.started}</td><td className="p-1 tabular-nums">{row.total.timeSelected}</td><td className="p-1 tabular-nums">{row.total.created}</td></tr>
+          <tr key={row.label} className="border-b border-white/8"><th scope="row" className="p-1 font-normal break-all">{row.label}</th><td className="p-1 tabular-nums">{row.rawVisits}</td><td className="p-1 tabular-nums">{row.total.visits}</td><td className="p-1 tabular-nums">{row.total.started}</td><td className="p-1 tabular-nums">{row.total.timeSelected}</td><td className="p-1 tabular-nums">{row.total.created}</td>{showRate ? <td className="p-1 tabular-nums whitespace-nowrap">{row.total.visits > 0 ? formatPercent(100 * row.total.created / row.total.visits) : "—"}</td> : null}</tr>
         ))}</tbody>
       </table>
     </div>
+  );
+}
+
+function MarketingPeriodOverview() {
+  const [period, setPeriod] = useState<MarketingPeriodDays | null>(null);
+  const [report, setReport] = useState<MarketingPeriodReport | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (period === null) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/api/admin/analytics/marketing?days=" + period, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Marketing report unavailable");
+        const payload: unknown = await response.json();
+        if (!isMarketingPeriodReport(payload) || payload.days !== period) throw new Error("Invalid marketing report");
+        if (!controller.signal.aborted) setReport(payload);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [period, attempt]);
+
+  function select(days: MarketingPeriodDays) {
+    setReport(null);
+    setFailed(false);
+    setPeriod(days);
+    setAttempt(value => value + 1);
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-white/8 bg-black/18 p-3">
+      <p className="text-sm font-medium text-white">Marketing za delší období</p>
+      <p className="text-xs text-white/60">Celé ukončené dny v českém čase; dnešek zůstává v denní diagnostice výše. Načítá se až po výběru období.</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Období marketingového přehledu">
+        {([7, 30] as const).map(days => (
+          <button key={days} type="button" aria-pressed={period === days} disabled={period !== null && !report && !failed} onClick={() => select(days)}
+            className={cn("rounded-lg border border-white/15 px-3 py-2 text-sm text-white/75 disabled:opacity-50", period === days && "border-[var(--color-accent-soft)] bg-white/10 text-white")}>
+            {days} dní
+          </button>
+        ))}
+      </div>
+      {period !== null && !report && !failed ? <p role="status" className="text-xs text-white/60">Načítání marketingového přehledu…</p> : null}
+      {failed || report?.status === "error" ? <p role="status" className="text-xs text-amber-100/80">Historická data nejsou dostupná. Období lze vybrat znovu.</p> : null}
+      {report && report.status !== "error" && report.totals ? (
+        <div className="space-y-3">
+          <p className="text-xs text-white/70">{report.startDate} – {report.endDate} (včetně)</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <AnalyticsMetric label="celkem" value={formatNumber(report.totals.rawVisits)} />
+            <AnalyticsMetric label="po filtraci" value={formatNumber(report.totals.filteredVisits)} />
+            <AnalyticsMetric label="vyloučené" value={formatNumber(report.totals.rawVisits - report.totals.filteredVisits)} />
+            <AnalyticsMetric label="zahájeno" value={formatNumber(report.totals.started)} />
+            <AnalyticsMetric label="výběr času" value={formatNumber(report.totals.timeSelected)} />
+            <AnalyticsMetric label="vytvořeno" value={formatNumber(report.totals.created)} />
+          </div>
+          <p className="text-xs text-white/70">Podíl návštěv s vytvořením: {report.totals.filteredVisits > 0 ? formatPercent(100 * report.totals.created / report.totals.filteredVisits) : "—"}</p>
+          <p className="text-xs text-white/60">Počty návštěv s událostí po filtraci, nikoliv počty osob nebo dokončených rezervací. Nejde o sekvenční funnel. Historické zahájení může zahrnovat pasivní předvyplnění služby.</p>
+          {report.status === "partial" ? <p role="status" className="text-xs text-amber-100/80">Některé rozpady se nepodařilo ověřit; nejsou nahrazeny nulami.</p> : null}
+          <p className="text-xs font-medium text-white">Kampaně – všechny vstupní stránky</p>
+          {report.campaigns === null ? <p className="text-xs text-white/60">Rozpad kampaní nedostupný.</p> : <MarketingPeriodTable rows={report.campaigns} />}
+          <p className="text-xs font-medium text-white">Zdroje návštěvnosti</p>
+          {report.sources === null ? <p className="text-xs text-white/60">Rozpad zdrojů nedostupný.</p> : <MarketingPeriodTable rows={report.sources} />}
+          <p className="text-xs text-white/52">Kampaně bez schváleného názvu jsou seskupeny. Technická kontrola MTM a prokliků zůstává v denním přehledu; úplná data jsou v Matomu.</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function MarketingPeriodTable({ rows }: { rows: MarketingPeriodRow[] }) {
+  return (
+    <MarketingTable showRate rows={rows.map(row => ({ label: row.label, rawVisits: row.rawVisits, total: { visits: row.filteredVisits, started: row.started, timeSelected: row.timeSelected, created: row.created } }))} />
   );
 }
 

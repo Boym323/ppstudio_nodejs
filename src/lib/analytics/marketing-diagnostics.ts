@@ -1,6 +1,7 @@
 // Only aggregate, non-personal marketing diagnostics leave the reporting layer.
 import { summarizeMetaAdAttribution } from "./meta-ad-attribution";
 import type { MetaAdAttribution } from "./meta-ad-attribution-contract";
+import { safeCampaign, sourceName } from "./marketing-labels";
 export const MTM_KEYS = ["mtm_campaign", "mtm_source", "mtm_medium", "mtm_content", "mtm_placement", "mtm_cid", "mtm_adset", "mtm_ad"] as const;
 type Counts = { visits: number; started: number; timeSelected: number; created: number };
 export type MarketingDiagnostics = {
@@ -19,32 +20,6 @@ type Row = Record<string, unknown>;
 export type MarketingVisit = { provider: string; operatingSystemCode: string; referrerType: string; referrerName: string; actionDetails: Row[] };
 const counts = (): Counts => ({ visits: 0, started: 0, timeSelected: 0, created: 0 });
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-// Explicitly maintained public marketing identifiers, not a syntax-based PII filter.
-// Add new approved campaign identifiers here; unknown values remain in Matomo only.
-const APPROVED_CAMPAIGNS = new Set([
-  "ppstudio_meta_skin_balance", "ppstudio_meta_vouchery", "ppstudio_meta_vanocni_studio",
-  "ppstudio_meta_interier", "ppstudio_meta_osetreni", "ppstudio_meta_reel_ellen",
-  "spicule_exosome", "homepage", "ig", "sadova2",
-]);
-const HIDDEN = "Ostatní / skryto";
-const safeCampaign = (value: string) => APPROVED_CAMPAIGNS.has(value) ? value : HIDDEN;
-const PUBLIC_NETWORK_NAMES = new Set(["facebook", "instagram", "google", "bing", "seznam", "duckduckgo", "yahoo", "youtube", "tiktok", "pinterest", "linkedin", "threads", "x", "twitter", "ecosia", "brave"]);
-function safeWebsite(value: string) {
-  // Matomo website labels are hosts. Reject paths, credentials, IPs, ports and local names.
-  const host = value.trim().toLowerCase().replace(/\.$/, "");
-  if (host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)
-    || /(?:^|\.)(?:localhost|local|internal|lan|home|invalid|test)$/.test(host)) return HIDDEN;
-  return host;
-}
-function sourceName(type: string, value: string) {
-  if (type === "campaign") return safeCampaign(value);
-  if (type === "website") return safeWebsite(value);
-  if (["social", "socialnetwork", "search", "searchengine"].includes(type)) {
-    const name = value.trim().toLowerCase();
-    return PUBLIC_NETWORK_NAMES.has(name) ? name : HIDDEN;
-  }
-  return HIDDEN;
-}
 function addVisit(count: Counts, started: boolean, time: boolean, created: boolean) {
   count.visits++;
   if (started) count.started++;

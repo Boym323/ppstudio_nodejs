@@ -807,3 +807,73 @@ test("marketing diagnostics suppress unapproved campaigns and retain all entry p
   assert.deepEqual(result.details?.sources.find(c => c.label === "website / beta.example")?.total, { visits: 1, started: 1, timeSelected: 1, created: 0 });
   assert.equal(result.details?.sources.find(c => c.label === "website / Ostatní / skryto")?.rawVisits, 2);
 });
+
+
+test("historická marketingová analytika používá pouze agregace a shodný range a kohorty", async () => {
+  const { collectMarketingPeriod } = await import("./matomo");
+  const { getMarketingPeriodRange } = await import("./marketing-period");
+  const range = getMarketingPeriodRange("2026-12-16", 30);
+  const seen = new Set<string>();
+  const metricCounts = new Map<string | null, number>([[null, 20], [trafficSegment, 18]]);
+  for (const [action, visits] of [["Rezervace zahájena", 7], ["Čas vybrán", 5], ["Vytvořena", 2]] as const) {
+    metricCounts.set(trafficSegment + ";eventCategory==Rezervace;eventAction==" + encodeURIComponent("Rezervace / " + action) + ",eventAction==" + encodeURIComponent(action), visits);
+  }
+  global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input.toString());
+    const method = url.searchParams.get("method");
+    const segment = url.searchParams.get("segment");
+    assert.equal(url.searchParams.get("period"), "range");
+    assert.equal(url.searchParams.get("date"), "2026-11-16,2026-12-15");
+    assert.equal(url.searchParams.get("filter_limit"), "-1");
+    assert.equal(url.searchParams.get("flat"), "0");
+    assert.equal(url.searchParams.has("token_auth"), false);
+    assert.equal(new URLSearchParams(String(init?.body)).get("token_auth"), "synthetic-test-token");
+    assert.equal(init?.method, "POST");
+    assert.ok(metricCounts.has(segment));
+    const key = method + ":" + segment;
+    assert.equal(seen.has(key), false);
+    seen.add(key);
+    const visits = metricCounts.get(segment)!;
+    switch (method) {
+      case "VisitsSummary.get":
+        assert.equal(url.searchParams.get("columns"), "nb_visits");
+        return Response.json({ value: visits });
+      case "Referrers.getReferrerType":
+        return Response.json([{ segment: "referrerType==campaign", label: "Kampaně", nb_visits: visits }]);
+      case "Referrers.getCampaigns":
+        return Response.json([{ label: "ppstudio_meta_skin_balance", nb_visits: visits }]);
+      case "Referrers.getSearchEngines":
+      case "Referrers.getSocials":
+      case "Referrers.getWebsites":
+        return Response.json([]);
+      default: assert.fail("Neočekávaná metoda: " + method);
+    }
+  }) as typeof fetch;
+  const report = await collectMarketingPeriod(range);
+  assert.equal(report.status, "ok");
+  assert.equal(seen.size, 30);
+  assert.deepEqual(report.campaigns, [{ label: "ppstudio_meta_skin_balance", rawVisits: 20, filteredVisits: 18, started: 7, timeSelected: 5, created: 2 }]);
+});
+
+
+test("historický report po neplatném souhrnu neodesílá žádný rozpad", async () => {
+  const { collectMarketingPeriod } = await import("./matomo");
+  const { getMarketingPeriodRange } = await import("./marketing-period");
+  const range = getMarketingPeriodRange("2026-12-16", 7);
+  for (const invalid of ["http503", "invalid", "inconsistent"] as const) {
+    const methods: string[] = [];
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input.toString());
+      methods.push(url.searchParams.get("method") ?? "");
+      const segment = url.searchParams.get("segment");
+      if (segment === trafficSegment) {
+        if (invalid === "http503") return new Response(null, { status: 503 });
+        if (invalid === "invalid") return Response.json({ value: "invalid" });
+        return Response.json({ value: 21 });
+      }
+      return Response.json({ value: segment === null ? 20 : 2 });
+    }) as typeof fetch;
+    assert.deepEqual(await collectMarketingPeriod(range), { ...range, status: "error", totals: null, campaigns: null, sources: null });
+    assert.deepEqual(methods, Array(5).fill("VisitsSummary.get"));
+  }
+});

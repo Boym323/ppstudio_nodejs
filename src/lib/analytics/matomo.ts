@@ -6,7 +6,9 @@ import { unstable_cache } from "next/cache";
 import { env } from "@/config/env";
 import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
 import { buildSourceRows, mapReferrerTypeLabel } from "./matomo-sources";
+import { createMarketingPeriodCache } from "./marketing-period-cache";
 import { summarizeMarketingVisits, type MarketingDiagnostics, type MarketingVisit } from "./marketing-diagnostics";
+import { getMarketingPeriodRange, MARKETING_METRICS, summarizeMarketingPeriod, summarizeMarketingTotals, type MarketingMetric, type MarketingPeriodDays, type MarketingPeriodRange, type MarketingPeriodReport, type MarketingScopePayload } from "./marketing-period";
 
 export type MatomoVisits = { nb_visits: number };
 export type MatomoReferrer = { label: string; nb_visits: number; nb_conversions: number };
@@ -184,7 +186,8 @@ type MatomoMethod =
   | "Referrers.getReferrerType"
   | "Referrers.getCampaigns"
   | "Referrers.getSearchEngines"
-  | "Referrers.getSocials";
+  | "Referrers.getSocials"
+  | "Referrers.getWebsites";
 
 type MatomoApiErrorPayload = {
   result: string;
@@ -969,5 +972,68 @@ export async function getDashboardAnalytics(reportDate = getPragueLocalDate(new 
     ]);
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+// Historical marketing is opt-in and has its own budget. No Live API scans or
+// changes to the existing daily report/cache. At most five requests in flight.
+const MARKETING_PERIOD_TIMEOUT_MS = 12_000;
+const periodReportMethods = {
+  summary: "VisitsSummary.get",
+  channels: "Referrers.getReferrerType",
+  campaigns: "Referrers.getCampaigns",
+  search: "Referrers.getSearchEngines",
+  social: "Referrers.getSocials",
+  websites: "Referrers.getWebsites",
+} as const satisfies Record<keyof MarketingScopePayload, MatomoMethod>;
+
+function periodEventSegment(metric: MarketingMetric): string | undefined {
+  const full = metric === "started" ? bookingEventLabels.started
+    : metric === "timeSelected" ? bookingEventLabels.term
+    : metric === "created" ? bookingEventLabels.created : undefined;
+  if (!full) return undefined;
+  const actions = [full, full.split(" / ")[1] ?? full].map(label => "eventAction==" + encodeURIComponent(label)).join(",");
+  return "eventCategory==" + encodeURIComponent(BOOKING_EVENT_CATEGORY) + ";" + actions;
+}
+
+export async function collectMarketingPeriod(range: MarketingPeriodRange): Promise<MarketingPeriodReport> {
+  const date = range.startDate + "," + range.endDate;
+  const deadlineAt = Date.now() + MARKETING_PERIOD_TIMEOUT_MS;
+  const empty = (): MarketingScopePayload => ({ summary: null, channels: null, campaigns: null, search: null, social: null, websites: null });
+  const payloads: Record<MarketingMetric, MarketingScopePayload> = {
+    rawVisits: empty(), filteredVisits: empty(), started: empty(), timeSelected: empty(), created: empty(),
+  };
+  for (const key of Object.keys(periodReportMethods) as Array<keyof MarketingScopePayload>) {
+    if (Date.now() >= deadlineAt) break;
+    await Promise.all(MARKETING_METRICS.map(async metric => {
+      const segment = periodEventSegment(metric);
+      payloads[metric][key] = await fetchMatomoJson(periodReportMethods[key], date, {
+        period: "range", language: "en", flat: "0", expanded: "0", filter_limit: "-1",
+        ...(key === "summary" ? { columns: "nb_visits" } : {}),
+        ...(segment ? { segment } : {}),
+      }, deadlineAt, metric === "rawVisits");
+    }));
+    if (key === "summary" && !summarizeMarketingTotals(payloads)) {
+      return { ...range, status: "error", totals: null, campaigns: null, sources: null };
+    }
+  }
+  return summarizeMarketingPeriod(range, payloads);
+}
+
+const marketingPeriodCache = createMarketingPeriodCache({ ttlMs: MATOMO_REVALIDATE_SECONDS * 1000 });
+
+export async function getMarketingPeriodReport(days: MarketingPeriodDays, today = getPragueLocalDate(new Date())): Promise<MarketingPeriodReport> {
+  const range = getMarketingPeriodRange(today, days);
+  const config = getMatomoConfig();
+  const unavailable: MarketingPeriodReport = { ...range, status: "error", totals: null, campaigns: null, sources: null };
+  if (!config) return unavailable;
+  if (process.env.NODE_ENV !== "production") return collectMarketingPeriod(range);
+  const fingerprint = createHash("sha256").update(config.url + "\n" + config.siteId + "\n" + config.authToken).digest("hex");
+  try {
+    const key = JSON.stringify([fingerprint, range.days, range.startDate, range.endDate]);
+    return await marketingPeriodCache.get(key, () => collectMarketingPeriod(range));
+  } catch {
+    // No repeated full report on cache or upstream failure.
+    return unavailable;
   }
 }
