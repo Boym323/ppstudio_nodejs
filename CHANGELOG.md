@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.48.2] - 2026-12-17
+
 ### Přidáno
 
 - Marketingová diagnostika v administraci zobrazuje celkové a filtrované návštěvy, podezřelé návštěvy Meta/Linux, kampaně a zdroje, výskyt MTM parametrů a nerozbalených maker i návaznost prokliků na stejnou službu. Přidává měření detailu služby z katalogu, homepage a voucherů.
