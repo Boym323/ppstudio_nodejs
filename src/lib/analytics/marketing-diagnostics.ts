@@ -2,6 +2,7 @@
 import { summarizeMetaAdAttribution } from "./meta-ad-attribution";
 import type { MetaAdAttribution } from "./meta-ad-attribution-contract";
 import { safeCampaign, sourceName } from "./marketing-labels";
+import { summarizeBookingSequence, type BookingSequence } from "./booking-sequence";
 export const MTM_KEYS = ["mtm_campaign", "mtm_source", "mtm_medium", "mtm_content", "mtm_placement", "mtm_cid", "mtm_adset", "mtm_ad"] as const;
 type Counts = { visits: number; started: number; timeSelected: number; created: number };
 export type MarketingDiagnostics = {
@@ -9,6 +10,7 @@ export type MarketingDiagnostics = {
   excludedVisits: number | null;
   details: {
     metaAds?: MetaAdAttribution;
+    bookingSequence?: BookingSequence;
     campaigns: Array<{ label: string; rawVisits: number; filteredVisits: number; unresolvedVisits: number; total: Counts; direct: Counts; detail: Counts; other: Counts }>;
     tags: Array<{ key: string; visits: number; unresolved: number }>;
     sources: Array<{ label: string; rawVisits: number; filteredVisits: number; total: Counts }>;
@@ -147,5 +149,5 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
       ctas.set(label, row);
     }
   }
-  return { rawVisits, excludedVisits, details: { metaAds: summarizeMetaAdAttribution(visits, getMarketingVisitSignals), sources: [...sources.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), detailClicks: [...detailClicks.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)), campaigns: [...campaigns.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), tags, ctas: [...ctas.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)) } };
+  return { rawVisits, excludedVisits, details: { bookingSequence: summarizeBookingSequence(visits.filter(visit => !isExcluded(visit))), metaAds: summarizeMetaAdAttribution(visits, getMarketingVisitSignals), sources: [...sources.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), detailClicks: [...detailClicks.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)), campaigns: [...campaigns.values()].sort((a,b) => b.rawVisits - a.rawVisits || a.label.localeCompare(b.label)), tags, ctas: [...ctas.values()].sort((a,b) => b.visits - a.visits || a.label.localeCompare(b.label)) } };
 }

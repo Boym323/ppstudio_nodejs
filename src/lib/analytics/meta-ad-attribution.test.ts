@@ -62,7 +62,7 @@ test("reklamní atribuce používá první stránku, deduplikuje události a sd�
     visit([page("/"), start], { referrerType: "direct", referrerName: "" }),
     visit([page("/rezervace?mtm_medium=paid_social"), start, time]),
   ];
-  const report = summarizeMarketingVisits(visits, 5);
+  const report = summarizeMarketingVisits(visits, 5, new Set());
   const ads = report.details?.metaAds;
   assert.ok(ads);
   assert.equal(isMetaAdAttribution(ads), true);
@@ -81,7 +81,7 @@ test("reklamní atribuce používá první stránku, deduplikuje události a sd�
   assert.equal(ads.ads.find(row => row.label.endsWith(voucher.ad))?.rawVisits, 1);
   assert.equal(JSON.stringify(ads).includes(skin.adId), false);
   assert.equal(JSON.stringify(ads).includes("https://"), false);
-  assert.equal(summarizeMarketingVisits(visits, 6).details, null);
+  assert.equal(summarizeMarketingVisits(visits, 6, new Set()).details, null);
 });
 
 test("neúplná, cizí a nekonzistentní ID se nepropíší jako reklama", () => {
@@ -111,7 +111,7 @@ test("neúplná, cizí a nekonzistentní ID se nepropíší jako reklama", () =>
   const unrelated = visit([page("/?mtm_medium=paid_social&mtm_source=tiktok")], { referrerName: "other_paid" });
   assert.deepEqual(resolveMetaAd(unrelated), { kind: "outside" });
   const visits = fixtures.map(([v]) => v);
-  const result = summarizeMarketingVisits(visits, visits.length).details?.metaAds;
+  const result = summarizeMarketingVisits(visits, visits.length, new Set()).details?.metaAds;
   assert.ok(result);
   assert.equal(isMetaAdAttribution(result), true);
   assert.equal(result.coverage.assignedRaw, 0);
@@ -121,7 +121,7 @@ test("neúplná, cizí a nekonzistentní ID se nepropíší jako reklama", () =>
 });
 
 test("klientský kontrakt odmítne neúplné a nekonzistentní součty", () => {
-  const result = summarizeMarketingVisits([visit([page(tagged(skin)), start, time, created]), visit([page("/")])], 2).details?.metaAds;
+  const result = summarizeMarketingVisits([visit([page(tagged(skin)), start, time, created]), visit([page("/")])], 2, new Set()).details?.metaAds;
   assert.ok(result);
   assert.equal(isMetaAdAttribution(result), true);
   assert.equal(isMetaAdAttribution({ ...result, ads: [] }), false);
@@ -140,7 +140,7 @@ test("neúplná nebo rozporná posloupnost stránek nesmí přiřadit pozdějš�
   ];
   for (const candidate of candidates) assert.deepEqual(resolveMetaAd(candidate), { kind: "unassigned", reason: "incomplete" });
   assert.equal(resolveMetaAd(visit([{ ...page(tagged(skin)), pageviewPosition: "1" }, start, created])).kind, "assigned");
-  const report = summarizeMarketingVisits(candidates, candidates.length).details?.metaAds;
+  const report = summarizeMarketingVisits(candidates, candidates.length, new Set()).details?.metaAds;
   assert.ok(report);
   assert.equal(report.coverage.assignedRaw, 0);
   assert.equal(report.unassigned[0]?.rawVisits, candidates.length);

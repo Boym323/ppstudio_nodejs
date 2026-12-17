@@ -981,7 +981,7 @@ const getCachedDashboardAnalytics = unstable_cache(
     if (report.reportingStatus === "error") throw new MatomoUnavailableReportError();
     return report;
   },
-  ["matomo-dashboard-report-v10"],
+  ["matomo-dashboard-report-v11"],
   { revalidate: MATOMO_REVALIDATE_SECONDS },
 );
 

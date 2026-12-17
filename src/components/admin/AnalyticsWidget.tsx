@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import type { MarketingDiagnostics } from "@/lib/analytics/marketing-diagnostics";
+import { isBookingSequence, type BookingSequence } from "@/lib/analytics/booking-sequence";
 import { isMetaAdAttribution, type MetaAdAttribution } from "@/lib/analytics/meta-ad-attribution-contract";
 import { isMarketingPeriodReport, type MarketingPeriodDays, type MarketingPeriodReport, type MarketingPeriodRow } from "@/lib/analytics/marketing-period";
 
@@ -85,6 +86,9 @@ function isMarketingDiagnostics(value: unknown): value is MarketingDiagnostics {
   const counts = (v: unknown) => fields(v, ["visits", "started", "timeSelected", "created"]);
   return row(details)
     && (details.metaAds === undefined || isMetaAdAttribution(details.metaAds))
+    && (details.bookingSequence === undefined || (isBookingSequence(details.bookingSequence)
+      && typeof value.rawVisits === "number" && typeof value.excludedVisits === "number"
+      && details.bookingSequence.candidateVisits <= value.rawVisits - value.excludedVisits))
     && Array.isArray(details.campaigns) && details.campaigns.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits","unresolvedVisits"]) && counts(c.total) && counts(c.direct) && counts(c.detail) && counts(c.other))
     && Array.isArray(details.sources) && details.sources.every(c => row(c) && typeof c.label === "string" && fields(c, ["rawVisits","filteredVisits"]) && counts(c.total))
     && Array.isArray(details.detailClicks) && details.detailClicks.every(c => row(c) && typeof c.label === "string" && fields(c, ["visits","reservationClicked"]))
@@ -381,6 +385,7 @@ export function AnalyticsWidget({
 
                 <div className="space-y-2">
                   <p className="text-sm font-medium text-white">Rezervační analytika</p>
+                  <BookingSequenceOverview data={state.data.marketingDiagnostics?.details?.bookingSequence} />
                   <p className="text-xs leading-5 text-white/52">
                     Počty jsou nezávislé agregáty, nikoli průchod stejných návštěv jednotlivými kroky.
                     Z jejich rozdílů nelze určit, kolik lidí rezervaci opustilo. Zobrazení stránky se mohou
@@ -469,6 +474,35 @@ export function AnalyticsWidget({
       ) : null}
       {enabled ? <div className="mt-3"><MarketingPeriodOverview /></div> : null}
     </section>
+  );
+}
+
+function BookingSequenceOverview({ data }: { data?: BookingSequence }) {
+  if (!data) return <p className="text-xs text-white/60">Doložená posloupnost rezervace dnes není dostupná.</p>;
+  const labels = [
+    ["opened", "Otevření stránky rezervace"],
+    ["service", "Služba zvolena nebo předvyplněna"],
+    ["time", "Výběr času"],
+    ["contact", "Kontakt zahájen"],
+    ["submitted", "Odeslání rezervace"],
+    ["created", "Vytvoření rezervace (událost)"],
+  ] as const;
+  const completeLinks = data.invalidVisits === 0 && data.unlinkedVisits === 0;
+  return (
+    <div className="space-y-2 rounded-lg border border-white/8 bg-black/18 p-3">
+      <p className="text-sm font-medium text-white">Doložená posloupnost rezervace – dnes</p>
+      <p className="text-xs text-white/60">Po filtraci, nejvýše jednou za návštěvu s poslední akcí dnes. Vychází z pořadí záznamů Matomo na jednom zobrazení stránky a u navazujících kroků ze stejné služby. Nejde o počet osob, pokusů ani rezervací v databázi.</p>
+      <p className="text-xs text-white/72">Návštěvy s rezervačním signálem: {formatNumber(data.candidateVisits)}. Doložené předvyplnění služby: {formatNumber(data.prefilledVisits)} (může se překrývat s ruční volbou).</p>
+      {!completeLinks ? <p className="text-xs text-amber-100/80">Neplatné nebo neúplné záznamy: {formatNumber(data.invalidVisits)}; návštěvy s nenavázaným krokem: {formatNumber(data.unlinkedVisits)}. Jde o konzervativní pozorované počty, ne o odpad zákaznic. Procenta nejsou dostupná.</p> : null}
+      <div className="grid gap-2">
+        {labels.map(([key, label], index) => {
+          const previous = index > 0 ? data.steps[labels[index - 1][0]] : 0;
+          const rate = completeLinks && previous > 0 ? formatPercent(100 * data.steps[key] / previous) : null;
+          return <AnalyticsRow key={key} label={label + (rate === null ? "" : " · " + rate + " doložený přechod")} value={data.steps[key]} />;
+        })}
+      </div>
+      <p className="text-xs text-white/52">Při shodné sekundě se zachovává pořadí reportu. Obnova konceptu, změna služby nebo termínu či chybějící událost mohou přerušit doloženou posloupnost. Nedoložené pokračování samo neprokazuje opuštění rezervace.</p>
+    </div>
   );
 }
 
