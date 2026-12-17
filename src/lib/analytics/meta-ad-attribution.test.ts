@@ -22,10 +22,11 @@ function tagged(ad: MetaAd, path = "/sluzby", overrides: Record<string, string> 
   return "https://ppstudio.cz" + path + "?" + params.toString();
 }
 function visit(actions: Record<string, unknown>[], overrides: Partial<MarketingVisit> = {}): MarketingVisit {
+  let position = 0;
   return {
     provider: "Vodafone", operatingSystemCode: "IOS",
     referrerType: "campaign", referrerName: "ppstudio_meta_skin_balance",
-    actionDetails: actions, ...overrides,
+    actionDetails: actions.map(action => action.type === "action" ? { pageviewPosition: ++position, ...action } : action), ...overrides,
   };
 }
 
@@ -127,4 +128,22 @@ test("klientský kontrakt odmítne neúplné a nekonzistentní součty", () => {
   assert.equal(isMetaAdAttribution({ ...result, campaigns: result.campaigns.map(r => ({ ...r, total: { ...r.total, created: 0 } })) }), false);
   assert.equal(isMetaAdAttribution({ ...result, unassigned: result.unassigned.map(r => ({ ...r, reason: "invalid" })) }), false);
   assert.equal(isMetaAdAttribution({ ...result, coverage: { ...result.coverage, assignedRaw: 3 } }), false);
+});
+
+
+test("neúplná nebo rozporná posloupnost stránek nesmí přiřadit pozdější reklamu", () => {
+  const candidates = [
+    visit([{ ...page(tagged(skin)), pageviewPosition: 2 }, start, created]),
+    visit([{ ...page(tagged(skin)), pageviewPosition: undefined }, start]),
+    visit([{ ...page(tagged(skin)), pageviewPosition: null }, created]),
+    visit([page(tagged(skin)), { ...page(tagged(voucher)), pageviewPosition: 1 }, start, created]),
+  ];
+  for (const candidate of candidates) assert.deepEqual(resolveMetaAd(candidate), { kind: "unassigned", reason: "incomplete" });
+  assert.equal(resolveMetaAd(visit([{ ...page(tagged(skin)), pageviewPosition: "1" }, start, created])).kind, "assigned");
+  const report = summarizeMarketingVisits(candidates, candidates.length).details?.metaAds;
+  assert.ok(report);
+  assert.equal(report.coverage.assignedRaw, 0);
+  assert.equal(report.unassigned[0]?.rawVisits, candidates.length);
+  assert.equal(report.unassigned[0]?.total.created, 3);
+  assert.equal(isMetaAdAttribution(report), true);
 });
