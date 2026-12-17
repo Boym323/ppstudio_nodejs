@@ -598,6 +598,29 @@ test("výpadek souhrnného reportu zdrojů zachová nezávislé návštěvy a ko
   assert.deepEqual(data.sources, []);
 });
 
+test("chybný formát chyby marketingového reportu zachová ostatní souhrny", async () => {
+  const { getDashboardAnalytics } = await import("./matomo");
+  for (const failLive of [false, true]) {
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input.toString());
+      const method = url.searchParams.get("method");
+      if (!url.searchParams.has("segment")) {
+        if (failLive && method === "VisitsSummary.get") return Response.json({ nb_visits: 10 });
+        return Response.json({ result: "error", message: { code: "synthetic-error" } });
+      }
+      if (method === "VisitsSummary.get") return Response.json({ nb_visits: getEventSegment(url) === null ? 9 : 0 });
+      if (method === "Goals.get") return Response.json({ nb_conversions: 2, conversion_rate: 22.22, revenue: 0 });
+      return Response.json([]);
+    }) as typeof fetch;
+
+    const data = await getDashboardAnalytics();
+    assert.equal(data.visits, 9);
+    assert.equal(data.conversions, 2);
+    assert.equal(data.conversionRate, 22.22);
+    assert.deepEqual(data.marketingDiagnostics, { rawVisits: failLive ? 10 : null, excludedVisits: null, details: null });
+  }
+});
+
 test("diagnostika používá stránkované Live návštěvy, deduplikuje průniky a kontroluje úplnost", async () => {
   const { fetchAvailabilityVisitCounts } = await import("./matomo");
   const offsets: string[] = [];
@@ -726,13 +749,15 @@ test("diagnostika z Live API vybírá pražský den podle poslední akce v zimě
 });
 
 
-test("marketing diagnostics retain raw campaigns, flag placeholders and correlate same-service ordered CTAs", async () => {
+test("marketing diagnostics retain raw campaigns, flag placeholders and correlate same-service ordered CTAs", async (t) => {
   const { fetchMarketingDiagnostics } = await import("./matomo");
+  const findServices = t.mock.fn(async () => [{ slug: "skin-balance" }]);
   const date = getTodayInPrague();
   const stamp = getTodayVisitTimestamp();
   const event = (eventCategory: string, eventAction: string, eventName: string) => ({ type: "event", eventCategory, eventAction, eventName });
   const click = event("CTA", "Rezervace klik", "service_detail | hero | skin-balance");
   const detail = event("CTA", "Detail služby klik", "sluzby | karta | skin-balance");
+  const header = event("CTA", "Rezervace klik", "sluzby | hlavička mobilní");
   const time = event("Rezervace", "Čas vybrán", "2027-01-06 | 16:00–17:00 | skin-balance | 60min");
   const success = event("Rezervace", "Vytvořena", "skin-balance");
   const fixture = [
@@ -740,7 +765,13 @@ test("marketing diagnostics retain raw campaigns, flag placeholders and correlat
       { type: "action", url: "https://ppstudio.cz/rezervace?mtm_source=%7B%7Bsite_source_name%7D%7D&mtm_content=%7B%7Bplacement" }, click, time, success,
     ] },
     { idVisit: 2, lastActionTimestamp: stamp, provider: "Facebook, Inc.", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "ppstudio_meta_skin_balance", actionDetails: [
-      { type: "action", url: "https://ppstudio.cz/sluzby/skin-balance?mtm_source=ig" }, detail, click, click, time, success,
+      { type: "action", url: "https://ppstudio.cz/sluzby/skin-balance?mtm_source=ig" }, detail, click, click, header,
+      event("CTA", "Rezervace klik", "Synthetic Person | hero"),
+      event("CTA", "Rezervace klik", "service_detail | Synthetic Person | skin-balance"),
+      event("CTA", "Rezervace klik", "service_detail | hero | synthetic-person"),
+      event("CTA", "Detail služby klik", "sluzby | karta | synthetic-person"),
+      event("CTA", "Detail služby klik", "sluzby | hero | skin-balance"),
+      time, success,
     ] },
     { idVisit: 3, lastActionTimestamp: stamp, provider: "Vodafone", operatingSystemCode: "IOS", referrerType: "campaign", referrerName: "ppstudio_meta_skin_balance", actionDetails: [
       { type: "action", url: "https://ppstudio.cz/rezervace?mtm_source=fb" }, success, click, event("Rezervace", "Čas vybrán", "2027-01-06 | 16:00–17:00 | skin-ritual | 60min"),
@@ -756,17 +787,27 @@ test("marketing diagnostics retain raw campaigns, flag placeholders and correlat
     assert.equal(url.searchParams.get("method"), "Live.getLastVisitsDetails");
     return Response.json(rows);
   }) as typeof fetch;
-  const report = () => fetchMarketingDiagnostics(date, Promise.resolve({ nb_visits: 2 }), Date.now() + 4500);
+  const report = (filteredVisits = 2) => fetchMarketingDiagnostics(date, Promise.resolve({ nb_visits: filteredVisits }), Date.now() + 4500, findServices);
   const result = await report();
+  assert.equal(findServices.mock.callCount(), 1);
   assert.equal(result.rawVisits, 3);
   assert.equal(result.excludedVisits, 1);
   assert.deepEqual(result.details?.campaigns, [{ label: "ppstudio_meta_skin_balance", rawVisits: 3, filteredVisits: 2, unresolvedVisits: 1,
     total: { visits: 2, started: 0, timeSelected: 2, created: 2 }, direct: { visits: 1, started: 0, timeSelected: 1, created: 1 }, detail: { visits: 1, started: 0, timeSelected: 1, created: 1 }, other: { visits: 0, started: 0, timeSelected: 0, created: 0 } }]);
   assert.deepEqual(result.details?.tags.find(t => t.key === "mtm_source"), { key: "mtm_source", visits: 3, unresolved: 1 });
-  assert.deepEqual(result.details?.ctas, [{ label: "service_detail | hero | skin-balance", visits: 2, timeSelected: 1, created: 1 }]);
+  assert.deepEqual(result.details?.ctas, [
+    { label: "service_detail | hero | skin-balance", visits: 2, timeSelected: 1, created: 1 },
+    { label: "sluzby | hlavička mobilní", visits: 1, timeSelected: 1, created: 1 },
+  ]);
   assert.deepEqual(result.details?.detailClicks, [{ label: "sluzby | karta | skin-balance", visits: 1, reservationClicked: 1 }]);
   assert.equal(JSON.stringify(result).includes("https://"), false);
-  assert.equal((await fetchMarketingDiagnostics(date, Promise.resolve({ nb_visits: 3 }), Date.now() + 4500)).details, null);
+  assert.doesNotMatch(JSON.stringify(result), /synthetic[- ]person/i);
+  findServices.mock.mockImplementation(async () => { throw new Error("Katalog nedostupný"); });
+  const reportWithoutCatalog = await report();
+  assert.deepEqual(reportWithoutCatalog.details?.campaigns, result.details?.campaigns);
+  assert.deepEqual(reportWithoutCatalog.details?.ctas, [result.details?.ctas[1]]);
+  assert.deepEqual(reportWithoutCatalog.details?.detailClicks, []);
+  assert.equal((await report(3)).details, null);
   rows = fixture.slice(0, 2);
   assert.deepEqual(await report(), { rawVisits: 3, excludedVisits: null, details: null });
   rows = [fixture[0], fixture[0], fixture[2]];
@@ -792,7 +833,7 @@ test("marketing diagnostics suppress unapproved campaigns and retain all entry p
     visit("website", "beta.example", "/", [start, time]),
     visit("website", "https://private.example/path", "/"),
     visit("website", "192.0.2.1", "/"),
-  ], 8);
+  ], 8, new Set());
   assert.equal(result.excludedVisits, 0);
   assert.equal(JSON.stringify(result).includes("Synthetic_"), false);
   assert.equal(JSON.stringify(result).includes("private.example"), false);

@@ -16,6 +16,18 @@ type Row = Record<string, unknown>;
 export type MarketingVisit = { provider: string; operatingSystemCode: string; referrerType: string; referrerName: string; actionDetails: Row[] };
 const counts = (): Counts => ({ visits: 0, started: 0, timeSelected: 0, created: 0 });
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SERVICE_DETAIL_CTA = new Set(["homepage | karta", "sluzby | karta", "vouchery | karta"]);
+const SERVICE_RESERVATION_CTA = new Set(["service_detail | hero", "cenik | řádek", "cenik | karta"]);
+const RESERVATION_CTA = new Set([
+  "homepage | hero", "cenik | hero", "služby | hero", "faq | hero", "faq | faq",
+  "kontakt | hero", "kontakt | sticky CTA", "studio | hero", "studio | závěrečná sekce",
+  "o-mne | o mně", "voucher | FAQ", "voucher | ověření poukazu", "storno | návrat do rezervace",
+]);
+// Header links use the page labels reported by getMatomoPageLabel.
+const HEADER_PAGES = new Set([
+  "homepage", "cenik", "sluzby", "service_detail", "kontakt", "studio", "o-mne", "faq",
+  "voucher", "rezervace", "gdpr", "storno-podminky", "obchodni-podminky", "other",
+]);
 // Explicitly maintained public marketing identifiers, not a syntax-based PII filter.
 // Add new approved campaign identifiers here; unknown values remain in Matomo only.
 const APPROVED_CAMPAIGNS = new Set([
@@ -61,7 +73,7 @@ function actionSlug(action: Row) {
   if (action.eventAction !== "Čas vybrán") return null;
   return action.eventName.match(/^\d{4}-\d{2}-\d{2} \| \d{2}:\d{2}–\d{2}:\d{2} \| ([a-z0-9]+(?:-[a-z0-9]+)*)(?: \| \d+min)?$/)?.[1] ?? null;
 }
-export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFiltered: number | null): MarketingDiagnostics {
+export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFiltered: number | null, publicServiceSlugs: ReadonlySet<string>): MarketingDiagnostics {
   const rawVisits = visits.length;
   const isExcluded = (visit: MarketingVisit) => visit.provider === "Facebook, Inc." && visit.operatingSystemCode === "LIN";
   const excludedVisits = visits.filter(isExcluded).length;
@@ -109,14 +121,23 @@ export function summarizeMarketingVisits(visits: MarketingVisit[], expectedFilte
     const detailSeen = new Map<string, { slug: string; reservationClicked: boolean }>();
     for (const action of actions) {
       if (action.type === "event" && action.eventCategory === "CTA" && (action.eventAction === "Rezervace klik" || action.eventAction === "Detail služby klik") && typeof action.eventName === "string") {
-        const parts = action.eventName.split(" | ");
-        if (parts.length < 2 || parts.length > 3 || !/^[a-zA-ZÀ-ž0-9 _-]{1,40}$/.test(parts[0]) || !/^[a-zA-ZÀ-ž0-9 _-]{1,40}$/.test(parts[1]) || (parts.length === 3 && !slug.test(parts[2]))) continue;
-        const label = parts.join(" | ");
-        if (action.eventAction === "Detail služby klik") {
-          if (parts[2] && !detailSeen.has(label)) detailSeen.set(label, { slug: parts[2], reservationClicked: false });
+        const [page, location, service, ...rest] = action.eventName.split(" | ");
+        const placement = `${page} | ${location}`;
+        const isDetail = action.eventAction === "Detail služby klik";
+        if (rest.length) continue;
+        if (service !== undefined) {
+          const placements = isDetail ? SERVICE_DETAIL_CTA : SERVICE_RESERVATION_CTA;
+          if (!placements.has(placement) || !publicServiceSlugs.has(service)) continue;
         } else {
-          if (!seen.has(label)) seen.set(label, { slug: parts[2] ?? null, time: false, created: false });
-          for (const entry of detailSeen.values()) if (entry.slug === parts[2]) entry.reservationClicked = true;
+          const isHeader = (location === "hlavička" || location === "hlavička mobilní") && HEADER_PAGES.has(page);
+          if (isDetail || (!isHeader && !RESERVATION_CTA.has(placement))) continue;
+        }
+        const label = action.eventName;
+        if (isDetail && service !== undefined) {
+          if (!detailSeen.has(label)) detailSeen.set(label, { slug: service, reservationClicked: false });
+        } else {
+          if (!seen.has(label)) seen.set(label, { slug: service ?? null, time: false, created: false });
+          for (const entry of detailSeen.values()) if (entry.slug === service) entry.reservationClicked = true;
         }
       }
       const service = actionSlug(action);
