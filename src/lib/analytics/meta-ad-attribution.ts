@@ -54,6 +54,14 @@ export function resolveMetaAd(visit: MetaAttributionVisit): Resolution {
   const ad = byAd.get(adId);
   if (!ad) return { kind: "unassigned", reason: "unknown" };
   if (ad.campaignId !== campaignId || ad.adsetId !== adsetId) return { kind: "unassigned", reason: "mismatch" };
+  // Live may omit earlier actions. A visible tagged page is not necessarily
+  // the landing page. Require explicit position 1, and reject a second
+  // pageview claiming that position rather than crediting the wrong ad.
+  const pages = visit.actionDetails.filter(action => action.type === "action");
+  const isFirstPosition = (value: unknown) => value === 1 || value === "1";
+  if (!isFirstPosition(pages[0]?.pageviewPosition) || pages.slice(1).some(action => isFirstPosition(action.pageviewPosition))) {
+    return { kind: "unassigned", reason: "incomplete" };
+  }
   if (visit.referrerType.toLowerCase() !== "campaign") return { kind: "unassigned", reason: "incomplete" };
   return { kind: "assigned", ad };
 }
