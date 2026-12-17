@@ -8,7 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Přidáno
 
-- Doložená denní posloupnost rezervace ze stávajících událostí Matomo, bez nového trackeru či dodatečných Live dotazů; neplatné záznamy a nenavázané kroky jsou odděleny, bez odvozování nepozorovaných interakcí.
+- Doložená denní posloupnost rezervace ze stávajících událostí Matomo, bez nového trackeru či dodatečných Live dotazů; neplatné záznamy a nenavázané kroky jsou odděleny, bez odvozování nepozorovaných interakcí. Pouze pozorované počty, bez procent sekvenčních přechodů, protože úplnost událostí nelze prokázat.
 
 - Administrace nabízí na vyžádání marketingové přehledy za 7 a 30 ukončených dní: všechny a filtrované návštěvy, zahájení, výběr času, vytvoření rezervace a podíl návštěv s vytvořením podle kampaní a zdrojů. Denní diagnostika MTM zůstává samostatná. Při výpadku souhrnu se další dotazy neodesílají; neúplné historické výsledky se necachují a souběžné načtení stejného období se sdílí.
 

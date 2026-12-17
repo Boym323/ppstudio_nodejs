@@ -53,6 +53,8 @@ function stepEvent(row: Row): StepEvent | null {
 
 // Validate order rather than sorting it: ties retain Matomo's recorded list order.
 // A gap or duplicate pageview position indicates potentially truncated action details.
+// Passing these checks cannot establish event completeness (e.g. a missing final
+// event is undetectable). The result contains observed counts, never transition rates.
 function validActionOrder(actions: readonly Row[]): boolean {
   let lastTimestamp = 0;
   let position = 0;
