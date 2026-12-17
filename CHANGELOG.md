@@ -12,18 +12,28 @@ Formát je inspirovaný Keep a Changelog.
 
 - Denní marketingová analytika rozlišuje reklamní kampaně, sestavy a reklamy Meta podle ověřené trojice MTM identifikátorů; zobrazuje také pokrytí a důvody nepřiřazení. Nevymýšlí atribuci pro staré nebo neúplné odkazy a vyžaduje potvrzenou první pozici zobrazení stránky.
 
+## [3.48.2] - 2026-12-17
+
+### Přidáno
+
+- Marketingová diagnostika v administraci zobrazuje celkové a filtrované návštěvy, podezřelé návštěvy Meta/Linux, kampaně a zdroje, výskyt MTM parametrů a nerozbalených maker i návaznost prokliků na stejnou službu. Přidává měření detailu služby z katalogu, homepage a voucherů.
+
+### Změněno
+
+- Výhradně Matomo zachovává vymezená číselná ID kampaní, sad a reklam Meta v označených paid_social odkazech; Google Ads tyto identifikátory ani makra nepřebírá do explicitního page_path. Běžná ochrana osobních údajů zůstává zachována.
+- Dashboard Matomo používá jednotný segment vylučující podezřelou kombinaci sítě Facebook, Inc. a Linuxu; původní data zachovává. Předvyplnění služby již samo nezahajuje rezervaci a má vlastní událost.
+
+### Opraveno
+
+- Marketingový přehled započítává výsledky kampaní i při vstupu přes katalog, homepage či jinou stránku, zobrazuje zahájení a výběr času podle zdrojů a odlišuje validované webové domény. Neznámé názvy kampaní se v administraci nezobrazují jednotlivě.
+- Dashboard přijímá konverzní poměr s desetinnou čárkou. Rozpad Events podporuje i líně načítané podtabulky.
+- Při chybě marketingové diagnostiky zůstávají dostupné úspěšně načtené návštěvy, konverze a další přehledy.
+
 ### Zabezpečení
 
 - Next.js 16.5.2 opravuje zveřejněné bezpečnostní zranitelnosti ve směrování App Routeru, Server Actions, middleware a optimalizaci obrázků.
 - Zranitelné tranzitivní verze semver byly aktualizovány na opravená vydání; odstraněno riziko ReDoS při parsování rozsahů verzí.
-
-- Výhradně Matomo zachovává vymezená číselná ID kampaní, sad a reklam Meta v označených paid_social odkazech; Google Ads tyto identifikátory ani makra nepřebírá do explicitního page_path. Běžná ochrana osobních údajů zůstává zachována.
-
-- Marketingový přehled započítává výsledky kampaní i při vstupu přes katalog, homepage či jinou stránku, zobrazuje zahájení a výběr času podle zdrojů a odlišuje validované webové domény. Neznámé názvy kampaní se v administraci nezobrazují jednotlivě.
-
-- Marketingová diagnostika v administraci zobrazuje celkové a filtrované návštěvy, podezřelé návštěvy Meta/Linux, kampaně a zdroje, výskyt MTM parametrů a nerozbalených maker i návaznost prokliků na stejnou službu. Přidává měření detailu služby z katalogu, homepage a voucherů; rozpad Events podporuje i líně načítané podtabulky.
-
-- Dashboard Matomo používá jednotný segment vylučující podezřelou kombinaci sítě Facebook, Inc. a Linuxu; původní data zachovává. Předvyplnění služby již samo nezahajuje rezervaci a má vlastní událost. Konverzní poměr přijímá i český desetinný formát.
+- Diagnostika prokliků zobrazuje jen známá umístění a ověřené identifikátory služeb z veřejného katalogu.
 
 ## [3.48.1] - 2026-12-16
 

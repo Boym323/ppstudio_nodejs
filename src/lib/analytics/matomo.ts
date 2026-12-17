@@ -5,6 +5,7 @@ import { unstable_cache } from "next/cache";
 
 import { env } from "@/config/env";
 import { getPragueLocalDate } from "@/features/booking/lib/booking-local-time";
+import { getPublicServiceSitemapEntries } from "@/features/public/lib/public-services";
 import { buildSourceRows, mapReferrerTypeLabel } from "./matomo-sources";
 import { createMarketingPeriodCache } from "./marketing-period-cache";
 import { summarizeMarketingVisits, type MarketingDiagnostics, type MarketingVisit } from "./marketing-diagnostics";
@@ -190,8 +191,8 @@ type MatomoMethod =
   | "Referrers.getWebsites";
 
 type MatomoApiErrorPayload = {
-  result: string;
-  message?: string;
+  result: "error";
+  message?: unknown;
 };
 
 function getMatomoConfig() {
@@ -275,7 +276,8 @@ function getMatomoErrorMessage(value: unknown) {
     return null;
   }
 
-  return value.message?.trim() || "Matomo reporting vrátil chybu.";
+  const message = typeof value.message === "string" ? value.message.trim() : "";
+  return message || "Matomo reporting vrátil chybu.";
 }
 
 function normalizeVisitsPayload(payload: unknown): MatomoVisits | null {
@@ -772,8 +774,34 @@ export async function getMatomoReportingHealth(reportDate = getPragueLocalDate(n
   };
 }
 
+type LoadPublicServices = () => Promise<Array<{ slug: string }>>;
+
+async function fetchPublicServiceSlugs(loadPublicServices: LoadPublicServices, deadlineAt: number): Promise<Set<string>> {
+  const remainingMs = deadlineAt - Date.now();
+  if (remainingMs <= 0) return new Set();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const entries = await Promise.race([
+      loadPublicServices(),
+      new Promise<[]>(resolve => {
+        timeoutId = setTimeout(() => resolve([]), remainingMs);
+      }),
+    ]);
+    return new Set(entries.map(({ slug }) => slug));
+  } catch {
+    return new Set();
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+}
+
 // Separate unfiltered diagnostic report; only its aggregates are cached or returned.
-export async function fetchMarketingDiagnostics(reportDate: string, filteredVisits: Promise<MatomoVisits | null>, deadlineAt: number): Promise<MarketingDiagnostics> {
+export async function fetchMarketingDiagnostics(
+  reportDate: string,
+  filteredVisits: Promise<MatomoVisits | null>,
+  deadlineAt: number,
+  loadPublicServices: LoadPublicServices = getPublicServiceSitemapEntries,
+): Promise<MarketingDiagnostics> {
   const summary = normalizeVisitsPayload(await fetchMatomoJson("VisitsSummary.get", reportDate, { columns: "nb_visits" }, deadlineAt, true));
   const rawVisits = summary?.nb_visits ?? null;
   const partial = { rawVisits, excludedVisits: null, details: null };
@@ -805,7 +833,15 @@ export async function fetchMarketingDiagnostics(reportDate: string, filteredVisi
     if (rows.length < AVAILABILITY_VISITS_PAGE_SIZE) break;
   }
   if (visits.length !== rawVisits) return partial;
-  return summarizeMarketingVisits(visits, (await filteredVisits)?.nb_visits ?? null);
+  const expectedFiltered = (await filteredVisits)?.nb_visits ?? null;
+  if (expectedFiltered === null) return partial;
+  const hasServiceCta = visits.some(visit => visit.actionDetails.some(action =>
+    action.type === "event" && action.eventCategory === "CTA"
+    && (action.eventAction === "Rezervace klik" || action.eventAction === "Detail služby klik")
+    && typeof action.eventName === "string" && action.eventName.split(" | ").length === 3,
+  ));
+  const publicServiceSlugs = hasServiceCta ? await fetchPublicServiceSlugs(loadPublicServices, deadlineAt) : new Set<string>();
+  return summarizeMarketingVisits(visits, expectedFiltered, publicServiceSlugs);
 }
 
 async function collectDashboardAnalytics(reportDate: string): Promise<DashboardAnalytics> {
@@ -833,7 +869,9 @@ async function collectDashboardAnalytics(reportDate: string): Promise<DashboardA
       fetchSocials(reportDate),
       fetchAvailabilityVisitCounts(reportDate, availabilityDeadline),
       fetchAvailabilityServiceBreakdown(reportDate, availabilityDeadline),
-      fetchMarketingDiagnostics(reportDate, filteredVisits, availabilityDeadline),
+      fetchMarketingDiagnostics(reportDate, filteredVisits, availabilityDeadline).catch(() => ({
+        rawVisits: null, excludedVisits: null, details: null,
+      })),
     ]);
 
     const visitsAvailable = visitsSummary !== null;
@@ -943,7 +981,7 @@ const getCachedDashboardAnalytics = unstable_cache(
     if (report.reportingStatus === "error") throw new MatomoUnavailableReportError();
     return report;
   },
-  ["matomo-dashboard-report-v9"],
+  ["matomo-dashboard-report-v10"],
   { revalidate: MATOMO_REVALIDATE_SECONDS },
 );
 
