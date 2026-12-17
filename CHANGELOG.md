@@ -8,7 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Přidáno
 
-- Denní marketingová analytika rozlišuje reklamní kampaně, sestavy a reklamy Meta podle ověřené trojice MTM identifikátorů; zobrazuje také pokrytí a důvody nepřiřazení. Nevymýšlí atribuci pro staré nebo neúplné odkazy.
+- Denní marketingová analytika rozlišuje reklamní kampaně, sestavy a reklamy Meta podle ověřené trojice MTM identifikátorů; zobrazuje také pokrytí a důvody nepřiřazení. Nevymýšlí atribuci pro staré nebo neúplné odkazy a vyžaduje potvrzenou první pozici zobrazení stránky.
 
 ### Zabezpečení
 
