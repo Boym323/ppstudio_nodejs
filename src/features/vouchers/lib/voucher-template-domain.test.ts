@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { defaultVoucherTemplateLayout } from "./voucher-template-defaults";
+import { VoucherTemplateDomainError } from "./voucher-template-errors";
 
 process.env.NEXT_PUBLIC_APP_URL ??= "https://ppstudio.cz";
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5432/ppstudio?schema=public";
@@ -65,6 +66,7 @@ test("domain lifecycle hlídá default, zachová historii a nepovolí hard-delet
   t.mock.module("@/features/vouchers/lib/voucher-template-preflight", { exports: { preflightVoucherTemplateMaster: async () => ({ errors: [] }) } });
 
   const domain = await import("./voucher-template-domain");
+  assert.strictEqual(domain.VoucherTemplateDomainError, VoucherTemplateDomainError);
 
   await assert.rejects(
     () => domain.deactivateVoucherTemplate("template-1", "owner-1"),
