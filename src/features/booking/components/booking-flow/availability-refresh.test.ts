@@ -6,6 +6,7 @@ import {
   getAvailableDateKeysForAvailability,
   canApplyAvailabilityRefresh,
   getAvailabilityRefreshKey,
+  getServiceDateSelection,
   getRefreshedDateSelection,
   getRefreshedSelectedDateKey,
   isPublicBookingAvailabilityError,
@@ -137,4 +138,48 @@ test("výpočet dostupných dnů používá nový katalog, službu a volné čas
     ),
     ["2026-09-18"],
   );
+});
+
+test("změna služby zachová dostupný den a jinak vybere první dostupný den", () => {
+  const catalog = {
+    services: [
+      { id: "service-1", durationMinutes: 60, cleanupBlockMinutes: 0 },
+      { id: "service-2", durationMinutes: 60, cleanupBlockMinutes: 0 },
+    ],
+    slots: [
+      {
+        id: "slot-zari",
+        startsAt: "2026-09-18T08:00:00.000Z",
+        endsAt: "2026-09-18T10:00:00.000Z",
+        publicNote: null,
+        capacity: 1,
+        serviceRestrictionMode: AvailabilitySlotServiceRestrictionMode.SELECTED,
+        allowedServiceIds: ["service-1"],
+        bookedIntervals: [],
+      },
+      {
+        id: "slot-rijen",
+        startsAt: "2026-10-20T08:00:00.000Z",
+        endsAt: "2026-10-20T10:00:00.000Z",
+        publicNote: null,
+        capacity: 1,
+        serviceRestrictionMode: AvailabilitySlotServiceRestrictionMode.SELECTED,
+        allowedServiceIds: ["service-2"],
+        bookedIntervals: [],
+      },
+    ],
+  };
+
+  assert.deepEqual(getServiceDateSelection("2026-09-18", catalog, "service-1"), {
+    selectedDateKey: "2026-09-18",
+    visibleMonthKey: "2026-09",
+  });
+  assert.deepEqual(getServiceDateSelection("2026-09-18", catalog, "service-2"), {
+    selectedDateKey: "2026-10-20",
+    visibleMonthKey: "2026-10",
+  });
+  assert.deepEqual(getServiceDateSelection("2026-09-18", catalog, "missing-service"), {
+    selectedDateKey: "",
+    visibleMonthKey: "",
+  });
 });

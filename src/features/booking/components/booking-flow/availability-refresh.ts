@@ -66,6 +66,34 @@ export function getRefreshedDateSelection(currentDateKey: string, availableDateK
   };
 }
 
+type ServiceDateSelectionCatalog = Parameters<typeof getAvailableDateKeysForAvailability>[0] & {
+  services: Array<{
+    id: string;
+    durationMinutes: number;
+    cleanupBlockMinutes: number;
+  }>;
+};
+
+export function getServiceDateSelection(
+  currentDateKey: string,
+  catalog: ServiceDateSelectionCatalog,
+  serviceId: string,
+) {
+  const service = catalog.services.find((item) => item.id === serviceId);
+
+  return getRefreshedDateSelection(
+    currentDateKey,
+    service
+      ? getAvailableDateKeysForAvailability(
+        catalog,
+        serviceId,
+        service.durationMinutes,
+        service.cleanupBlockMinutes,
+      )
+      : [],
+  );
+}
+
 type AvailabilityCatalogInput = {
   slots: Array<{
     id: string;
