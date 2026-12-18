@@ -63,6 +63,7 @@ import {
   findInitialSelectedService,
   getBookingStickyOffset,
   getCategoryKey,
+  getCalendarCells,
   getSlotDateKey,
   getSlotDurationMinutes,
   getSlotHour,
@@ -845,36 +846,10 @@ export function BookingFlow({
     });
   }, [currentStep, observedDateSelection, effectiveSelectedDateKey, selectedService, selectedDateSlots]);
 
-  const calendarCells = useMemo(() => {
-    if (!effectiveVisibleMonthKey) {
-      return [];
-    }
-
-    const [yearLabel, monthLabel] = effectiveVisibleMonthKey.split("-");
-    const year = Number(yearLabel);
-    const month = Number(monthLabel);
-
-    if (!year || !month) {
-      return [];
-    }
-
-    const daysInMonth = new Date(Date.UTC(year, month, 0, 12)).getUTCDate();
-    const firstWeekday = new Date(Date.UTC(year, month - 1, 1, 12)).getUTCDay();
-    const leadingPlaceholders = (firstWeekday + 6) % 7;
-    const cells: Array<string | null> = Array.from({ length: leadingPlaceholders }, () => null);
-
-    for (let day = 1; day <= daysInMonth; day += 1) {
-      cells.push(`${yearLabel}-${monthLabel}-${day.toString().padStart(2, "0")}`);
-    }
-
-    const trailingPlaceholders = (7 - (cells.length % 7)) % 7;
-
-    for (let index = 0; index < trailingPlaceholders; index += 1) {
-      cells.push(null);
-    }
-
-    return cells;
-  }, [effectiveVisibleMonthKey]);
+  const calendarCells = useMemo(
+    () => getCalendarCells(effectiveVisibleMonthKey),
+    [effectiveVisibleMonthKey],
+  );
 
   const contactValues = {
     fullName,
