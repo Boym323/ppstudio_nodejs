@@ -47,10 +47,9 @@ import {
   trackBookingDayPartEvent,
 } from "./booking-flow/booking-analytics";
 import {
-  getAvailableDateKeysForAvailability,
   canApplyAvailabilityRefresh,
   getAvailabilityRefreshKey,
-  getRefreshedDateSelection,
+  getServiceDateSelection,
   isPublicBookingAvailabilityError,
 } from "./booking-flow/availability-refresh";
 import {
@@ -877,17 +876,10 @@ export function BookingFlow({
   };
 
   const resetServiceDependentSelection = (nextServiceId = "") => {
-    const nextService = servicesById.get(nextServiceId);
-    const refreshedSelection = getRefreshedDateSelection(
+    const refreshedSelection = getServiceDateSelection(
       selectedDateKey,
-      nextService
-        ? getAvailableDateKeysForAvailability(
-          currentCatalog,
-          nextServiceId,
-          nextService.durationMinutes,
-          nextService.cleanupBlockMinutes,
-        )
-        : [],
+      currentCatalog,
+      nextServiceId,
     );
 
     setSelectedTimeOptionKey("");
@@ -1093,17 +1085,10 @@ export function BookingFlow({
           return;
         }
 
-        const nextService = result.catalog.services.find((service) => service.id === selectedServiceId);
-        const refreshedSelection = getRefreshedDateSelection(
+        const refreshedSelection = getServiceDateSelection(
           selectedDateKey,
-          nextService
-            ? getAvailableDateKeysForAvailability(
-              result.catalog,
-              selectedServiceId,
-              nextService.durationMinutes,
-              nextService.cleanupBlockMinutes,
-            )
-            : [],
+          result.catalog,
+          selectedServiceId,
         );
         setSelectedTimeOptionKey("");
         setSelectedDateKey(refreshedSelection.selectedDateKey);
