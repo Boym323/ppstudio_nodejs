@@ -44,5 +44,3 @@ export const bookingListSearchParamsSchema = z.object({
 export type BookingListStatusValue = (typeof bookingListStatusValues)[number];
 export type BookingListSourceValue = (typeof bookingListSourceValues)[number];
 export type BookingListViewValue = (typeof bookingListViewValues)[number];
-export type BookingListStatValue = (typeof bookingListStatValues)[number];
-export type BookingListGroupValue = (typeof bookingListGroupValues)[number];

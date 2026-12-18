@@ -27,11 +27,6 @@ export type PreparedImageBuffer = {
   height: number | null;
 };
 
-export type MediaImageMetadata = {
-  width: number | null;
-  height: number | null;
-};
-
 export type MediaVariantName = 'optimized' | 'thumbnail';
 
 export type PreparedMediaFile = ValidatedMediaFile & {
