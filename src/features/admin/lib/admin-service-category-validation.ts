@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  adminCatalogAreaSchema,
+  adminCatalogReturnToSchema,
+  adminCatalogSortOrderSchema,
+} from "@/features/admin/lib/admin-catalog-validation";
 
 export const serviceCategoryListSortValues = ["order", "name", "services"] as const;
 export const serviceCategoryListStatusValues = ["all", "active", "inactive"] as const;
@@ -26,10 +31,10 @@ export const serviceCategoryListSearchParamsSchema = z.object({
 });
 
 export const updateServiceCategorySchema = z.object({
-  area: z.enum(["owner", "salon"]),
+  area: adminCatalogAreaSchema,
   categoryId: z.string().trim().min(1).max(64),
   expectedUpdatedAt: z.iso.datetime(),
-  returnTo: z.string().trim().min(1).max(400).optional(),
+  returnTo: adminCatalogReturnToSchema,
   intent: z.enum(["save", "save-close"]).optional(),
   name: z
     .string()
@@ -50,11 +55,7 @@ export const updateServiceCategorySchema = z.object({
     .or(z.literal("")),
   pricingLayout: z.enum(pricingLayoutValues),
   pricingIconKey: z.enum(pricingIconKeyValues),
-  sortOrder: z.coerce
-    .number({ error: "Pořadí zadejte jako celé číslo." })
-    .int("Pořadí musí být celé číslo.")
-    .min(0, "Pořadí nesmí být záporné.")
-    .max(9999, "Pořadí je příliš vysoké."),
+  sortOrder: adminCatalogSortOrderSchema,
   pricingSortOrder: z.coerce
     .number({ error: "Pořadí v ceníku zadejte jako celé číslo." })
     .int("Pořadí v ceníku musí být celé číslo.")
@@ -64,8 +65,8 @@ export const updateServiceCategorySchema = z.object({
 });
 
 export const createServiceCategorySchema = z.object({
-  area: z.enum(["owner", "salon"]),
-  returnTo: z.string().trim().min(1).max(400).optional(),
+  area: adminCatalogAreaSchema,
+  returnTo: adminCatalogReturnToSchema,
   name: z
     .string()
     .trim()
@@ -85,11 +86,7 @@ export const createServiceCategorySchema = z.object({
     .or(z.literal("")),
   pricingLayout: z.enum(pricingLayoutValues),
   pricingIconKey: z.enum(pricingIconKeyValues),
-  sortOrder: z.coerce
-    .number({ error: "Pořadí zadejte jako celé číslo." })
-    .int("Pořadí musí být celé číslo.")
-    .min(0, "Pořadí nesmí být záporné.")
-    .max(9999, "Pořadí je příliš vysoké."),
+  sortOrder: adminCatalogSortOrderSchema,
   pricingSortOrder: z.coerce
     .number({ error: "Pořadí v ceníku zadejte jako celé číslo." })
     .int("Pořadí v ceníku musí být celé číslo.")
@@ -99,7 +96,7 @@ export const createServiceCategorySchema = z.object({
 });
 
 export const deleteServiceCategorySchema = z.object({
-  area: z.enum(["owner", "salon"]),
+  area: adminCatalogAreaSchema,
   categoryId: z.string().trim().min(1).max(64),
   currentPath: z.string().trim().min(1).max(200),
 });

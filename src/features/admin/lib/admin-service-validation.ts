@@ -2,6 +2,11 @@ import { z } from "zod";
 
 import { MAX_SERVICE_CLEANUP_MINUTES } from "@/features/booking/lib/booking-cleanup";
 import { SERVICE_SLUG_MAX_LENGTH, SERVICE_SLUG_PATTERN } from "@/features/admin/lib/service-slug-validation";
+import {
+  adminCatalogAreaSchema,
+  adminCatalogReturnToSchema,
+  adminCatalogSortOrderSchema,
+} from "@/features/admin/lib/admin-catalog-validation";
 
 export const serviceListSortValues = ["category", "name", "duration", "price", "order"] as const;
 export const serviceListStatusValues = ["all", "active", "inactive"] as const;
@@ -88,10 +93,10 @@ export const serviceListSearchParamsSchema = z.object({
 });
 
 export const updateServiceSchema = z.object({
-  area: z.enum(["owner", "salon"]),
+  area: adminCatalogAreaSchema,
   serviceId: z.string().trim().min(1).max(64),
   expectedUpdatedAt: z.iso.datetime(),
-  returnTo: z.string().trim().min(1).max(400).optional(),
+  returnTo: adminCatalogReturnToSchema,
   intent: z.enum(["save", "save-close"]).optional(),
   categoryId: z.string().trim().min(1, "Vyberte kategorii služby.").max(64),
   name: z.string().trim().min(2, "Název služby musí mít alespoň 2 znaky.").max(120, "Název služby je příliš dlouhý."),
@@ -125,11 +130,7 @@ export const updateServiceSchema = z.object({
       .min(0, "Cena nesmí být záporná.")
       .max(50000, "Cena je neobvykle vysoká. Zkontrolujte prosím hodnotu."),
   ]),
-  sortOrder: z.coerce
-    .number({ error: "Pořadí zadejte jako celé číslo." })
-    .int("Pořadí musí být celé číslo.")
-    .min(0, "Pořadí nesmí být záporné.")
-    .max(9999, "Pořadí je příliš vysoké."),
+  sortOrder: adminCatalogSortOrderSchema,
   isFeaturedOnHomepage: z.boolean(),
   homepageSortOrder: z.coerce
     .number({ error: "Pořadí na homepage zadejte jako celé číslo." })
@@ -157,10 +158,10 @@ export const updateServiceSchema = z.object({
 });
 
 export const changeServiceSlugSchema = z.object({
-  area: z.enum(["owner", "salon"]),
+  area: adminCatalogAreaSchema,
   serviceId: z.string().trim().min(1).max(64),
   expectedUpdatedAt: z.iso.datetime(),
-  returnTo: z.string().trim().min(1).max(400).optional(),
+  returnTo: adminCatalogReturnToSchema,
   targetSlug: z.string()
     .trim()
     .min(1, "Zadejte nový slug.")
@@ -169,8 +170,8 @@ export const changeServiceSlugSchema = z.object({
 });
 
 export const createServiceSchema = z.object({
-  area: z.enum(["owner", "salon"]),
-  returnTo: z.string().trim().min(1).max(400).optional(),
+  area: adminCatalogAreaSchema,
+  returnTo: adminCatalogReturnToSchema,
   categoryId: z.string().trim().min(1, "Vyberte kategorii služby.").max(64),
   name: z.string().trim().min(2, "Název služby musí mít alespoň 2 znaky.").max(120, "Název služby je příliš dlouhý."),
   publicName: z.string().trim().max(120, "Veřejný název služby je příliš dlouhý.").optional().or(z.literal("")),
