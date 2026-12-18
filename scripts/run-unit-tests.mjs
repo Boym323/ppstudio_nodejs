@@ -63,9 +63,6 @@ const result = spawnSync(command, args, {
   env: {
     ...process.env,
     NODE_ENV: "test",
-    MATOMO_URL: "https://matomo.example.test",
-    MATOMO_SITE_ID: "1",
-    MATOMO_AUTH_TOKEN: "synthetic-test-token",
     RUN_DB_INTEGRATION_TESTS: "0",
   },
 });

@@ -21,7 +21,7 @@ Nejdůležitější dokumenty:
 - self-service správa rezervace přes veřejné tokenové routy pro změnu termínu a storno
 - admin pro owner i provoz se sekcemi rezervací, volných termínů, služeb, kategorií, klientů, médií, voucherů a nastavení
 - evidence plateb rezervací, voucher lifecycle, PDF voucher a ruční e-mailové odeslání voucheru
-- e-mailová fronta, auditní historie rezervací, owner `.ics` calendar feed a volitelný Matomo reporting pro dashboard
+- e-mailová fronta, auditní historie rezervací a owner `.ics` calendar feed
 
 ## Co je důležité vědět
 
@@ -57,7 +57,7 @@ src/
   config/                     metadata, navigace, env
   content/                    editovatelný obsah veřejného webu
   features/
-    analytics/                veřejný tracking a reporting helpery
+    analytics/                veřejné tracking helpery
     admin/                    admin workflow, formuláře a read modely
     booking/                  booking flow a booking business logika
     calendar/                 kalendářové exporty
@@ -161,7 +161,6 @@ Praktický postup:
 
 - pro bezpečný lokální vývoj je praktičtější `EMAIL_DELIVERY_MODE=log`
 - veřejný Matomo tracking nech ve vývoji vypnutý, dokud opravdu netestuješ analytics flow
-- pokud potřebuješ ověřit dashboard reporting, použij `npm run analytics:check`
 
 Když dev server spadne na poškozenou Next/Turbopack cache, pomůže:
 
@@ -185,7 +184,6 @@ npm run dev:clean
 - `npm run clean:e2e` smaže pouze izolovaný E2E build `.next-e2e`
 - `npm run deps:check` ověří dosažitelnost registru pro instalaci závislostí
 - `npm run deps:install` provede reprodukovatelnou instalaci z lockfile (`npm ci --include=dev`); volitelný `PPSTUDIO_NPM_REGISTRY` přepne registry
-- `npm run analytics:check` ověří server-side Matomo reporting
 - `npm run test:db:booking` spustí booking DB integrační testy
 - `npm run db:generate` vygeneruje Prisma Client
 - `npm run db:migrate` spustí `prisma migrate dev`
@@ -283,9 +281,8 @@ Plný seznam proměnných a detailní vysvětlení je v `docs/ENVIRONMENT.md`.
 Projekt už má připravené stavební bloky pro základní provozní dohled:
 
 - `GET /api/health/live` vrací bez-DB liveness, `GET /api/health` lehký DB readiness a owner-only `/api/health/diagnostics` detail fronty a releasu
-- `npm run analytics:check` ověří server-side Matomo reporting
 - `ppstudio-web.service` a `ppstudio-email-worker.service` mají být pod systemd
-- admin dashboard umí ukázat provozní a analytické varování, ale není náhradou externího monitoringu
+- admin dashboard umí ukázat provozní varování, ale není náhradou externího monitoringu
 
 Doporučené minimum:
 

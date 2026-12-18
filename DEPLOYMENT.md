@@ -180,7 +180,6 @@ Verzovaná unit zachovává bind `0.0.0.0:3000`, protože doložená konfigurace
 - vytvoření testovací rezervace
 - stav e-mail workeru
 - dostupnost uploadovaných médií
-- pokud je aktivní Matomo reporting, i `/api/admin/analytics`
 
 Veřejný readiness endpoint při výpadku databáze vrací HTTP `503` s `DATABASE_UNAVAILABLE`; jinak vrací jen `status=ok`. Stav workeru, fronty, recipient incidentů a release identity je dostupný pouze ownerovi na `/api/health/diagnostics`; detail chyb hledej v `journalctl -u ppstudio-web.service -n 200 --no-pager`.
 

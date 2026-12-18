@@ -13,10 +13,10 @@ Overview `/admin` a `/admin/provoz` se zjednodušuje na denní provozní cockpit
 - Horní sekce `Dnešní provoz` je nízká horizontální operační lišta s datem, krátkým stavovým řádkem, volitelným mini boxem další rezervace a třemi hlavními akcemi.
 - `Vyžaduje pozornost` slučuje čekající rezervace, chybějící publikovanou dostupnost dnes/zítra a aktivní e-mailové incidenty do kompaktních inline alertů. Nulový stav je klidný pozitivní text.
 - KPI jsou omezené na provozní hodnoty a zobrazené jako jeden metric strip: dnešní rezervace, volná okna dnes, týdenní obsazenost a volné sloty tento týden.
-- Hlavní obsah je dvousloupcový: vlevo `Dnešní plán` a `Nejbližší volné termíny`, vpravo `Rychlé akce`, `Tento týden` a `Výkon webu`.
+- Hlavní obsah je dvousloupcový: vlevo `Dnešní plán` a `Nejbližší volné termíny`, vpravo `Rychlé akce` a `Tento týden`.
 - `Dnešní plán` zobrazuje jen rezervace, ne volná okna. Řádky jsou nízké, právě probíhající rezervace je decentně zvýrazněná a dokončené rezervace jsou tlumené.
 - `Nejbližší volné termíny` ukazují souvislá volná okna po odečtení interní blokace `scheduledStartsAt -> blockedUntil`, takže cleanup overflow do sousedního slotu nesmí vytvořit falešné volno na začátku publikovaného okna a dashboard zůstává čitelně sladěný s plannerem.
-- Pravý sloupec je zhuštěný: rychlé akce jsou 2x2 krátká tlačítka, `Tento týden` má tři řádky a Matomo widget je ve výchozím stavu kompaktní `Výkon webu`. Zdroje návštěv a funnel jsou dostupné až přes rozbalení `Zobrazit analytiku`.
+- Pravý sloupec je zhuštěný: rychlé akce jsou 2x2 krátká tlačítka a `Tento týden` má tři řádky.
 
 ## Důsledky
 

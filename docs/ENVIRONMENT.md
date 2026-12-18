@@ -31,9 +31,6 @@ Stručný runtime přehled prostředí a vazeb na infrastrukturu je v kořenové
 - `NEXT_PUBLIC_GOOGLE_ADS_ID`: veřejné Google Ads tag ID, typicky ve tvaru `AW-18174837654`.
 - `NEXT_PUBLIC_MATOMO_URL`: veřejná URL Matomo instance včetně schématu, například `https://matomo.example.cz/`.
 - `NEXT_PUBLIC_MATOMO_SITE_ID`: ID webu v Matomo.
-- `MATOMO_URL`: server-side URL Matomo instance pro Reporting API; typicky stejný origin jako veřejné Matomo, ale bez vystavení tokenu klientovi.
-- `MATOMO_SITE_ID`: server-side ID webu pro Reporting API.
-- `MATOMO_AUTH_TOKEN`: tajný Matomo Reporting API token pro dashboard agregace; nikdy nepoužívej prefix `NEXT_PUBLIC_`. Odesílá se v těle POST požadavku, ne v URL.
 - `PUSHOVER_ENABLED`: server-only globalni vypinac owner Pushover notifikaci; odesila se pouze pri presne hodnote `true`.
 - `PUSHOVER_APP_TOKEN`: server-only Pushover application token pro projekt; nikdy nepouzivej prefix `NEXT_PUBLIC_`.
 - Cooldown DB failure alertu z `/api/health` je záměrně pevný na 10 minut v aplikaci a nepřidává žádnou env proměnnou; tím nemůže být omylem vystaven nebo rozvolněn pouze změnou prostředí.
@@ -98,9 +95,6 @@ NEXT_PUBLIC_META_PIXEL_ID=
 NEXT_PUBLIC_GOOGLE_ADS_ID=AW-18174837654
 NEXT_PUBLIC_MATOMO_URL=https://matomo.example.cz/
 NEXT_PUBLIC_MATOMO_SITE_ID=1
-MATOMO_URL=https://matomo.example.cz/
-MATOMO_SITE_ID=1
-MATOMO_AUTH_TOKEN=replace-with-server-side-reporting-token
 PUSHOVER_ENABLED=false
 PUSHOVER_APP_TOKEN=replace-with-pushover-application-token
 NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=replace-with-openssl-rand-base64-32
@@ -134,7 +128,7 @@ Lokální doporučení:
 
 - `EMAIL_DELIVERY_MODE=log` je nejbezpečnější výchozí režim pro vývoj a testovací rollout.
 - `.env.example` drží `EMAIL_DELIVERY_MODE=background`; pro bezpečný vývoj jej obvykle přepni na `log`.
-- `NEXT_PUBLIC_MATOMO_*`, `NEXT_PUBLIC_CLARITY_*`, `NEXT_PUBLIC_META_PIXEL_*`, `NEXT_PUBLIC_GOOGLE_ADS_*`, `MATOMO_*` a `PUSHOVER_*` nech klidně vypnuté, pokud zrovna netestuješ analytics nebo notifikace.
+- `NEXT_PUBLIC_MATOMO_*`, `NEXT_PUBLIC_CLARITY_*`, `NEXT_PUBLIC_META_PIXEL_*`, `NEXT_PUBLIC_GOOGLE_ADS_*` a `PUSHOVER_*` nech klidně vypnuté, pokud zrovna netestuješ veřejné měření nebo notifikace.
 - `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` drž stabilně v produkčním `.env`; deployment identifikátor naopak do `.env` běžně nefixuj, protože `deploy/release.sh` ho automaticky odvozuje z aktuálního commitu a zapisuje do runtime `.release-env`.
 - Produkční `instrumentation.ts` z těchto hodnot skládá provozní log metadata. Do logu se nezapisuje surový `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, jen jeho bezpečný fingerprint; ten lze mezi instancemi porovnat při debugování `Failed to find Server Action`.
 - Session časování můžeš upravit přes `ADMIN_SESSION_*_SECONDS`; pokud je nenastavíš, běží default `14 dní idle / refresh při <48h / absolutní strop 45 dní`.
@@ -169,8 +163,7 @@ Lokální doporučení:
 - Vyloučení přihlášeného admina z Clarity je řešené stejným guardem v `SiteShell` (`disabled` přes admin session cookie). Clarity se navíc neinicializuje na tokenových self-service routách.
 - Vyloučení přihlášeného admina z Meta Pixelu je řešené stejným guardem v `SiteShell` (`disabled` přes admin session cookie). Meta Pixel se navíc neinicializuje na tokenových self-service routách.
 - Web Vitals reporting má samostatný feature flag `NEXT_PUBLIC_WEB_VITALS_ENABLED` (default `true`). Pokud není přesně `true`, `WebVitalsReporter` se nespustí. Odeslání eventu je pořád závislé na veřejné Matomo konfiguraci `NEXT_PUBLIC_MATOMO_ENABLED`, `NEXT_PUBLIC_MATOMO_URL` a `NEXT_PUBLIC_MATOMO_SITE_ID`; bez ní je tracking helper no-op.
-- Server-side Matomo reporting konfigurace je oddělená od klientského trackingu: `MATOMO_URL`, `MATOMO_SITE_ID` a `MATOMO_AUTH_TOKEN` čte pouze server-only modul `src/lib/analytics/matomo.ts`. Pokud některá hodnota chybí, dashboard analytics vrací nulové hodnoty místo chyby do UI.
-- Úprava admin dashboardu na denní provozní cockpit nepřidává žádnou novou env proměnnou; používá stávající Prisma data, admin session a volitelnou server-side Matomo konfiguraci.
+- Admin dashboard na denní provozní cockpit používá stávající Prisma data a admin session; analytický widget Matomo není součástí administrace.
 - Matomo se nepoužívá v adminu, neposílá tokenové self-service URL a neukládá analytics eventy do databáze PP Studio.
 - Google Ads tag se nepoužívá v adminu a neinicializuje se na tokenových self-service URL; u App Router navigace používá sanitizovaný `page_path` bez citlivých query parametrů.
 - Pushover konfigurace je oddelena na serverovy app token a per-owner User Key v DB. `PUSHOVER_ENABLED` a `PUSHOVER_APP_TOKEN` cte jen `src/lib/notifications/pushover.ts`; pri chybejici nebo vypnute konfiguraci se notifikace tise preskoci a hlavni booking/email flow pokracuje.

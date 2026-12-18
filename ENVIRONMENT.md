@@ -133,9 +133,6 @@ Klientské:
 
 Serverové:
 
-- `MATOMO_URL`
-- `MATOMO_SITE_ID`
-- `MATOMO_AUTH_TOKEN`
 
 ### Notifikace
 
