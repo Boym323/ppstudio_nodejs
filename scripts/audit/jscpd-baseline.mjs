@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { reportMetadata } from './run-metadata.mjs';
 
 const root = process.cwd();
 const binary = process.env.JSCPD || path.join(root, 'tools/audit/node_modules/.bin/jscpd');
@@ -56,10 +57,7 @@ function run(name, files) {
 const output = {
   schemaVersion: 1,
   metadata: {
-    sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    measuredAt: new Date().toISOString(),
-    tool: 'jscpd 5.4.4',
-    configuration: 'scripts/audit/jscpd-baseline.mjs; weak mode; 60 tokens; 8 lines; production and test file lists are built from git ls-files',
+    ...reportMetadata({ root, tool: 'jscpd 5.4.4', configuration: 'scripts/audit/jscpd-baseline.mjs; weak mode; 60 tokens; 8 lines; production and test file lists are built from git ls-files', versions: { jscpd: '5.4.4' } }),
   },
   production: run('production', production),
   tests: run('tests', tests),

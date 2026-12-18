@@ -1,7 +1,24 @@
 {
   "schemaVersion": 1,
   "metadata": {
-    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "sourceCode": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "measuredSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "node": "v24.24.0",
+        "lint": "npm run lint",
+        "typescript6": "6.0.3",
+        "typescript7": "7 (local CLI)"
+      }
+    },
     "measuredAt": "2026-12-18T07:10:58.584Z",
     "configuration": "npm run lint; npm run typecheck:ts6; npm run typecheck:ts7; no test or database commands"
   },

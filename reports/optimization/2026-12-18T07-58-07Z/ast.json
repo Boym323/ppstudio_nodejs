@@ -1,0 +1,1438 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCode": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "measuredSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "typescript": "6.0.3"
+      }
+    },
+    "measuredAt": "2026-12-18T07:58:16.432Z",
+    "tool": "TypeScript 6.0.3 JavaScript compiler API",
+    "configuration": "scripts/audit/ast-baseline.mjs; source scope and complexity/hooks rules recorded below"
+  },
+  "method": {
+    "parser": "TypeScript 6.0.3 createSourceFile",
+    "scope": "src/**/*.ts,tsx,mts excluding test/spec/integration.test files and generated directories",
+    "functionUnits": "Each function-like declaration, expression, arrow, method, constructor, accessor; nested functions counted separately.",
+    "complexity": "Cyclomatic score starts at 1; add 1 per if, ternary conditional expression (?:), loop, catch clause, non-default case clause, and each &&, ||, or ?? operator. switch itself adds nothing. Nested functions are excluded from the parent score and scored separately.",
+    "component": "PascalCase function with JSX in its body; hook calls counted in that function body excluding nested function-like bodies.",
+    "hooks": "All calls whose identifier matches /^use[A-Z0-9]/; not limited to React imports.",
+    "lines": "Physical source lines including comments and whitespace, start-to-end inclusive."
+  },
+  "files": 625,
+  "parseErrors": [],
+  "functionCount": 4450,
+  "functions": [
+    {
+      "file": "src/features/booking/components/booking-flow.tsx",
+      "name": "BookingFlow",
+      "lineStart": 93,
+      "lineEnd": 1533,
+      "physicalLines": 1441,
+      "complexity": 53
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-status-form.tsx",
+      "name": "AdminBookingStatusForm",
+      "lineStart": 52,
+      "lineEnd": 716,
+      "physicalLines": 665,
+      "complexity": 64
+    },
+    {
+      "file": "src/features/booking/components/booking-management-panel.tsx",
+      "name": "BookingManagementPanel",
+      "lineStart": 251,
+      "lineEnd": 903,
+      "physicalLines": 653,
+      "complexity": 26
+    },
+    {
+      "file": "src/features/admin/components/admin-service-form.tsx",
+      "name": "AdminServiceForm",
+      "lineStart": 138,
+      "lineEnd": 775,
+      "physicalLines": 638,
+      "complexity": 90
+    },
+    {
+      "file": "src/features/admin/lib/admin-slots/queries.ts",
+      "name": "getAdminPlannerWeek",
+      "lineStart": 86,
+      "lineEnd": 669,
+      "physicalLines": 584,
+      "complexity": 17
+    },
+    {
+      "file": "src/features/admin/lib/admin-booking.ts",
+      "name": "resolveAdminBookingServiceChange",
+      "lineStart": 554,
+      "lineEnd": 1118,
+      "physicalLines": 565,
+      "complexity": 1
+    },
+    {
+      "file": "src/features/booking/lib/booking-rescheduling.ts",
+      "name": "rescheduleBookingInTransaction",
+      "lineStart": 608,
+      "lineEnd": 1167,
+      "physicalLines": 560,
+      "complexity": 73
+    },
+    {
+      "file": "src/features/admin/lib/admin-booking.ts",
+      "name": "<anonymous>",
+      "lineStart": 564,
+      "lineEnd": 1117,
+      "physicalLines": 554,
+      "complexity": 85
+    },
+    {
+      "file": "src/features/booking/lib/booking-public/engine.ts",
+      "name": "createBookingWithEngine",
+      "lineStart": 429,
+      "lineEnd": 946,
+      "physicalLines": 518,
+      "complexity": 25
+    },
+    {
+      "file": "src/lib/email/delivery.ts",
+      "name": "deliverEmailLog",
+      "lineStart": 435,
+      "lineEnd": 946,
+      "physicalLines": 512,
+      "complexity": 67
+    },
+    {
+      "file": "src/lib/email/templates.ts",
+      "name": "renderEmailTemplate",
+      "lineStart": 239,
+      "lineEnd": 746,
+      "physicalLines": 508,
+      "complexity": 44
+    },
+    {
+      "file": "src/features/admin/components/create-manual-booking-drawer.tsx",
+      "name": "CreateManualBookingDrawer",
+      "lineStart": 34,
+      "lineEnd": 487,
+      "physicalLines": 454,
+      "complexity": 31
+    },
+    {
+      "file": "src/features/admin/components/voucher-template-layout-editor.tsx",
+      "name": "VoucherTemplateLayoutEditor",
+      "lineStart": 53,
+      "lineEnd": 493,
+      "physicalLines": 441,
+      "complexity": 68
+    },
+    {
+      "file": "src/features/booking/lib/booking-public/engine.ts",
+      "name": "<anonymous>",
+      "lineStart": 461,
+      "lineEnd": 881,
+      "physicalLines": 421,
+      "complexity": 58
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-bootstrap.ts",
+      "name": "bootstrapOnce",
+      "lineStart": 217,
+      "lineEnd": 624,
+      "physicalLines": 408,
+      "complexity": 19
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-bootstrap.ts",
+      "name": "<anonymous>",
+      "lineStart": 237,
+      "lineEnd": 599,
+      "physicalLines": 363,
+      "complexity": 50
+    },
+    {
+      "file": "src/features/admin/lib/booking/booking-detail.ts",
+      "name": "getAdminBookingDetailData",
+      "lineStart": 307,
+      "lineEnd": 667,
+      "physicalLines": 361,
+      "complexity": 25
+    },
+    {
+      "file": "src/features/admin/lib/client-contact-token-rotation.ts",
+      "name": "rotateClientBookingTokensForEmailChange",
+      "lineStart": 120,
+      "lineEnd": 472,
+      "physicalLines": 353,
+      "complexity": 32
+    },
+    {
+      "file": "src/components/admin/categories/CategoryDetailPanel.tsx",
+      "name": "CategoryDetailPanel",
+      "lineStart": 56,
+      "lineEnd": 401,
+      "physicalLines": 346,
+      "complexity": 36
+    },
+    {
+      "file": "src/features/admin/lib/client-merge.ts",
+      "name": "mergeClientProfiles",
+      "lineStart": 26,
+      "lineEnd": 351,
+      "physicalLines": 326,
+      "complexity": 2
+    },
+    {
+      "file": "src/features/admin/lib/admin-dashboard.ts",
+      "name": "getAdminDashboardData",
+      "lineStart": 552,
+      "lineEnd": 873,
+      "physicalLines": 322,
+      "complexity": 10
+    },
+    {
+      "file": "src/features/booking/lib/booking-email-actions.ts",
+      "name": "performBookingEmailAction",
+      "lineStart": 376,
+      "lineEnd": 691,
+      "physicalLines": 316,
+      "complexity": 4
+    },
+    {
+      "file": "src/features/admin/lib/client-merge.ts",
+      "name": "<anonymous>",
+      "lineStart": 40,
+      "lineEnd": 350,
+      "physicalLines": 311,
+      "complexity": 47
+    },
+    {
+      "file": "src/features/booking/actions/create-public-booking.ts",
+      "name": "createPublicBookingAction",
+      "lineStart": 150,
+      "lineEnd": 451,
+      "physicalLines": 302,
+      "complexity": 45
+    },
+    {
+      "file": "src/features/admin/actions/client-actions.ts",
+      "name": "updateClientContactAction",
+      "lineStart": 132,
+      "lineEnd": 431,
+      "physicalLines": 300,
+      "complexity": 25
+    },
+    {
+      "file": "src/features/admin/lib/data/email-logs.ts",
+      "name": "getAdminLogsData",
+      "lineStart": 260,
+      "lineEnd": 550,
+      "physicalLines": 291,
+      "complexity": 95
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/term-step.tsx",
+      "name": "BookingTermStep",
+      "lineStart": 60,
+      "lineEnd": 345,
+      "physicalLines": 286,
+      "complexity": 13
+    },
+    {
+      "file": "src/features/admin/components/admin-services-page.tsx",
+      "name": "AdminServicesPage",
+      "lineStart": 39,
+      "lineEnd": 322,
+      "physicalLines": 284,
+      "complexity": 30
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/contact-step.tsx",
+      "name": "BookingContactStep",
+      "lineStart": 34,
+      "lineEnd": 317,
+      "physicalLines": 284,
+      "complexity": 22
+    },
+    {
+      "file": "src/features/booking/lib/booking-email-actions.ts",
+      "name": "<anonymous>",
+      "lineStart": 394,
+      "lineEnd": 670,
+      "physicalLines": 277,
+      "complexity": 32
+    },
+    {
+      "file": "src/features/booking/lib/booking-cancellation.ts",
+      "name": "cancelPublicBookingByToken",
+      "lineStart": 276,
+      "lineEnd": 541,
+      "physicalLines": 266,
+      "complexity": 9
+    },
+    {
+      "file": "src/app/api/health/route-api.ts",
+      "name": "createHealthDiagnosticsRouteApi",
+      "lineStart": 164,
+      "lineEnd": 426,
+      "physicalLines": 263,
+      "complexity": 1
+    },
+    {
+      "file": "src/features/admin/lib/admin-booking.ts",
+      "name": "applyAdminBookingStatusChangeInTransaction",
+      "lineStart": 114,
+      "lineEnd": 373,
+      "physicalLines": 260,
+      "complexity": 39
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-search-field.tsx",
+      "name": "AdminBookingSearchField",
+      "lineStart": 22,
+      "lineEnd": 275,
+      "physicalLines": 254,
+      "complexity": 11
+    },
+    {
+      "file": "src/features/admin/actions/bookings/complete-booking.ts",
+      "name": "completeBookingVisitAction",
+      "lineStart": 132,
+      "lineEnd": 384,
+      "physicalLines": 253,
+      "complexity": 45
+    },
+    {
+      "file": "src/app/api/health/route-api.ts",
+      "name": "<anonymous>",
+      "lineStart": 180,
+      "lineEnd": 424,
+      "physicalLines": 245,
+      "complexity": 28
+    },
+    {
+      "file": "src/features/admin/components/admin-voucher-form.tsx",
+      "name": "AdminVoucherForm",
+      "lineStart": 29,
+      "lineEnd": 270,
+      "physicalLines": 242,
+      "complexity": 16
+    },
+    {
+      "file": "src/features/admin/components/reschedule-booking-button.tsx",
+      "name": "RescheduleBookingButton",
+      "lineStart": 65,
+      "lineEnd": 303,
+      "physicalLines": 239,
+      "complexity": 16
+    },
+    {
+      "file": "src/features/admin/lib/admin-services.ts",
+      "name": "getAdminServicesPageData",
+      "lineStart": 197,
+      "lineEnd": 431,
+      "physicalLines": 235,
+      "complexity": 10
+    },
+    {
+      "file": "src/content/public-site.ts",
+      "name": "buildLegalContent",
+      "lineStart": 738,
+      "lineEnd": 970,
+      "physicalLines": 233,
+      "complexity": 1
+    },
+    {
+      "file": "src/features/admin/actions/email-log-resend.ts",
+      "name": "createResendEmailLog",
+      "lineStart": 360,
+      "lineEnd": 590,
+      "physicalLines": 231,
+      "complexity": 7
+    },
+    {
+      "file": "src/features/admin/components/admin-service-category-form.tsx",
+      "name": "AdminServiceCategoryForm",
+      "lineStart": 62,
+      "lineEnd": 282,
+      "physicalLines": 221,
+      "complexity": 28
+    },
+    {
+      "file": "src/components/admin/AnalyticsWidget.tsx",
+      "name": "AnalyticsWidget",
+      "lineStart": 250,
+      "lineEnd": 469,
+      "physicalLines": 220,
+      "complexity": 32
+    },
+    {
+      "file": "src/features/booking/lib/booking-reminders.ts",
+      "name": "enqueueBookingReminder24hForBooking",
+      "lineStart": 210,
+      "lineEnd": 428,
+      "physicalLines": 219,
+      "complexity": 28
+    },
+    {
+      "file": "src/content/public-site.ts",
+      "name": "buildFaqSections",
+      "lineStart": 410,
+      "lineEnd": 628,
+      "physicalLines": 219,
+      "complexity": 2
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-service-form.tsx",
+      "name": "AdminBookingServiceForm",
+      "lineStart": 24,
+      "lineEnd": 240,
+      "physicalLines": 217,
+      "complexity": 34
+    },
+    {
+      "file": "src/features/booking/lib/booking-cancellation.ts",
+      "name": "<anonymous>",
+      "lineStart": 300,
+      "lineEnd": 505,
+      "physicalLines": 206,
+      "complexity": 16
+    },
+    {
+      "file": "src/features/admin/actions/email-log-resend.ts",
+      "name": "createInTransaction",
+      "lineStart": 383,
+      "lineEnd": 587,
+      "physicalLines": 205,
+      "complexity": 34
+    },
+    {
+      "file": "src/features/admin/components/user-row.tsx",
+      "name": "UserRow",
+      "lineStart": 18,
+      "lineEnd": 219,
+      "physicalLines": 202,
+      "complexity": 19
+    },
+    {
+      "file": "src/components/admin/categories/CategoryManagementWorkspace.tsx",
+      "name": "CategoryManagementWorkspace",
+      "lineStart": 119,
+      "lineEnd": 319,
+      "physicalLines": 201,
+      "complexity": 19
+    },
+    {
+      "file": "src/features/admin/components/admin-voucher-detail-page.tsx",
+      "name": "AdminVoucherDetailPage",
+      "lineStart": 33,
+      "lineEnd": 230,
+      "physicalLines": 198,
+      "complexity": 17
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-redemption.ts",
+      "name": "redeemVoucherForBookingInTransaction",
+      "lineStart": 69,
+      "lineEnd": 265,
+      "physicalLines": 197,
+      "complexity": 22
+    },
+    {
+      "file": "src/features/admin/lib/admin-clients.ts",
+      "name": "getAdminClientDetailData",
+      "lineStart": 827,
+      "lineEnd": 1022,
+      "physicalLines": 196,
+      "complexity": 15
+    },
+    {
+      "file": "src/features/admin/lib/admin-slots/queries.ts",
+      "name": "<anonymous>",
+      "lineStart": 296,
+      "lineEnd": 488,
+      "physicalLines": 193,
+      "complexity": 19
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/summary-sidebar.tsx",
+      "name": "BookingSummarySidebar",
+      "lineStart": 79,
+      "lineEnd": 271,
+      "physicalLines": 193,
+      "complexity": 18
+    },
+    {
+      "file": "src/features/admin/actions/service-actions.ts",
+      "name": "updateServiceAction",
+      "lineStart": 335,
+      "lineEnd": 525,
+      "physicalLines": 191,
+      "complexity": 11
+    },
+    {
+      "file": "src/features/admin/components/booking-time-selector.tsx",
+      "name": "BookingTimeSelector",
+      "lineStart": 89,
+      "lineEnd": 277,
+      "physicalLines": 189,
+      "complexity": 14
+    },
+    {
+      "file": "src/features/booking/lib/booking-public/notifications.ts",
+      "name": "createNotificationEmailLogs",
+      "lineStart": 21,
+      "lineEnd": 205,
+      "physicalLines": 185,
+      "complexity": 23
+    },
+    {
+      "file": "src/features/admin/components/admin-weekly-planner-lab-client.tsx",
+      "name": "AdminWeeklyPlannerClient",
+      "lineStart": 75,
+      "lineEnd": 255,
+      "physicalLines": 181,
+      "complexity": 52
+    },
+    {
+      "file": "src/features/public/components/voucher-landing-page.tsx",
+      "name": "VoucherLandingPage",
+      "lineStart": 10,
+      "lineEnd": 189,
+      "physicalLines": 180,
+      "complexity": 3
+    },
+    {
+      "file": "src/features/booking/lib/booking-availability-core.ts",
+      "name": "getBookingAvailabilityCatalog",
+      "lineStart": 63,
+      "lineEnd": 240,
+      "physicalLines": 178,
+      "complexity": 14
+    },
+    {
+      "file": "src/features/admin/lib/admin-slots/mutations.ts",
+      "name": "applyAvailabilitySelection",
+      "lineStart": 351,
+      "lineEnd": 528,
+      "physicalLines": 178,
+      "complexity": 8
+    },
+    {
+      "file": "src/features/admin/components/booking-reschedule-time-selector.tsx",
+      "name": "BookingRescheduleTimeSelector",
+      "lineStart": 84,
+      "lineEnd": 260,
+      "physicalLines": 177,
+      "complexity": 11
+    },
+    {
+      "file": "src/features/admin/actions/admin-user-actions.ts",
+      "name": "saveAdminUserAccessAction",
+      "lineStart": 50,
+      "lineEnd": 222,
+      "physicalLines": 173,
+      "complexity": 14
+    },
+    {
+      "file": "src/features/admin/actions/bookings/create-manual-booking.ts",
+      "name": "createManualBookingAction",
+      "lineStart": 123,
+      "lineEnd": 294,
+      "physicalLines": 172,
+      "complexity": 37
+    },
+    {
+      "file": "src/features/admin/components/booking-client-selector.tsx",
+      "name": "BookingClientSelector",
+      "lineStart": 34,
+      "lineEnd": 205,
+      "physicalLines": 172,
+      "complexity": 13
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-stock.ts",
+      "name": "activateVoucherStockItem",
+      "lineStart": 431,
+      "lineEnd": 600,
+      "physicalLines": 170,
+      "complexity": 8
+    },
+    {
+      "file": "src/features/admin/lib/admin-service-categories.ts",
+      "name": "getAdminServiceCategoriesPageData",
+      "lineStart": 144,
+      "lineEnd": 311,
+      "physicalLines": 168,
+      "complexity": 17
+    },
+    {
+      "file": "src/features/admin/actions/client-actions.ts",
+      "name": "<anonymous>",
+      "lineStart": 222,
+      "lineEnd": 386,
+      "physicalLines": 165,
+      "complexity": 33
+    },
+    {
+      "file": "src/features/admin/lib/data/email-log-detail.ts",
+      "name": "getEmailLogDetailData",
+      "lineStart": 23,
+      "lineEnd": 186,
+      "physicalLines": 164,
+      "complexity": 53
+    },
+    {
+      "file": "src/features/booking/lib/booking-public/engine.ts",
+      "name": "resolveClientForBooking",
+      "lineStart": 175,
+      "lineEnd": 335,
+      "physicalLines": 161,
+      "complexity": 22
+    },
+    {
+      "file": "src/features/admin/lib/data/overview.ts",
+      "name": "getAdminOverviewData",
+      "lineStart": 8,
+      "lineEnd": 168,
+      "physicalLines": 161,
+      "complexity": 3
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-management.ts",
+      "name": "createVoucher",
+      "lineStart": 79,
+      "lineEnd": 238,
+      "physicalLines": 160,
+      "complexity": 13
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-stock.ts",
+      "name": "<anonymous>",
+      "lineStart": 445,
+      "lineEnd": 599,
+      "physicalLines": 155,
+      "complexity": 21
+    },
+    {
+      "file": "src/app/api/admin/bookings/search/admin-booking-search-route-api.ts",
+      "name": "createAdminBookingSearchRouteApi",
+      "lineStart": 25,
+      "lineEnd": 172,
+      "physicalLines": 148,
+      "complexity": 5
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-detail-page.tsx",
+      "name": "BookingDetailHeader",
+      "lineStart": 71,
+      "lineEnd": 217,
+      "physicalLines": 147,
+      "complexity": 14
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-bootstrap.ts",
+      "name": "bootstrapSingleTemplateCompatibility",
+      "lineStart": 70,
+      "lineEnd": 215,
+      "physicalLines": 146,
+      "complexity": 16
+    },
+    {
+      "file": "src/features/admin/components/admin-settings-page.tsx",
+      "name": "AdminSettingsPage",
+      "lineStart": 10,
+      "lineEnd": 153,
+      "physicalLines": 144,
+      "complexity": 1
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-payment-form.tsx",
+      "name": "AdminBookingPaymentForm",
+      "lineStart": 46,
+      "lineEnd": 187,
+      "physicalLines": 142,
+      "complexity": 18
+    },
+    {
+      "file": "src/features/admin/components/invite-user-dialog.tsx",
+      "name": "InviteUserDialog",
+      "lineStart": 28,
+      "lineEnd": 169,
+      "physicalLines": 142,
+      "complexity": 16
+    },
+    {
+      "file": "src/features/admin/components/admin-salon-settings-form.tsx",
+      "name": "AdminSalonSettingsForm",
+      "lineStart": 105,
+      "lineEnd": 246,
+      "physicalLines": 142,
+      "complexity": 5
+    },
+    {
+      "file": "src/app/api/auth/login/route-api.ts",
+      "name": "createAdminLoginRouteApi",
+      "lineStart": 77,
+      "lineEnd": 218,
+      "physicalLines": 142,
+      "complexity": 1
+    },
+    {
+      "file": "src/lib/analytics/matomo.ts",
+      "name": "fetchAvailabilityServiceBreakdown",
+      "lineStart": 508,
+      "lineEnd": 647,
+      "physicalLines": 140,
+      "complexity": 52
+    },
+    {
+      "file": "src/features/admin/components/admin-calendar-settings-form.tsx",
+      "name": "AdminCalendarSettingsForm",
+      "lineStart": 25,
+      "lineEnd": 163,
+      "physicalLines": 139,
+      "complexity": 14
+    },
+    {
+      "file": "src/features/booking/components/booking-email-action-panel.tsx",
+      "name": "BookingEmailActionPanel",
+      "lineStart": 102,
+      "lineEnd": 240,
+      "physicalLines": 139,
+      "complexity": 14
+    },
+    {
+      "file": "src/features/admin/lib/admin-vouchers.ts",
+      "name": "getAdminVouchersPageData",
+      "lineStart": 164,
+      "lineEnd": 301,
+      "physicalLines": 138,
+      "complexity": 8
+    },
+    {
+      "file": "src/components/admin/categories/CategoryRow.tsx",
+      "name": "CategoryRow",
+      "lineStart": 10,
+      "lineEnd": 145,
+      "physicalLines": 136,
+      "complexity": 12
+    },
+    {
+      "file": "src/app/api/auth/login/route-api.ts",
+      "name": "POST",
+      "lineStart": 81,
+      "lineEnd": 216,
+      "physicalLines": 136,
+      "complexity": 9
+    },
+    {
+      "file": "src/features/public/components/public-page-primitives.tsx",
+      "name": "PublicHero",
+      "lineStart": 8,
+      "lineEnd": 141,
+      "physicalLines": 134,
+      "complexity": 19
+    },
+    {
+      "file": "src/app/api/admin/bookings/search/admin-booking-search-route-api.ts",
+      "name": "POST",
+      "lineStart": 37,
+      "lineEnd": 170,
+      "physicalLines": 134,
+      "complexity": 13
+    },
+    {
+      "file": "src/features/admin/actions/bookings/reschedule-booking.ts",
+      "name": "rescheduleBookingAction",
+      "lineStart": 86,
+      "lineEnd": 218,
+      "physicalLines": 133,
+      "complexity": 30
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-price-form.tsx",
+      "name": "AdminBookingPriceForm",
+      "lineStart": 10,
+      "lineEnd": 142,
+      "physicalLines": 133,
+      "complexity": 24
+    },
+    {
+      "file": "src/features/admin/components/admin-page-shell.tsx",
+      "name": "AdminPageShell",
+      "lineStart": 56,
+      "lineEnd": 187,
+      "physicalLines": 132,
+      "complexity": 19
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/service-step.tsx",
+      "name": "BookingServiceStep",
+      "lineStart": 25,
+      "lineEnd": 154,
+      "physicalLines": 130,
+      "complexity": 8
+    },
+    {
+      "file": "src/features/admin/components/admin-service-categories-list.tsx",
+      "name": "AdminServiceCategoriesList",
+      "lineStart": 36,
+      "lineEnd": 165,
+      "physicalLines": 130,
+      "complexity": 2
+    },
+    {
+      "file": "src/lib/analytics/matomo.ts",
+      "name": "collectDashboardAnalytics",
+      "lineStart": 844,
+      "lineEnd": 972,
+      "physicalLines": 129,
+      "complexity": 45
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-stock.ts",
+      "name": "createVoucherPrintBatch",
+      "lineStart": 107,
+      "lineEnd": 235,
+      "physicalLines": 129,
+      "complexity": 17
+    },
+    {
+      "file": "src/features/admin/actions/bookings/update-booking-status.ts",
+      "name": "updateBookingStatusAction",
+      "lineStart": 99,
+      "lineEnd": 227,
+      "physicalLines": 129,
+      "complexity": 16
+    },
+    {
+      "file": "src/features/booking/lib/booking-slot-compaction.ts",
+      "name": "preparePublishedAvailabilityForManualOverride",
+      "lineStart": 411,
+      "lineEnd": 538,
+      "physicalLines": 128,
+      "complexity": 12
+    },
+    {
+      "file": "src/features/booking/lib/booking-rescheduling.ts",
+      "name": "createBookingReschedulingApi",
+      "lineStart": 1179,
+      "lineEnd": 1306,
+      "physicalLines": 128,
+      "complexity": 1
+    }
+  ],
+  "complexityOver10": 240,
+  "complexityOver20": 77,
+  "complexityOver50": 14,
+  "functionsOver100Lines": 138,
+  "components": [
+    {
+      "file": "src/features/booking/components/booking-flow.tsx",
+      "name": "BookingFlow",
+      "lineStart": 93,
+      "lineEnd": 1533,
+      "physicalLines": 1441,
+      "complexity": 53,
+      "hooks": {
+        "useActionState": 1,
+        "useState": 28,
+        "useRef": 38,
+        "useEffect": 17,
+        "useMemo": 14,
+        "useCallback": 2,
+        "useLayoutEffect": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-status-form.tsx",
+      "name": "AdminBookingStatusForm",
+      "lineStart": 52,
+      "lineEnd": 716,
+      "physicalLines": 665,
+      "complexity": 64,
+      "hooks": {
+        "useId": 1,
+        "useState": 10,
+        "useActionState": 2,
+        "useRef": 2,
+        "useMemo": 1
+      }
+    },
+    {
+      "file": "src/features/booking/components/booking-management-panel.tsx",
+      "name": "BookingManagementPanel",
+      "lineStart": 251,
+      "lineEnd": 903,
+      "physicalLines": 653,
+      "complexity": 26,
+      "hooks": {
+        "useActionState": 1,
+        "useState": 8,
+        "useRef": 9,
+        "useMemo": 8,
+        "useEffect": 3
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-service-form.tsx",
+      "name": "AdminServiceForm",
+      "lineStart": 138,
+      "lineEnd": 775,
+      "physicalLines": 638,
+      "complexity": 90,
+      "hooks": {
+        "useRef": 2,
+        "useState": 5,
+        "useTransition": 1,
+        "useActionState": 1,
+        "usePreservedFormDraft": 1,
+        "useEffect": 2
+      }
+    },
+    {
+      "file": "src/features/admin/components/create-manual-booking-drawer.tsx",
+      "name": "CreateManualBookingDrawer",
+      "lineStart": 34,
+      "lineEnd": 487,
+      "physicalLines": 454,
+      "complexity": 31,
+      "hooks": {
+        "useRouter": 1,
+        "usePathname": 1,
+        "useSearchParams": 1,
+        "useState": 22,
+        "useToast": 1,
+        "useActionState": 1,
+        "useRef": 3,
+        "useEffect": 4,
+        "useCallback": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/voucher-template-layout-editor.tsx",
+      "name": "VoucherTemplateLayoutEditor",
+      "lineStart": 53,
+      "lineEnd": 493,
+      "physicalLines": 441,
+      "complexity": 68,
+      "hooks": {
+        "useState": 19,
+        "useRef": 8,
+        "useTransition": 1,
+        "useEffect": 5
+      }
+    },
+    {
+      "file": "src/components/admin/categories/CategoryDetailPanel.tsx",
+      "name": "CategoryDetailPanel",
+      "lineStart": 56,
+      "lineEnd": 401,
+      "physicalLines": 346,
+      "complexity": 36,
+      "hooks": {
+        "useRef": 2,
+        "useActionState": 1,
+        "usePreservedFormDraft": 1,
+        "useState": 1,
+        "useEffect": 1
+      }
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/term-step.tsx",
+      "name": "BookingTermStep",
+      "lineStart": 60,
+      "lineEnd": 345,
+      "physicalLines": 286,
+      "complexity": 13,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-services-page.tsx",
+      "name": "AdminServicesPage",
+      "lineStart": 39,
+      "lineEnd": 322,
+      "physicalLines": 284,
+      "complexity": 30,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/contact-step.tsx",
+      "name": "BookingContactStep",
+      "lineStart": 34,
+      "lineEnd": 317,
+      "physicalLines": 284,
+      "complexity": 22,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-search-field.tsx",
+      "name": "AdminBookingSearchField",
+      "lineStart": 22,
+      "lineEnd": 275,
+      "physicalLines": 254,
+      "complexity": 11,
+      "hooks": {
+        "useRouter": 1,
+        "usePathname": 1,
+        "useRef": 2,
+        "useState": 5,
+        "useDeferredValue": 1,
+        "useId": 1,
+        "useEffect": 1,
+        "useMemo": 1,
+        "useCallback": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-voucher-form.tsx",
+      "name": "AdminVoucherForm",
+      "lineStart": 29,
+      "lineEnd": 270,
+      "physicalLines": 242,
+      "complexity": 16,
+      "hooks": {
+        "useActionState": 1,
+        "useState": 7,
+        "useRef": 1,
+        "useMemo": 2,
+        "useEffect": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/reschedule-booking-button.tsx",
+      "name": "RescheduleBookingButton",
+      "lineStart": 65,
+      "lineEnd": 303,
+      "physicalLines": 239,
+      "complexity": 16,
+      "hooks": {
+        "useRouter": 1,
+        "useState": 9,
+        "useToast": 1,
+        "useActionState": 1,
+        "useRef": 1,
+        "useEffect": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-service-category-form.tsx",
+      "name": "AdminServiceCategoryForm",
+      "lineStart": 62,
+      "lineEnd": 282,
+      "physicalLines": 221,
+      "complexity": 28,
+      "hooks": {
+        "useRef": 1,
+        "useActionState": 1,
+        "usePreservedFormDraft": 1
+      }
+    },
+    {
+      "file": "src/components/admin/AnalyticsWidget.tsx",
+      "name": "AnalyticsWidget",
+      "lineStart": 250,
+      "lineEnd": 469,
+      "physicalLines": 220,
+      "complexity": 32,
+      "hooks": {
+        "useState": 1,
+        "useEffect": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-service-form.tsx",
+      "name": "AdminBookingServiceForm",
+      "lineStart": 24,
+      "lineEnd": 240,
+      "physicalLines": 217,
+      "complexity": 34,
+      "hooks": {
+        "useId": 1,
+        "useState": 4,
+        "useActionState": 1,
+        "useEffect": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/user-row.tsx",
+      "name": "UserRow",
+      "lineStart": 18,
+      "lineEnd": 219,
+      "physicalLines": 202,
+      "complexity": 19,
+      "hooks": {
+        "useState": 4,
+        "useRef": 1
+      }
+    },
+    {
+      "file": "src/components/admin/categories/CategoryManagementWorkspace.tsx",
+      "name": "CategoryManagementWorkspace",
+      "lineStart": 119,
+      "lineEnd": 319,
+      "physicalLines": 201,
+      "complexity": 19,
+      "hooks": {
+        "useOptimistic": 1,
+        "useState": 5
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-voucher-detail-page.tsx",
+      "name": "AdminVoucherDetailPage",
+      "lineStart": 33,
+      "lineEnd": 230,
+      "physicalLines": 198,
+      "complexity": 17,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/summary-sidebar.tsx",
+      "name": "BookingSummarySidebar",
+      "lineStart": 79,
+      "lineEnd": 271,
+      "physicalLines": 193,
+      "complexity": 18,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/booking-time-selector.tsx",
+      "name": "BookingTimeSelector",
+      "lineStart": 89,
+      "lineEnd": 277,
+      "physicalLines": 189,
+      "complexity": 14,
+      "hooks": {
+        "useMemo": 2
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-weekly-planner-lab-client.tsx",
+      "name": "AdminWeeklyPlannerClient",
+      "lineStart": 75,
+      "lineEnd": 255,
+      "physicalLines": 181,
+      "complexity": 52,
+      "hooks": {
+        "useRouter": 1,
+        "useToast": 1,
+        "useRef": 17,
+        "useState": 17,
+        "useCallback": 2,
+        "useEffect": 6,
+        "useMemo": 1
+      }
+    },
+    {
+      "file": "src/features/public/components/voucher-landing-page.tsx",
+      "name": "VoucherLandingPage",
+      "lineStart": 10,
+      "lineEnd": 189,
+      "physicalLines": 180,
+      "complexity": 3,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/booking-reschedule-time-selector.tsx",
+      "name": "BookingRescheduleTimeSelector",
+      "lineStart": 84,
+      "lineEnd": 260,
+      "physicalLines": 177,
+      "complexity": 11,
+      "hooks": {
+        "useMemo": 2
+      }
+    },
+    {
+      "file": "src/features/admin/components/booking-client-selector.tsx",
+      "name": "BookingClientSelector",
+      "lineStart": 34,
+      "lineEnd": 205,
+      "physicalLines": 172,
+      "complexity": 13,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-detail-page.tsx",
+      "name": "BookingDetailHeader",
+      "lineStart": 71,
+      "lineEnd": 217,
+      "physicalLines": 147,
+      "complexity": 14,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-settings-page.tsx",
+      "name": "AdminSettingsPage",
+      "lineStart": 10,
+      "lineEnd": 153,
+      "physicalLines": 144,
+      "complexity": 1,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-payment-form.tsx",
+      "name": "AdminBookingPaymentForm",
+      "lineStart": 46,
+      "lineEnd": 187,
+      "physicalLines": 142,
+      "complexity": 18,
+      "hooks": {
+        "useId": 1,
+        "useState": 2,
+        "useActionState": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/invite-user-dialog.tsx",
+      "name": "InviteUserDialog",
+      "lineStart": 28,
+      "lineEnd": 169,
+      "physicalLines": 142,
+      "complexity": 16,
+      "hooks": {
+        "useToast": 1,
+        "useActionState": 1,
+        "useRef": 1,
+        "useEffect": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-salon-settings-form.tsx",
+      "name": "AdminSalonSettingsForm",
+      "lineStart": 105,
+      "lineEnd": 246,
+      "physicalLines": 142,
+      "complexity": 5,
+      "hooks": {
+        "useActionState": 1,
+        "useRef": 1,
+        "usePreservedFormDraft": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-calendar-settings-form.tsx",
+      "name": "AdminCalendarSettingsForm",
+      "lineStart": 25,
+      "lineEnd": 163,
+      "physicalLines": 139,
+      "complexity": 14,
+      "hooks": {
+        "useActionState": 1,
+        "useState": 1,
+        "useEffect": 1
+      }
+    },
+    {
+      "file": "src/features/booking/components/booking-email-action-panel.tsx",
+      "name": "BookingEmailActionPanel",
+      "lineStart": 102,
+      "lineEnd": 240,
+      "physicalLines": 139,
+      "complexity": 14,
+      "hooks": {
+        "useActionState": 1
+      }
+    },
+    {
+      "file": "src/components/admin/categories/CategoryRow.tsx",
+      "name": "CategoryRow",
+      "lineStart": 10,
+      "lineEnd": 145,
+      "physicalLines": 136,
+      "complexity": 12,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/public/components/public-page-primitives.tsx",
+      "name": "PublicHero",
+      "lineStart": 8,
+      "lineEnd": 141,
+      "physicalLines": 134,
+      "complexity": 19,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-price-form.tsx",
+      "name": "AdminBookingPriceForm",
+      "lineStart": 10,
+      "lineEnd": 142,
+      "physicalLines": 133,
+      "complexity": 24,
+      "hooks": {
+        "useId": 1,
+        "useState": 2,
+        "useMemo": 1,
+        "useActionState": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-page-shell.tsx",
+      "name": "AdminPageShell",
+      "lineStart": 56,
+      "lineEnd": 187,
+      "physicalLines": 132,
+      "complexity": 19,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/service-step.tsx",
+      "name": "BookingServiceStep",
+      "lineStart": 25,
+      "lineEnd": 154,
+      "physicalLines": 130,
+      "complexity": 8,
+      "hooks": {
+        "useRef": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-service-categories-list.tsx",
+      "name": "AdminServiceCategoriesList",
+      "lineStart": 36,
+      "lineEnd": 165,
+      "physicalLines": 130,
+      "complexity": 2,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-vouchers-page.tsx",
+      "name": "AdminVouchersList",
+      "lineStart": 417,
+      "lineEnd": 543,
+      "physicalLines": 127,
+      "complexity": 4,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/admin/components/admin-voucher-operations-panel.tsx",
+      "name": "AdminVoucherOperationsPanel",
+      "lineStart": 24,
+      "lineEnd": 147,
+      "physicalLines": 124,
+      "complexity": 11,
+      "hooks": {
+        "useRef": 1,
+        "useActionState": 2,
+        "usePreservedFormDraft": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-detail-page.tsx",
+      "name": "BookingVoucherPanel",
+      "lineStart": 434,
+      "lineEnd": 555,
+      "physicalLines": 122,
+      "complexity": 14,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/public/components/public-home-page.tsx",
+      "name": "PublicHomePage",
+      "lineStart": 65,
+      "lineEnd": 184,
+      "physicalLines": 120,
+      "complexity": 7,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/booking/components/booking-confirmation-panel.tsx",
+      "name": "BookingConfirmationPanel",
+      "lineStart": 21,
+      "lineEnd": 136,
+      "physicalLines": 116,
+      "complexity": 3,
+      "hooks": {}
+    },
+    {
+      "file": "src/features/booking/components/cancellation-panel.tsx",
+      "name": "CancellationPanel",
+      "lineStart": 35,
+      "lineEnd": 149,
+      "physicalLines": 115,
+      "complexity": 6,
+      "hooks": {
+        "useActionState": 1,
+        "useRef": 2,
+        "useEffect": 3
+      }
+    },
+    {
+      "file": "src/features/admin/components/service-compact-row.tsx",
+      "name": "ServiceCompactRow",
+      "lineStart": 10,
+      "lineEnd": 120,
+      "physicalLines": 111,
+      "complexity": 9,
+      "hooks": {}
+    },
+    {
+      "file": "src/components/layout/site-header.tsx",
+      "name": "SiteHeader",
+      "lineStart": 18,
+      "lineEnd": 128,
+      "physicalLines": 111,
+      "complexity": 8,
+      "hooks": {
+        "useState": 1,
+        "useId": 1,
+        "useRef": 3,
+        "useEffect": 3
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-services-toolbar.tsx",
+      "name": "AdminServicesToolbar",
+      "lineStart": 22,
+      "lineEnd": 123,
+      "physicalLines": 102,
+      "complexity": 4,
+      "hooks": {}
+    },
+    {
+      "file": "src/components/admin/categories/CategoryFilters.tsx",
+      "name": "CategoryFilters",
+      "lineStart": 15,
+      "lineEnd": 116,
+      "physicalLines": 102,
+      "complexity": 3,
+      "hooks": {
+        "useState": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-voucher-email-panel.tsx",
+      "name": "AdminVoucherEmailPanel",
+      "lineStart": 24,
+      "lineEnd": 124,
+      "physicalLines": 101,
+      "complexity": 11,
+      "hooks": {
+        "useState": 1,
+        "useActionState": 1
+      }
+    },
+    {
+      "file": "src/features/admin/components/admin-booking-detail-page.tsx",
+      "name": "DirectPaymentsList",
+      "lineStart": 707,
+      "lineEnd": 804,
+      "physicalLines": 98,
+      "complexity": 2,
+      "hooks": {}
+    }
+  ]
+}

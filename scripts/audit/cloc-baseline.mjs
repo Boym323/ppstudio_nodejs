@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { reportMetadata } from './run-metadata.mjs';
 
 const cloc = process.env.CLOC || '/tmp/cloc-2.12.pl';
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
@@ -66,9 +67,7 @@ for (const [file, value] of entries) {
 const report = {
   schemaVersion: 1,
   metadata: {
-    sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    measuredAt: new Date().toISOString(),
-    configuration: 'scripts/audit/cloc-baseline.mjs; --skip-uniqueness --by-file --json; exact tracked file list included in methodology',
+    ...reportMetadata({ root: process.cwd(), tool: `cloc ${parsed.header.cloc_version}`, configuration: 'scripts/audit/cloc-baseline.mjs; --skip-uniqueness --by-file --json; tracked text files selected by the documented extension and exclusion filters', versions: { cloc: parsed.header.cloc_version } }),
   },
   tool: `cloc ${parsed.header.cloc_version}`,
   arguments: ['--skip-uniqueness', '--by-file', '--json'],

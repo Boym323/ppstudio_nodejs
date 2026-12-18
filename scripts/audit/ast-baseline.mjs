@@ -2,8 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
+import { reportMetadata } from './run-metadata.mjs';
+import { cyclomaticComplexity } from './ast-method.mjs';
 
 const root = process.cwd();
 const includeExtensions = new Set(['.ts', '.tsx', '.mts']);
@@ -34,16 +35,6 @@ const functionKinds = new Set([
   ts.SyntaxKind.GetAccessor,
   ts.SyntaxKind.SetAccessor,
 ]);
-const decisions = new Set([
-  ts.SyntaxKind.IfStatement,
-  ts.SyntaxKind.ConditionalExpression,
-  ts.SyntaxKind.ForStatement,
-  ts.SyntaxKind.ForInStatement,
-  ts.SyntaxKind.ForOfStatement,
-  ts.SyntaxKind.WhileStatement,
-  ts.SyntaxKind.DoStatement,
-  ts.SyntaxKind.CatchClause,
-]);
 const hookPattern = /^use[A-Z0-9]/;
 
 for (const file of files) {
@@ -62,19 +53,11 @@ for (const file of files) {
   };
   const visit = (node) => {
     if (functionKinds.has(node.kind) && node.body) {
-      let complexity = 1;
+      const complexity = cyclomaticComplexity(node);
       let hooks = Object.create(null);
       let hasJsx = false;
       const count = (child) => {
         if (child !== node && functionKinds.has(child.kind)) return;
-        if (decisions.has(child.kind)) complexity++;
-        if (child.kind === ts.SyntaxKind.CaseClause && child.expression) complexity++;
-        if (child.kind === ts.SyntaxKind.BinaryExpression) {
-          const operator = child.operatorToken.kind;
-          if (operator === ts.SyntaxKind.AmpersandAmpersandToken
-            || operator === ts.SyntaxKind.BarBarToken
-            || operator === ts.SyntaxKind.QuestionQuestionToken) complexity++;
-        }
         if ([ts.SyntaxKind.JsxElement, ts.SyntaxKind.JsxSelfClosingElement, ts.SyntaxKind.JsxFragment].includes(child.kind)) hasJsx = true;
         if (ts.isCallExpression(child) && ts.isIdentifier(child.expression) && hookPattern.test(child.expression.text)) {
           const name = child.expression.text;
@@ -107,16 +90,13 @@ for (const file of files) {
 const output = {
   schemaVersion: 1,
   metadata: {
-    sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    measuredAt: new Date().toISOString(),
-    tool: `TypeScript ${ts.version} JavaScript compiler API`,
-    configuration: 'scripts/audit/ast-baseline.mjs; source scope and complexity/hooks rules recorded below',
+    ...reportMetadata({ root, tool: `TypeScript ${ts.version} JavaScript compiler API`, configuration: 'scripts/audit/ast-baseline.mjs; source scope and complexity/hooks rules recorded below', versions: { typescript: ts.version } }),
   },
   method: {
     parser: `TypeScript ${ts.version} createSourceFile`,
     scope: 'src/**/*.ts,tsx,mts excluding test/spec/integration.test files and generated directories',
     functionUnits: 'Each function-like declaration, expression, arrow, method, constructor, accessor; nested functions counted separately.',
-    complexity: '1 + if/conditional/loop/catch + non-default case clauses + &&, ||, ??; switch itself and ternary are counted as stated; nested functions excluded from the parent score.',
+    complexity: 'Cyclomatic score starts at 1; add 1 per if, ternary conditional expression (?:), loop, catch clause, non-default case clause, and each &&, ||, or ?? operator. switch itself adds nothing. Nested functions are excluded from the parent score and scored separately.',
     component: 'PascalCase function with JSX in its body; hook calls counted in that function body excluding nested function-like bodies.',
     hooks: 'All calls whose identifier matches /^use[A-Z0-9]/; not limited to React imports.',
     lines: 'Physical source lines including comments and whitespace, start-to-end inclusive.',

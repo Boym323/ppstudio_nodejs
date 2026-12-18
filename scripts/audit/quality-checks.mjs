@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import process from 'node:process';
+import { reportMetadata } from './run-metadata.mjs';
 
 const checks = [];
 for (const script of ['lint', 'typecheck:ts6', 'typecheck:ts7']) {
@@ -22,12 +23,17 @@ for (const script of ['lint', 'typecheck:ts6', 'typecheck:ts7']) {
   checks.push(record);
   if (result.status !== 0) break;
 }
+if (checks.every((check) => check.status === 'PASS')) {
+  const start = Date.now();
+  const result = spawnSync(process.execPath, ['--test', 'scripts/audit/metadata.test.mjs', 'scripts/audit/ast-baseline.test.mjs'], { encoding: 'utf8', env: process.env, maxBuffer: 32 * 1024 * 1024 });
+  process.stdout.write(result.stdout || '');
+  process.stderr.write(result.stderr || '');
+  checks.push({ script: 'audit-controls', status: result.status === 0 ? 'PASS' : 'FAIL', durationMs: Date.now() - start });
+}
 const report = {
   schemaVersion: 1,
   metadata: {
-    sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    measuredAt: new Date().toISOString(),
-    configuration: 'npm run lint; npm run typecheck:ts6; npm run typecheck:ts7; no test or database commands',
+    ...reportMetadata({ root: process.cwd(), tool: 'npm and Node.js scripts', configuration: 'npm run lint; npm run typecheck:ts6; npm run typecheck:ts7; node --test scripts/audit/metadata.test.mjs scripts/audit/ast-baseline.test.mjs; no application, database, or browser tests', versions: { node: process.version } }),
   },
   checks,
 };
@@ -35,4 +41,4 @@ const destination = process.argv[2];
 const serialized = JSON.stringify(report, null, 2) + '\n';
 if (destination) fs.writeFileSync(destination, serialized);
 else process.stdout.write(serialized);
-if (checks.length !== 3 || checks.some((check) => check.status !== 'PASS')) process.exitCode = 1;
+if (checks.length !== 4 || checks.some((check) => check.status !== 'PASS')) process.exitCode = 1;

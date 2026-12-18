@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
   "metadata": {
-    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "sourceCode": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "measuredSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "jscpd": "5.4.4"
+      }
+    },
     "measuredAt": "2026-12-18T07:08:06.283Z",
     "tool": "jscpd 5.4.4",
     "configuration": "scripts/audit/jscpd-baseline.mjs; weak mode; 60 tokens; 8 lines; production and test file lists are built from git ls-files"

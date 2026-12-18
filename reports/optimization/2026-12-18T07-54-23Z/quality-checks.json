@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCode": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "measuredSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "node": "v24.24.0"
+      }
+    },
+    "measuredAt": "2026-12-18T07:57:30.055Z",
+    "tool": "npm and Node.js scripts",
+    "configuration": "npm run lint; npm run typecheck:ts6; npm run typecheck:ts7; node --test scripts/audit/metadata.test.mjs scripts/audit/ast-baseline.test.mjs; no application, database, or browser tests"
+  },
+  "checks": [
+    {
+      "script": "lint",
+      "status": "PASS",
+      "durationMs": 75161,
+      "eslintWarnings": 3
+    },
+    {
+      "script": "typecheck:ts6",
+      "status": "PASS",
+      "durationMs": 67137
+    },
+    {
+      "script": "typecheck:ts7",
+      "status": "PASS",
+      "durationMs": 16346
+    },
+    {
+      "script": "audit-controls",
+      "status": "FAIL",
+      "durationMs": 1309
+    }
+  ]
+}

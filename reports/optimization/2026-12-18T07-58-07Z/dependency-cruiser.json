@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCode": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "measuredSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "dependencyCruiser": "18.9.1"
+      }
+    },
+    "measuredAt": "2026-12-18T07:58:35.915Z",
+    "tool": "dependency-cruiser 18.9.1",
+    "configuration": "tools/audit/dependency-cruiser.cjs; tsconfig aliases; package exports enabled; node_modules not traversed; tsPreCompilationDeps enabled"
+  },
+  "modules": 1008,
+  "edges": {
+    "total": 3759,
+    "runtime": 3458,
+    "typeOnly": 301,
+    "runtimeDependencyTypes": {
+      "local": 2178,
+      "import": 3019,
+      "npm-dev": 73,
+      "npm": 441,
+      "core": 766,
+      "dynamic-import": 383,
+      "aliased": 1499,
+      "aliased-tsconfig": 1499,
+      "aliased-tsconfig-paths": 1499,
+      "export": 44,
+      "type-import": 12
+    },
+    "typeOnlyDependencyTypes": {
+      "npm": 31,
+      "type-only": 301,
+      "import": 299,
+      "local": 270,
+      "aliased": 221,
+      "aliased-tsconfig": 221,
+      "aliased-tsconfig-paths": 221,
+      "export": 2
+    }
+  },
+  "cycles": {
+    "runtime": [
+      {
+        "severity": "warn",
+        "kind": "runtime",
+        "cycle": [
+          "src/features/vouchers/lib/voucher-template-repository.ts",
+          "src/features/vouchers/lib/voucher-template-domain.ts",
+          "src/features/vouchers/lib/voucher-template-publish-preflight.ts",
+          "src/features/vouchers/lib/voucher-pdf-core.ts"
+        ],
+        "edgeDependencyTypes": [
+          [
+            "aliased",
+            "aliased-tsconfig",
+            "aliased-tsconfig-paths",
+            "local",
+            "import"
+          ],
+          [
+            "local",
+            "import"
+          ],
+          [
+            "local",
+            "dynamic-import"
+          ],
+          [
+            "local",
+            "import"
+          ]
+        ]
+      },
+      {
+        "severity": "warn",
+        "kind": "runtime",
+        "cycle": [
+          "src/features/vouchers/lib/voucher-template-repository.ts",
+          "src/features/vouchers/lib/voucher-template-domain.ts"
+        ],
+        "edgeDependencyTypes": [
+          [
+            "local",
+            "dynamic-import"
+          ],
+          [
+            "local",
+            "import"
+          ]
+        ]
+      }
+    ],
+    "typeOnly": [
+      {
+        "severity": "warn",
+        "kind": "type-only",
+        "cycle": [
+          "src/features/admin/components/service-category-group.tsx",
+          "src/features/admin/components/admin-services-list.tsx"
+        ],
+        "edgeDependencyTypes": [
+          [
+            "aliased",
+            "aliased-tsconfig",
+            "aliased-tsconfig-paths",
+            "local",
+            "import"
+          ],
+          [
+            "aliased",
+            "aliased-tsconfig",
+            "aliased-tsconfig-paths",
+            "local",
+            "type-only",
+            "import"
+          ]
+        ]
+      },
+      {
+        "severity": "warn",
+        "kind": "type-only",
+        "cycle": [
+          "src/features/admin/components/service-compact-row.tsx",
+          "src/features/admin/components/admin-services-list.tsx",
+          "src/features/admin/components/service-category-group.tsx"
+        ],
+        "edgeDependencyTypes": [
+          [
+            "aliased",
+            "aliased-tsconfig",
+            "aliased-tsconfig-paths",
+            "local",
+            "import"
+          ],
+          [
+            "aliased",
+            "aliased-tsconfig",
+            "aliased-tsconfig-paths",
+            "local",
+            "type-only",
+            "import"
+          ],
+          [
+            "aliased",
+            "aliased-tsconfig",
+            "aliased-tsconfig-paths",
+            "local",
+            "import"
+          ]
+        ]
+      },
+      {
+        "severity": "warn",
+        "kind": "type-only",
+        "cycle": [
+          "src/features/admin/lib/calendar-context/school-holidays/2026-2027.ts",
+          "src/features/admin/lib/calendar-context/calendar-context.ts"
+        ],
+        "edgeDependencyTypes": [
+          [
+            "local",
+            "import"
+          ],
+          [
+            "local",
+            "type-only",
+            "import"
+          ]
+        ]
+      },
+      {
+        "severity": "warn",
+        "kind": "type-only",
+        "cycle": [
+          "src/features/admin/lib/calendar-context/school-holidays/2027-2028.ts",
+          "src/features/admin/lib/calendar-context/calendar-context.ts"
+        ],
+        "edgeDependencyTypes": [
+          [
+            "local",
+            "import"
+          ],
+          [
+            "local",
+            "type-only",
+            "import"
+          ]
+        ]
+      }
+    ]
+  },
+  "unresolvedImports": []
+}

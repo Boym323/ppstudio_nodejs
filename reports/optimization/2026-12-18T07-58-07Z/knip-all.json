@@ -1,0 +1,3611 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCode": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "measuredSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "knip": "6.56.2"
+      }
+    },
+    "measuredAt": "2026-12-18T07:58:23.902Z",
+    "tool": "Knip 6.56.2",
+    "configuration": "tools/audit/knip.json; explicit Next, scripts, tests, Prisma config, e-mail worker and service-worker entrypoints; dynamic imports and reexports followed by Knip; report-only",
+    "mode": "all"
+  },
+  "issues": [
+    {
+      "file": "src/features/admin/actions/certificate-actions.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [
+        {
+          "name": "src/features/admin/actions/certificate-actions.ts"
+        }
+      ],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/admin-service-categories-list.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [
+        {
+          "name": "src/features/admin/components/admin-service-categories-list.tsx"
+        }
+      ],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/admin-service-category-form.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [
+        {
+          "name": "src/features/admin/components/admin-service-category-form.tsx"
+        }
+      ],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-certificate-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [
+        {
+          "name": "src/features/admin/lib/admin-certificate-validation.ts"
+        }
+      ],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/email-obfuscation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [
+        {
+          "name": "src/lib/email-obfuscation.ts"
+        }
+      ],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/media/media-image.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [
+        {
+          "name": "src/lib/media/media-image.ts"
+        }
+      ],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "package.json",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [
+        {
+          "name": "@fontsource/noto-sans",
+          "line": 71,
+          "col": 6,
+          "pos": 4571
+        }
+      ],
+      "devDependencies": [
+        {
+          "name": "c8",
+          "line": 114,
+          "col": 6,
+          "pos": 5898
+        },
+        {
+          "name": "tailwindcss",
+          "line": 119,
+          "col": 6,
+          "pos": 6025
+        }
+      ],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "tests/browser/voucher-template-layout-editor.test.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [
+        {
+          "name": "esbuild",
+          "line": 3,
+          "col": 23,
+          "pos": 93
+        }
+      ],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-pdf-prepress.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "applyPdfOutputIntent",
+          "line": 281,
+          "col": 17,
+          "pos": 10488
+        },
+        {
+          "name": "PDF_X4_DECLARATION",
+          "line": 310,
+          "col": 14,
+          "pos": 11599
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PdfOutputIntentInspection",
+          "line": 23,
+          "col": 13,
+          "pos": 482
+        },
+        {
+          "name": "PdfXmpInspection",
+          "line": 51,
+          "col": 13,
+          "pos": 1164
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-stock.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "MAX_BATCH_TRANSACTION_ATTEMPTS",
+          "line": 34,
+          "col": 14,
+          "pos": 1221
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-repository.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "requireVoucherTemplateByKey",
+          "line": 36,
+          "col": 23,
+          "pos": 1301
+        },
+        {
+          "name": "resolveVoucherTemplateForVoucher",
+          "line": 91,
+          "col": 23,
+          "pos": 4238
+        },
+        {
+          "name": "resolveVoucherTemplateForPrintBatch",
+          "line": 97,
+          "col": 23,
+          "pos": 4620
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-booking.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getAdminBookingHref",
+          "line": 61,
+          "col": 3,
+          "pos": 2170
+        },
+        {
+          "name": "getAdminBookingPaymentStatusLabel",
+          "line": 62,
+          "col": 3,
+          "pos": 2193
+        },
+        {
+          "name": "getBookingAcquisitionLabel",
+          "line": 63,
+          "col": 3,
+          "pos": 2230
+        },
+        {
+          "name": "getBookingSourceLabel",
+          "line": 64,
+          "col": 3,
+          "pos": 2260
+        },
+        {
+          "name": "getBookingStatusLabel",
+          "line": 68,
+          "col": 10,
+          "pos": 2414
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "AdminBookingActionValue",
+          "line": 56,
+          "col": 8,
+          "pos": 2009
+        },
+        {
+          "name": "AdminBookingActionOption",
+          "line": 65,
+          "col": 8,
+          "pos": 2290
+        },
+        {
+          "name": "AdminBookingPaymentStatus",
+          "line": 66,
+          "col": 8,
+          "pos": 2323
+        },
+        {
+          "name": "AdminBookingDetailData",
+          "line": 71,
+          "col": 8,
+          "pos": 2542
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/lib/booking-public.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "buildClientPhoneHref",
+          "line": 22,
+          "col": 3,
+          "pos": 525
+        },
+        {
+          "name": "formatClientPhoneForDisplay",
+          "line": 23,
+          "col": 3,
+          "pos": 549
+        },
+        {
+          "name": "isValidNormalizedClientPhone",
+          "line": 25,
+          "col": 3,
+          "pos": 607
+        },
+        {
+          "name": "publicBookingConflictMessages",
+          "line": 29,
+          "col": 3,
+          "pos": 728
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PublicBookingErrorCode",
+          "line": 38,
+          "col": 3,
+          "pos": 974
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/email/payload-security.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "SENSITIVE_EMAIL_PAYLOAD_FIELDS",
+          "line": 5,
+          "col": 14,
+          "pos": 125
+        },
+        {
+          "name": "hasSensitiveEmailPayloadField",
+          "line": 16,
+          "col": 17,
+          "pos": 417
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-test-fixtures.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "voucherTemplateUnitFixture",
+          "line": 13,
+          "col": 14,
+          "pos": 382
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/actions/booking-actions.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "updateBookingNoteAction",
+          "line": 6,
+          "col": 10,
+          "pos": 283
+        },
+        {
+          "name": "rescheduleBookingAction",
+          "line": 9,
+          "col": 10,
+          "pos": 513
+        },
+        {
+          "name": "completeBookingVisitAction",
+          "line": 10,
+          "col": 10,
+          "pos": 586
+        },
+        {
+          "name": "redeemBookingVoucherAction",
+          "line": 11,
+          "col": 10,
+          "pos": 660
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/actions/service-category-actions.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "toggleServiceCategoryActiveAction",
+          "line": 335,
+          "col": 23,
+          "pos": 11554
+        },
+        {
+          "name": "moveServiceCategoryAction",
+          "line": 368,
+          "col": 23,
+          "pos": 12888
+        },
+        {
+          "name": "deleteServiceCategoryAction",
+          "line": 385,
+          "col": 23,
+          "pos": 13720
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-invite-token-db.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "revokeOtherAdminInviteTokens",
+          "line": 140,
+          "col": 23,
+          "pos": 3220
+        },
+        {
+          "name": "markAdminInviteTokenUsed",
+          "line": 174,
+          "col": 23,
+          "pos": 3886
+        },
+        {
+          "name": "findAdminInviteTokenByHash",
+          "line": 302,
+          "col": 23,
+          "pos": 7174
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/serializable-transaction.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "SERIALIZABLE_TRANSACTION_MAX_RETRIES",
+          "line": 14,
+          "col": 14,
+          "pos": 375
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-slots.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getPlannerTimeLabels",
+          "line": 2,
+          "col": 3,
+          "pos": 11
+        },
+        {
+          "name": "getCellRangeBounds",
+          "line": 3,
+          "col": 3,
+          "pos": 35
+        },
+        {
+          "name": "getDayBounds",
+          "line": 4,
+          "col": 3,
+          "pos": 57
+        },
+        {
+          "name": "resolveWeekStart",
+          "line": 5,
+          "col": 3,
+          "pos": 73
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PlannerBooking",
+          "line": 18,
+          "col": 3,
+          "pos": 359
+        },
+        {
+          "name": "PlannerInterval",
+          "line": 20,
+          "col": 3,
+          "pos": 391
+        },
+        {
+          "name": "TimeRange",
+          "line": 23,
+          "col": 3,
+          "pos": 454
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/admin-weekly-planner-helpers.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "PLANNER_DAY_CELLS",
+          "line": 3,
+          "col": 14,
+          "pos": 82
+        },
+        {
+          "name": "getSummaryNote",
+          "line": 59,
+          "col": 17,
+          "pos": 1661
+        },
+        {
+          "name": "wouldConflictWithIntervals",
+          "line": 195,
+          "col": 17,
+          "pos": 6512
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-slots/time.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [
+        [
+          {
+            "name": "PLANNER_TIME_ZONE",
+            "line": 3,
+            "col": 14,
+            "pos": 100
+          },
+          {
+            "name": "PRAGUE_TIME_ZONE",
+            "line": 11,
+            "col": 14,
+            "pos": 480
+          }
+        ],
+        [
+          {
+            "name": "PLANNER_CELL_COUNT",
+            "line": 8,
+            "col": 14,
+            "pos": 308
+          },
+          {
+            "name": "DAY_CELLS",
+            "line": 16,
+            "col": 14,
+            "pos": 715
+          }
+        ]
+      ],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "PRAGUE_TIME_ZONE",
+          "line": 11,
+          "col": 14,
+          "pos": 480
+        },
+        {
+          "name": "PLANNER_START_MINUTES",
+          "line": 14,
+          "col": 14,
+          "pos": 580
+        },
+        {
+          "name": "DAY_MINUTES",
+          "line": 15,
+          "col": 14,
+          "pos": 642
+        },
+        {
+          "name": "getDateTimeParts",
+          "line": 74,
+          "col": 17,
+          "pos": 2079
+        },
+        {
+          "name": "getPlannerTimeLabels",
+          "line": 234,
+          "col": 17,
+          "pos": 6884
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-layout.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "VOUCHER_QR_FRAME_INSET_MM",
+          "line": 11,
+          "col": 14,
+          "pos": 558
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/voucher-template-layout-editor-geometry.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "KEYBOARD_NUDGE_MM",
+          "line": 7,
+          "col": 14,
+          "pos": 570
+        },
+        {
+          "name": "KEYBOARD_NUDGE_LARGE_MM",
+          "line": 8,
+          "col": 14,
+          "pos": 608
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "ResizeCorner",
+          "line": 4,
+          "col": 13,
+          "pos": 264
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/voucher-template-layout-preview.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "VOUCHER_TEMPLATE_PREVIEW_VALUES",
+          "line": 8,
+          "col": 14,
+          "pos": 476
+        },
+        {
+          "name": "VOUCHER_TEMPLATE_PREVIEW_HORIZONTAL_PADDING_MM",
+          "line": 58,
+          "col": 14,
+          "pos": 1830
+        },
+        {
+          "name": "createVoucherTemplatePreviewTextMeasurer",
+          "line": 127,
+          "col": 17,
+          "pos": 4904
+        },
+        {
+          "name": "getVoucherTemplatePreviewLineBaselineTopPx",
+          "line": 164,
+          "col": 17,
+          "pos": 6519
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PreviewTypography",
+          "line": 21,
+          "col": 13,
+          "pos": 986
+        },
+        {
+          "name": "VoucherTemplatePreviewTextMetrics",
+          "line": 47,
+          "col": 13,
+          "pos": 1520
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-booking-list-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "bookingListViewValues",
+          "line": 21,
+          "col": 14,
+          "pos": 297
+        },
+        {
+          "name": "bookingListGroupValues",
+          "line": 22,
+          "col": 14,
+          "pos": 397
+        },
+        {
+          "name": "bookingListStatValues",
+          "line": 23,
+          "col": 14,
+          "pos": 494
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "BookingListStatValue",
+          "line": 47,
+          "col": 13,
+          "pos": 1524
+        },
+        {
+          "name": "BookingListGroupValue",
+          "line": 48,
+          "col": 13,
+          "pos": 1599
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-client-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "clientListSortValues",
+          "line": 3,
+          "col": 14,
+          "pos": 39
+        },
+        {
+          "name": "clientListStatusValues",
+          "line": 4,
+          "col": 14,
+          "pos": 138
+        },
+        {
+          "name": "clientListQuickFilterValues",
+          "line": 6,
+          "col": 14,
+          "pos": 327
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "ClientListStatusValue",
+          "line": 62,
+          "col": 13,
+          "pos": 2025
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-clients.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getAdminClientHref",
+          "line": 495,
+          "col": 17,
+          "pos": 17414
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-media-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "adminAreaSchema",
+          "line": 5,
+          "col": 14,
+          "pos": 94
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/config/navigation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "ownerAdminNavigation",
+          "line": 142,
+          "col": 14,
+          "pos": 3890
+        },
+        {
+          "name": "salonAdminNavigation",
+          "line": 164,
+          "col": 14,
+          "pos": 4535
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-service-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "serviceListSortValues",
+          "line": 6,
+          "col": 14,
+          "pos": 236
+        },
+        {
+          "name": "serviceListStatusValues",
+          "line": 7,
+          "col": 14,
+          "pos": 334
+        },
+        {
+          "name": "serviceListBookableValues",
+          "line": 8,
+          "col": 14,
+          "pos": 413
+        },
+        {
+          "name": "serviceStructuredListMaxItems",
+          "line": 17,
+          "col": 14,
+          "pos": 648
+        },
+        {
+          "name": "serviceStructuredListItemMaxLength",
+          "line": 18,
+          "col": 14,
+          "pos": 696
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "UpdateServiceInput",
+          "line": 235,
+          "col": 13,
+          "pos": 9765
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-slots/helpers.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "intervalToCellRange",
+          "line": 25,
+          "col": 17,
+          "pos": 749
+        },
+        {
+          "name": "isPlainEditableSlot",
+          "line": 136,
+          "col": 17,
+          "pos": 3877
+        },
+        {
+          "name": "ensureHalfHourCellIndex",
+          "line": 205,
+          "col": 17,
+          "pos": 6284
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-read-models.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getVoucherByCodeSafe",
+          "line": 298,
+          "col": 23,
+          "pos": 8107
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-vouchers.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "ADMIN_VOUCHER_PAGE_SIZE",
+          "line": 41,
+          "col": 14,
+          "pos": 1277
+        },
+        {
+          "name": "getAdminVoucherPdfHref",
+          "line": 101,
+          "col": 17,
+          "pos": 3037
+        },
+        {
+          "name": "getAdminVoucherPrintPdfHref",
+          "line": 105,
+          "col": 17,
+          "pos": 3173
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "AdminVoucherTypeFilter",
+          "line": 14,
+          "col": 13,
+          "pos": 715
+        },
+        {
+          "name": "AdminVoucherStatusFilter",
+          "line": 15,
+          "col": 13,
+          "pos": 781
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/calendar-context/czech-public-holidays.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getCzechPublicHolidays",
+          "line": 69,
+          "col": 17,
+          "pos": 2449
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-user-invite.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "markAdminUserAsInvited",
+          "line": 174,
+          "col": 23,
+          "pos": 6494
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/kpi-acquisition.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "normalizeAcquisitionCampaign",
+          "line": 71,
+          "col": 17,
+          "pos": 2054
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/kpi-date-range.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "kpiSearchParamsSchema",
+          "line": 9,
+          "col": 14,
+          "pos": 361
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/kpi-expected-revenue.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getExpectedRevenueBookingValue",
+          "line": 10,
+          "col": 17,
+          "pos": 230
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/service-slug.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "isValidServiceSlug",
+          "line": 11,
+          "col": 10,
+          "pos": 344
+        },
+        {
+          "name": "normalizeServiceSlugInput",
+          "line": 11,
+          "col": 30,
+          "pos": 364
+        },
+        {
+          "name": "SERVICE_SLUG_MAX_LENGTH",
+          "line": 11,
+          "col": 57,
+          "pos": 391
+        },
+        {
+          "name": "SERVICE_SLUG_PATTERN",
+          "line": 11,
+          "col": 82,
+          "pos": 416
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/analytics/matomo.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "markMatomoTrackingState",
+          "line": 91,
+          "col": 17,
+          "pos": 2671
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/availability-refresh.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "availabilityRefreshMessage",
+          "line": 25,
+          "col": 14,
+          "pos": 605
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/components/booking-flow/helpers.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "slotDateKeyFormatter",
+          "line": 19,
+          "col": 14,
+          "pos": 567
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/lib/booking-acquisition.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "resolveBookingAcquisitionSource",
+          "line": 153,
+          "col": 17,
+          "pos": 3683
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "BookingAcquisitionSourceKey",
+          "line": 5,
+          "col": 13,
+          "pos": 179
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/lib/booking-time-slots.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "floorToQuarterHour",
+          "line": 108,
+          "col": 17,
+          "pos": 3163
+        },
+        {
+          "name": "ceilToQuarterHour",
+          "line": 112,
+          "col": 17,
+          "pos": 3286
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/lib/booking-schedule-optimization.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "findAvailableLunchCandidates",
+          "line": 186,
+          "col": 17,
+          "pos": 7278
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/lib/booking-public/shared.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "buildClientPhoneHref",
+          "line": 15,
+          "col": 3,
+          "pos": 356
+        },
+        {
+          "name": "doesSlotSupportServiceDuration",
+          "line": 143,
+          "col": 17,
+          "pos": 3765
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/lib/booking-slot-availability.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [
+        [
+          {
+            "name": "buildMergedAvailabilityCatalogSlots",
+            "line": 103,
+            "col": 17,
+            "pos": 2570
+          },
+          {
+            "name": "buildMergedPublicCatalogSlots",
+            "line": 187,
+            "col": 14,
+            "pos": 5222
+          }
+        ]
+      ],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "slotAllowsService",
+          "line": 189,
+          "col": 17,
+          "pos": 5308
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PublicCatalogSlot",
+          "line": 186,
+          "col": 13,
+          "pos": 5157
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/booking/payments/lib/booking-payment.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "directBookingPaymentFieldsSchema",
+          "line": 12,
+          "col": 14,
+          "pos": 377
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/calendar/lib/calendar-ics.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "PRAGUE_TIME_ZONE",
+          "line": 193,
+          "col": 10,
+          "pos": 5192
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/media/lib/media-library.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "normalizeMediaText",
+          "line": 23,
+          "col": 17,
+          "pos": 774
+        },
+        {
+          "name": "listPublishedMedia",
+          "line": 139,
+          "col": 23,
+          "pos": 6646
+        },
+        {
+          "name": "isMediaAssetForeignKeyViolation",
+          "line": 204,
+          "col": 17,
+          "pos": 8579
+        },
+        {
+          "name": "saveMediaAsset",
+          "line": 212,
+          "col": 23,
+          "pos": 8906
+        },
+        {
+          "name": "removeMediaAsset",
+          "line": 216,
+          "col": 23,
+          "pos": 9002
+        },
+        {
+          "name": "ensureMediaStorageReady",
+          "line": 305,
+          "col": 23,
+          "pos": 12689
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/content/public-site.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "salonHighlights",
+          "line": 162,
+          "col": 14,
+          "pos": 2973
+        },
+        {
+          "name": "contactItems",
+          "line": 403,
+          "col": 14,
+          "pos": 13484
+        },
+        {
+          "name": "legalContent",
+          "line": 972,
+          "col": 14,
+          "pos": 42094
+        },
+        {
+          "name": "contentStructureGuide",
+          "line": 974,
+          "col": 14,
+          "pos": 42146
+        },
+        {
+          "name": "getServiceBySlug",
+          "line": 1015,
+          "col": 17,
+          "pos": 43092
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "HighlightItem",
+          "line": 1,
+          "col": 13,
+          "pos": 12
+        },
+        {
+          "name": "LegalSummaryCard",
+          "line": 60,
+          "col": 13,
+          "pos": 1072
+        },
+        {
+          "name": "LinkItem",
+          "line": 87,
+          "col": 13,
+          "pos": 1635
+        },
+        {
+          "name": "AboutProfile",
+          "line": 92,
+          "col": 13,
+          "pos": 1697
+        },
+        {
+          "name": "AboutBenefitItem",
+          "line": 107,
+          "col": 13,
+          "pos": 1952
+        },
+        {
+          "name": "AboutWhyChooseMeSection",
+          "line": 112,
+          "col": 13,
+          "pos": 2030
+        },
+        {
+          "name": "AboutStorySection",
+          "line": 119,
+          "col": 13,
+          "pos": 2163
+        },
+        {
+          "name": "AboutValueItem",
+          "line": 125,
+          "col": 13,
+          "pos": 2261
+        },
+        {
+          "name": "AboutApproachSection",
+          "line": 130,
+          "col": 13,
+          "pos": 2336
+        },
+        {
+          "name": "AboutExpectationsSection",
+          "line": 137,
+          "col": 13,
+          "pos": 2458
+        },
+        {
+          "name": "AboutCtaSection",
+          "line": 145,
+          "col": 13,
+          "pos": 2601
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/public/components/seo-json-ld.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "buildSalonJsonLd",
+          "line": 83,
+          "col": 17,
+          "pos": 2328
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/public/lib/public-services.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getPublicServiceBySlug",
+          "line": 560,
+          "col": 23,
+          "pos": 16044
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PublicPricingItem",
+          "line": 46,
+          "col": 13,
+          "pos": 1037
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-management.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "validateVoucherCode",
+          "line": 240,
+          "col": 23,
+          "pos": 9288
+        },
+        {
+          "name": "redeemVoucher",
+          "line": 246,
+          "col": 23,
+          "pos": 9475
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-test-registry.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "classicVoucherTemplateFixture",
+          "line": 11,
+          "col": 14,
+          "pos": 714
+        },
+        {
+          "name": "createTestVoucherTemplateRegistry",
+          "line": 39,
+          "col": 17,
+          "pos": 1833
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-pdf-core.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "MM_TO_PT",
+          "line": 27,
+          "col": 14,
+          "pos": 1851
+        },
+        {
+          "name": "VOUCHER_PRINT_WIDTH_MM",
+          "line": 29,
+          "col": 14,
+          "pos": 1930
+        },
+        {
+          "name": "VOUCHER_PRINT_HEIGHT_MM",
+          "line": 30,
+          "col": 14,
+          "pos": 2000
+        },
+        {
+          "name": "VOUCHER_TRIM_X_MM",
+          "line": 31,
+          "col": 14,
+          "pos": 2072
+        },
+        {
+          "name": "VOUCHER_TRIM_Y_MM",
+          "line": 32,
+          "col": 14,
+          "pos": 2137
+        },
+        {
+          "name": "VOUCHER_TRIM_WIDTH_MM",
+          "line": 33,
+          "col": 14,
+          "pos": 2202
+        },
+        {
+          "name": "VOUCHER_TRIM_HEIGHT_MM",
+          "line": 34,
+          "col": 14,
+          "pos": 2275
+        },
+        {
+          "name": "VOUCHER_PRINT_WIDTH_PT",
+          "line": 36,
+          "col": 14,
+          "pos": 2351
+        },
+        {
+          "name": "VOUCHER_PRINT_HEIGHT_PT",
+          "line": 37,
+          "col": 14,
+          "pos": 2417
+        },
+        {
+          "name": "VOUCHER_TRIM_X_PT",
+          "line": 38,
+          "col": 14,
+          "pos": 2485
+        },
+        {
+          "name": "VOUCHER_TRIM_Y_PT",
+          "line": 39,
+          "col": 14,
+          "pos": 2541
+        },
+        {
+          "name": "VOUCHER_TRIM_WIDTH_PT",
+          "line": 40,
+          "col": 14,
+          "pos": 2597
+        },
+        {
+          "name": "VOUCHER_TRIM_HEIGHT_PT",
+          "line": 41,
+          "col": 14,
+          "pos": 2661
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-pdf-test-renderers.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getVoucherPrintPageBoxes",
+          "line": 39,
+          "col": 17,
+          "pos": 2424
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-voucher-stock.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getAdminVoucherStockCreateHref",
+          "line": 18,
+          "col": 3,
+          "pos": 812
+        },
+        {
+          "name": "getAdminVoucherStockPdfHref",
+          "line": 20,
+          "col": 3,
+          "pos": 874
+        },
+        {
+          "name": "canDownloadVoucherStockPdf",
+          "line": 21,
+          "col": 3,
+          "pos": 905
+        },
+        {
+          "name": "voucherStockPdfUnavailableMessage",
+          "line": 22,
+          "col": 3,
+          "pos": 935
+        },
+        {
+          "name": "getVoucherPrintBatchStatusLabel",
+          "line": 23,
+          "col": 3,
+          "pos": 972
+        },
+        {
+          "name": "getVoucherStockItemStatusLabel",
+          "line": 24,
+          "col": 3,
+          "pos": 1007
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "AdminVoucherStockStatusFilter",
+          "line": 29,
+          "col": 13,
+          "pos": 1203
+        },
+        {
+          "name": "AdminVoucherStockItemStatusFilter",
+          "line": 30,
+          "col": 13,
+          "pos": 1296
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-domain.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "templateKey",
+          "line": 22,
+          "col": 17,
+          "pos": 1085
+        },
+        {
+          "name": "requireVoucherTemplate",
+          "line": 60,
+          "col": 23,
+          "pos": 2345
+        },
+        {
+          "name": "listPublishedVoucherTemplates",
+          "line": 66,
+          "col": 23,
+          "pos": 2610
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-preview-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "VOUCHER_TEMPLATE_PREVIEW_MAX_BYTES",
+          "line": 18,
+          "col": 14,
+          "pos": 509
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-validity-date.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getVoucherPragueCalendarDateParts",
+          "line": 24,
+          "col": 17,
+          "pos": 558
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/analytics/matomo.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "fetchVisits",
+          "line": 649,
+          "col": 23,
+          "pos": 24991
+        },
+        {
+          "name": "fetchBookingGoal",
+          "line": 653,
+          "col": 23,
+          "pos": 25169
+        },
+        {
+          "name": "fetchPageUrls",
+          "line": 658,
+          "col": 23,
+          "pos": 25422
+        },
+        {
+          "name": "fetchReferrers",
+          "line": 686,
+          "col": 23,
+          "pos": 27012
+        },
+        {
+          "name": "fetchCampaigns",
+          "line": 690,
+          "col": 23,
+          "pos": 27233
+        },
+        {
+          "name": "fetchSearchEngines",
+          "line": 694,
+          "col": 23,
+          "pos": 27451
+        },
+        {
+          "name": "fetchSocials",
+          "line": 703,
+          "col": 23,
+          "pos": 27724
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "MatomoReferrer",
+          "line": 13,
+          "col": 13,
+          "pos": 568
+        },
+        {
+          "name": "MatomoCampaign",
+          "line": 14,
+          "col": 13,
+          "pos": 659
+        },
+        {
+          "name": "MatomoPageUrl",
+          "line": 15,
+          "col": 13,
+          "pos": 750
+        },
+        {
+          "name": "MatomoGoal",
+          "line": 16,
+          "col": 13,
+          "pos": 814
+        },
+        {
+          "name": "DashboardAnalyticsSource",
+          "line": 18,
+          "col": 13,
+          "pos": 910
+        },
+        {
+          "name": "MatomoReportingStatus",
+          "line": 24,
+          "col": 13,
+          "pos": 1013
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/analytics/marketing-diagnostics.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "MTM_KEYS",
+          "line": 2,
+          "col": 14,
+          "pos": 94
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/auth/session-token.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "SESSION_IDLE_MAX_AGE",
+          "line": 145,
+          "col": 3,
+          "pos": 4204
+        },
+        {
+          "name": "SESSION_REFRESH_WINDOW",
+          "line": 146,
+          "col": 3,
+          "pos": 4228
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/email/incident-resolution.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "emailIncidentManualResolutionReasons",
+          "line": 10,
+          "col": 14,
+          "pos": 247
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/notifications/pushover-core.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "buildOwnerPublicBookingRateLimitPushover",
+          "line": 326,
+          "col": 17,
+          "pos": 8956
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PushoverEventType",
+          "line": 12,
+          "col": 13,
+          "pos": 449
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/media/media-config.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "MEDIA_PUBLIC_BASE_PATH",
+          "line": 7,
+          "col": 14,
+          "pos": 167
+        },
+        {
+          "name": "MEDIA_PUBLIC_SCOPE_SEGMENT",
+          "line": 8,
+          "col": 14,
+          "pos": 215
+        },
+        {
+          "name": "MEDIA_TEMP_SEGMENT",
+          "line": 9,
+          "col": 14,
+          "pos": 267
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/media/media-pipeline.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "supportsMediaVariants",
+          "line": 91,
+          "col": 17,
+          "pos": 2056
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/admin-page-shell.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "AdminKeyValueList",
+          "line": 237,
+          "col": 17,
+          "pos": 6795
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/public/components/public-site.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "ContactPage",
+          "line": 275,
+          "col": 10,
+          "pos": 12919
+        },
+        {
+          "name": "FaqPage",
+          "line": 276,
+          "col": 10,
+          "pos": 12992
+        },
+        {
+          "name": "VoucherLandingPage",
+          "line": 278,
+          "col": 10,
+          "pos": 13058
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/public/components/pricing-page.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "PricingHero",
+          "line": 24,
+          "col": 17,
+          "pos": 649
+        },
+        {
+          "name": "CategoryChips",
+          "line": 63,
+          "col": 17,
+          "pos": 3028
+        },
+        {
+          "name": "PricingSection",
+          "line": 86,
+          "col": 17,
+          "pos": 4239
+        },
+        {
+          "name": "PricingItem",
+          "line": 116,
+          "col": 17,
+          "pos": 5632
+        },
+        {
+          "name": "PricingGridSection",
+          "line": 153,
+          "col": 17,
+          "pos": 7499
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/public/components/studio/studio-page.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "StudioHero",
+          "line": 29,
+          "col": 17,
+          "pos": 873
+        },
+        {
+          "name": "StudioGallery",
+          "line": 125,
+          "col": 17,
+          "pos": 5010
+        },
+        {
+          "name": "StudioHighlights",
+          "line": 163,
+          "col": 17,
+          "pos": 6455
+        },
+        {
+          "name": "StudioLocationCta",
+          "line": 204,
+          "col": 17,
+          "pos": 8490
+        },
+        {
+          "name": "StudioFinalCta",
+          "line": 231,
+          "col": 17,
+          "pos": 9888
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-storage.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "VoucherTemplateStorageError",
+          "line": 7,
+          "col": 14,
+          "pos": 332
+        },
+        {
+          "name": "buildVoucherTemplateMasterPath",
+          "line": 10,
+          "col": 17,
+          "pos": 923
+        },
+        {
+          "name": "buildVoucherTemplatePreviewPath",
+          "line": 11,
+          "col": 17,
+          "pos": 1063
+        },
+        {
+          "name": "voucherTemplatePreviewExists",
+          "line": 18,
+          "col": 23,
+          "pos": 2274
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/calendar/lib/calendar-feed-service.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getCalendarFeed",
+          "line": 65,
+          "col": 23,
+          "pos": 1677
+        },
+        {
+          "name": "getOrCreateCalendarFeed",
+          "line": 80,
+          "col": 23,
+          "pos": 1981
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/lib/media/media-types.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "MediaAssetVisibility",
+          "line": 3,
+          "col": 10,
+          "pos": 77
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "MediaImageMetadata",
+          "line": 30,
+          "col": 13,
+          "pos": 595
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/booking/booking-display.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "formatTimeLabel",
+          "line": 125,
+          "col": 17,
+          "pos": 3484
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/media/lib/media-asset-repository.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "markMediaAssetForDeletion",
+          "line": 52,
+          "col": 23,
+          "pos": 1426
+        },
+        {
+          "name": "deleteMediaAsset",
+          "line": 59,
+          "col": 23,
+          "pos": 1599
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/actions/bookings/booking-voucher.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "redeemBookingVoucherAction",
+          "line": 32,
+          "col": 23,
+          "pos": 1200
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-service-category-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "serviceCategoryListSortValues",
+          "line": 3,
+          "col": 14,
+          "pos": 39
+        },
+        {
+          "name": "serviceCategoryListStatusValues",
+          "line": 4,
+          "col": 14,
+          "pos": 124
+        },
+        {
+          "name": "serviceCategoryIssueFilterValues",
+          "line": 5,
+          "col": 14,
+          "pos": 211
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/actions/bookings/shared.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "resolveActionArea",
+          "line": 64,
+          "col": 17,
+          "pos": 1605
+        },
+        {
+          "name": "getVoucherRedemptionSuccessMessage",
+          "line": 109,
+          "col": 17,
+          "pos": 3620
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/admin-settings-form-ui.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [
+        [
+          {
+            "name": "settingsControlClassName",
+            "line": 12,
+            "col": 14,
+            "pos": 220
+          },
+          {
+            "name": "settingsSelectClassName",
+            "line": 15,
+            "col": 14,
+            "pos": 447
+          }
+        ]
+      ],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "settingsSelectClassName",
+          "line": 15,
+          "col": 14,
+          "pos": 447
+        },
+        {
+          "name": "SettingsStatus",
+          "line": 64,
+          "col": 17,
+          "pos": 1941
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-font-registry.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "requireVoucherFontFamily",
+          "line": 24,
+          "col": 17,
+          "pos": 745
+        },
+        {
+          "name": "VoucherFontRegistryError",
+          "line": 30,
+          "col": 14,
+          "pos": 908
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/data/overview.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "getAdminOverviewData",
+          "line": 8,
+          "col": 23,
+          "pos": 370
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-registry.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "VoucherTemplateError",
+          "line": 3,
+          "col": 10,
+          "pos": 68
+        },
+        {
+          "name": "requireVoucherTemplate",
+          "line": 68,
+          "col": 17,
+          "pos": 2374
+        },
+        {
+          "name": "isVoucherTemplateKey",
+          "line": 72,
+          "col": 17,
+          "pos": 2517
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "VoucherTemplateTextArea",
+          "line": 5,
+          "col": 13,
+          "pos": 137
+        },
+        {
+          "name": "VoucherTemplateLayout",
+          "line": 21,
+          "col": 13,
+          "pos": 469
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/public/components/contact-sections.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "ContactCard",
+          "line": 179,
+          "col": 17,
+          "pos": 8372
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/admin-kpi-charts.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "ClientMixChart",
+          "line": 102,
+          "col": 17,
+          "pos": 5481
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/components/admin-dashboard-page.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "DashboardTodayHero",
+          "line": 262,
+          "col": 17,
+          "pos": 7153
+        },
+        {
+          "name": "DashboardAttentionAlert",
+          "line": 321,
+          "col": 17,
+          "pos": 9911
+        },
+        {
+          "name": "DashboardTodayTimelineSection",
+          "line": 438,
+          "col": 17,
+          "pos": 13709
+        },
+        {
+          "name": "RightSidebar",
+          "line": 571,
+          "col": 17,
+          "pos": 19289
+        },
+        {
+          "name": "DashboardAvailableSlots",
+          "line": 582,
+          "col": 17,
+          "pos": 19606
+        },
+        {
+          "name": "DashboardQuickActions",
+          "line": 674,
+          "col": 17,
+          "pos": 23531
+        },
+        {
+          "name": "DashboardWeekSummary",
+          "line": 701,
+          "col": 17,
+          "pos": 24740
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-service-categories.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "describeCategoryWarnings",
+          "line": 93,
+          "col": 17,
+          "pos": 3073
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/actions/admin-user-actions.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "resendAdminUserInviteAction",
+          "line": 276,
+          "col": 23,
+          "pos": 8340
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/components/ui/dropdown-menu.tsx",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "namespace": "DropdownMenu",
+          "name": "Group",
+          "line": 11,
+          "col": 14,
+          "pos": 374
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-user-validation.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [
+        {
+          "name": "adminUserRoleValues",
+          "line": 3,
+          "col": 14,
+          "pos": 39
+        }
+      ],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "AdminUserRoleValue",
+          "line": 28,
+          "col": 13,
+          "pos": 884
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-template-preflight.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "PdfXVerification",
+          "line": 17,
+          "col": 13,
+          "pos": 727
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/admin-dashboard.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "DashboardTimelineItem",
+          "line": 81,
+          "col": 13,
+          "pos": 1993
+        },
+        {
+          "name": "DashboardUpcomingSlot",
+          "line": 137,
+          "col": 13,
+          "pos": 3251
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/audit-change.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "CategoryAuditSnapshot",
+          "line": 3,
+          "col": 13,
+          "pos": 65
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/lib/kpi-service-metrics.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "KpiServiceMetric",
+          "line": 11,
+          "col": 13,
+          "pos": 255
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/clients/lib/client-crm-summary.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "ClientCrmSummaryVisit",
+          "line": 31,
+          "col": 13,
+          "pos": 855
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/media/lib/media-asset-usage.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "MediaAssetUsageReference",
+          "line": 5,
+          "col": 13,
+          "pos": 110
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/vouchers/lib/voucher-render-policy.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "VoucherRenderPolicy",
+          "line": 3,
+          "col": 13,
+          "pos": 156
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/features/admin/actions/voucher-stock-action-state.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "VoucherStockLookupItem",
+          "line": 4,
+          "col": 13,
+          "pos": 160
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    },
+    {
+      "file": "src/components/admin/categories/types.ts",
+      "binaries": [],
+      "catalog": [],
+      "catalogReferences": [],
+      "dependencies": [],
+      "devDependencies": [],
+      "duplicates": [],
+      "enumMembers": [],
+      "exports": [],
+      "files": [],
+      "namespaceMembers": [],
+      "optionalPeerDependencies": [],
+      "subpaths": [],
+      "types": [
+        {
+          "name": "CategoryServicePreview",
+          "line": 8,
+          "col": 13,
+          "pos": 143
+        },
+        {
+          "name": "CategoryCounts",
+          "line": 16,
+          "col": 13,
+          "pos": 289
+        }
+      ],
+      "unlisted": [],
+      "unresolved": []
+    }
+  ],
+  "suppressed": []
+}

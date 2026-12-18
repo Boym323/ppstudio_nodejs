@@ -1,6 +1,10 @@
 # PP Studio – OPT-00 statická baseline
 
-**Měření:** 18. 12. 2026 · **zdrojový commit:** `b195d438e3ec8f6b25d857115b50aee74d909143` · **verze:** 3.48.2 · **větev:** `audit/opt-00-baseline`
+**Měření:** 18. 12. 2026 · **verze aplikace:** 3.48.2 · **větev při sběru:** `audit/opt-00-baseline`
+
+Při původním sběru byl `HEAD` `b195d438e3ec8f6b25d857115b50aee74d909143`, ale pracovní strom nebyl čistý, protože auditní nástroje ještě nebyly commitnuté. Proto žádný report z tohoto běhu netvrdí `sourceCode.commitSha`; záznamy uvádějí referenční `headSha`, `measuredSha`, `workingTreeClean: false` a samostatná metadata `auditTools` včetně dostupných verzí. Čistý zdrojový commit pro tento běh nebyl doložen.
+
+Po revizi PR #187 proběhl opakovaný měřicí běh v `2026-12-18T07-58-07Z/`. Jeho JSON reporty zachovávají tentýž výsledek pro aplikaci (625 produkčních TS souborů, 88 106 fyzických řádků, 78 665 řádků kódu; 107 klonů a 2,21 %; 4 450 funkcí a 0 parse chyb). Běh skončil s čistými lint/TS6/TS7 a cílenými auditními kontrolami; ESLint měl 3 warningy. Strom byl při sběru změněný auditní opravou a reporty, proto záznam uvádí `sourceCode.commitSha: null`, `auditTools.commitSha: null` a `workingTreeClean: false`, s referenčním `HEAD` i měřeným SHA zvlášť. První pokus `07-54-23Z` skončil na chybné aserci testu oddělení metadat; výstup zůstal zachován a úspěšný běh je v následujícím adresáři.
 
 ## Rozsah a prostředí
 
@@ -15,7 +19,7 @@ Aktuální `main` i `origin/main` ukazovaly na SHA auditu z 18. 12. 2026. Workin
 | Produkční TypeScript/TSX `src` | 625 | 88 106 | 78 665 |
 | Testy + 4 testovací podpůrné moduly v `src` | 282 | 51 904 | 46 924 |
 
-Produkční čísla přesně odpovídají auditu `b195d438`. Testový výběr má stejných 282 souborů jako historický report, ale o 17 fyzických i kódových řádků více. Čtyři testovací podpůrné soubory se kvůli porovnatelnosti počítají také do produkčního výběru; výstup na úrovni souborů je v `cloc.json`. Celková kategorizace tracked textových souborů, migrací, skriptů, konfigurace, dokumentace a modulů je ve stejném souboru. Generované cesty, externí `node_modules`, buildy a vlastní auditní skripty jsou vyloučené.
+Produkční čísla přesně odpovídají dřívějšímu auditu `b195d438`. Testový výběr má stejných 282 souborů jako historický report, ale o 17 fyzických i kódových řádků více. Čtyři testovací podpůrné soubory se kvůli porovnatelnosti počítají také do produkčního výběru. `cloc.json` ukládá souhrny, nikoli přesný seznam analyzovaných cest. Celková kategorizace tracked textových souborů, migrací, skriptů, konfigurace, dokumentace a modulů je ve stejném souboru. Generované cesty, externí `node_modules`, buildy a vlastní auditní skripty jsou vyloučené. Čerstvé výstupy opakovaného běhu jsou v [adresáři 2026-12-18T07-58-07Z](2026-12-18T07-58-07Z/).
 
 Největší aplikační moduly podle kódových řádků: admin 38 345, booking 14 028, `src/lib` 7 141, vouchers 5 265, public 4 432, `src/app` 3 482 a komponenty 2 831.
 
@@ -42,7 +46,7 @@ Plný graf zahrnuje `src`, provozní skripty, Prisma konfiguraci, instrumentatio
 
 ### TypeScript AST
 
-TypeScript compiler API `6.0.3` zpracovalo 625 produkčních TS/TSX/MTS souborů bez parse chyb a našlo 4 450 funkcí/callbacků. Rozhodovací skóre: 240 funkcí nad 10, 77 nad 20, 14 nad 50; 138 funkcí má přes 100 fyzických řádků. Největší komponenta `BookingFlow`: 1 441 řádků, skóre 53, 28 `useState`, 17 `useEffect`, 38 `useRef`, 14 `useMemo`, 2 `useCallback`, po jednom `useActionState` a `useLayoutEffect`. Metodika je součástí `ast.json` a skriptu.
+TypeScript compiler API `6.0.3` zpracovalo 625 produkčních TS/TSX/MTS souborů bez parse chyb a našlo 4 450 funkcí/callbacků. Rozhodovací skóre podle zde popsané metodiky: 240 funkcí nad 10, 77 nad 20, 14 nad 50; 138 funkcí má přes 100 fyzických řádků. Největší komponenta `BookingFlow`: 1 441 řádků, skóre 53, 28 `useState`, 17 `useEffect`, 38 `useRef`, 14 `useMemo`, 2 `useCallback`, po jednom `useActionState` a `useLayoutEffect`. Ternární výraz `?:` se započítává jako rozhodnutí; `if`, smyčky, `catch`, netypové `case` a operátory `&&`, `||`, `??` také přidávají po bodu. `switch` sám bod nepřidává. Vnořené funkce se počítají samostatně, nikoli do rodičovské funkce. Metodika je také v `ast.json` a testována cíleným fixture.
 
 ### ESLint a TypeScript
 
@@ -70,14 +74,14 @@ Vždy ukládat přesný base/head SHA, stejné vstupy, tool/config verze a prost
 
 ## Opakování
 
-Na čistém checkoutu požadovaného SHA:
+Na čistém checkoutu požadovaného SHA (výstupní adresář se vytvoří s UTC časem):
 
 ```bash
 npm ci --prefix tools/audit --include=dev --ignore-scripts --no-audit --no-fund --registry="${PPSTUDIO_NPM_REGISTRY:-https://registry.npmjs.org/}"
 bash scripts/audit/run-baseline.sh
 ```
 
-Skript ověřuje SHA cloc 2.12, používá přesně připnuté Knip/jscpd/dependency-cruiser, vygeneruje JSON soubory do `reports/optimization/YYYY-MM-DD/` a provede lint + TS6/TS7. Nespouští testy, build, Prisma připojení, DB ani externí npm audit. Report je report-only.
+Skript ověřuje SHA cloc 2.12, používá přesně připnuté Knip/jscpd/dependency-cruiser, vygeneruje JSON do unikátního `reports/optimization/YYYY-MM-DDTHH-MM-SSZ/` a provede lint, TS6/TS7 a cílené testy auditních metadat a AST metodiky. Pokud adresář už existuje, běh skončí chybou před zápisem reportů; lze zadat vlastní dosud neexistující cestu uvnitř `reports/optimization/`. Metadata rozlišují zdrojový kód od revize auditních nástrojů a jejich verzí. Při nečistém stromu nebo zadaném SHA odlišném od `HEAD` se uvede stav a `commitSha` zůstane `null`. Ověřený pokus znovu použít existující výstupní adresář byl odmítnut bez přepsání. Nespouští aplikační testy, build, Prisma, DB ani externí npm audit. Report je report-only.
 
 ## Stav OPT-00: NOT READY
 

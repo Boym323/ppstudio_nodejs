@@ -1,11 +1,25 @@
 {
   "schemaVersion": 1,
   "metadata": {
-    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "sourceCode": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "measuredSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "knip": "6.56.2"
+      }
+    },
     "measuredAt": "2026-12-18T07:08:12.645Z",
     "tool": "Knip 6.56.2",
-    "mode": "all",
-    "configuration": "tools/audit/knip.json; explicit Next, scripts, tests, Prisma config, e-mail worker and service-worker entrypoints; dynamic imports and reexports followed by Knip; report-only"
+    "configuration": "tools/audit/knip.json; explicit Next, scripts, tests, Prisma config, e-mail worker and service-worker entrypoints; dynamic imports and reexports followed by Knip; report-only",
+    "mode": "all"
   },
   "issues": [
     {

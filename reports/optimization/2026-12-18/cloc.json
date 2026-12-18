@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "metadata": {
-    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "sourceCode": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "measuredSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "cloc": "2.12"
+      }
+    },
     "measuredAt": "2026-12-18T07:08:00.347Z",
-    "configuration": "scripts/audit/cloc-baseline.mjs; --skip-uniqueness --by-file --json; exact tracked file list included in methodology"
+    "configuration": "scripts/audit/cloc-baseline.mjs; --skip-uniqueness --by-file --json; tracked text files selected by the documented extension and exclusion filters"
   },
   "tool": "cloc 2.12",
   "arguments": [

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import process from 'node:process';
+import { reportMetadata } from './run-metadata.mjs';
 
 const input = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const edges = input.modules.flatMap((module) => (module.dependencies || []).map((dependency) => ({ from: module.source, ...dependency })));
@@ -32,10 +32,7 @@ const countTypes = (items) => {
 const output = {
   schemaVersion: 1,
   metadata: {
-    sourceCommit: process.env.AUDIT_SOURCE_SHA || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    measuredAt: new Date().toISOString(),
-    tool: 'dependency-cruiser 18.9.1',
-    configuration: 'tools/audit/dependency-cruiser.cjs; tsconfig aliases; package exports enabled; node_modules not traversed; tsPreCompilationDeps enabled',
+    ...reportMetadata({ root: process.cwd(), tool: 'dependency-cruiser 18.9.1', configuration: 'tools/audit/dependency-cruiser.cjs; tsconfig aliases; package exports enabled; node_modules not traversed; tsPreCompilationDeps enabled', versions: { dependencyCruiser: '18.9.1' } }),
   },
   modules: input.modules.length,
   edges: { total: edges.length, runtime: runtime.length, typeOnly: typeOnly.length, runtimeDependencyTypes: countTypes(runtime), typeOnlyDependencyTypes: countTypes(typeOnly) },

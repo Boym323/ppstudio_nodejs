@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "metadata": {
-    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "sourceCode": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "measuredSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "githubActions": "API (read-only via gh)"
+      }
+    },
     "collectedAt": "2026-12-18",
-    "source": "GitHub Actions API, authenticated read-only via gh",
+    "tool": "GitHub Actions API, authenticated read-only via gh",
     "configuration": "CI, CodeQL and Security Audit runs associated with exact main SHA; PR #186 status read independently"
   },
   "mainRuns": [
@@ -17,14 +31,24 @@
       "completedAt": "2026-12-17T18:44:40Z",
       "wallSeconds": 313,
       "stepsSeconds": {
-        "npm ci": { "test": 10, "typecheckTs6": 12, "e2eBuild": 13, "typecheckTs7": 16, "build": 11, "lint": 25 },
+        "npm ci": {
+          "test": 10,
+          "typecheckTs6": 12,
+          "e2eBuild": 13,
+          "typecheckTs7": 16,
+          "build": 11,
+          "lint": 25
+        },
         "lint": 21,
         "typecheckTs6": 15,
         "typecheckTs7": 4,
         "build": 29,
         "e2eBuild": 31,
         "unitAndDbIntegrationTests": 174,
-        "playwrightJobRange": [151, 217]
+        "playwrightJobRange": [
+          151,
+          217
+        ]
       }
     },
     {

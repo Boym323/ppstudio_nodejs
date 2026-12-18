@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
   "metadata": {
-    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "sourceCode": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "measuredSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "b195d438e3ec8f6b25d857115b50aee74d909143",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "dependencyCruiser": "18.9.1"
+      }
+    },
     "measuredAt": "2026-12-18T07:08:24.177Z",
     "tool": "dependency-cruiser 18.9.1",
     "configuration": "tools/audit/dependency-cruiser.cjs; tsconfig aliases; package exports enabled; node_modules not traversed; tsPreCompilationDeps enabled"

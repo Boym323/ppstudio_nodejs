@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCode": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "measuredSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "revisionMatchesHead": true
+    },
+    "auditTools": {
+      "headSha": "16744e7084afd5ff417806ecb64ddf4f86ebc948",
+      "commitSha": null,
+      "workingTreeClean": false,
+      "versions": {
+        "cloc": "2.12"
+      }
+    },
+    "measuredAt": "2026-12-18T07:58:10.806Z",
+    "tool": "cloc 2.12",
+    "configuration": "scripts/audit/cloc-baseline.mjs; --skip-uniqueness --by-file --json; tracked text files selected by the documented extension and exclusion filters"
+  },
+  "tool": "cloc 2.12",
+  "arguments": [
+    "--skip-uniqueness",
+    "--by-file",
+    "--json"
+  ],
+  "exclusions": [
+    "Untracked files",
+    "node_modules",
+    ".next",
+    "generated/__generated__",
+    "dist/build",
+    "scripts/audit and tools/audit implementation"
+  ],
+  "physicalLineDefinition": "blank + comment + code according to cloc language parsers",
+  "selectedTrackedFiles": 1252,
+  "analyzedFiles": 1250,
+  "categories": {
+    "configuration": {
+      "files": 19,
+      "physicalLines": 30914,
+      "code": 30881,
+      "comment": 20,
+      "blank": 13
+    },
+    "tests": {
+      "files": 308,
+      "physicalLines": 58773,
+      "code": 52469,
+      "comment": 666,
+      "blank": 5638
+    },
+    "documentation": {
+      "files": 168,
+      "physicalLines": 15985,
+      "code": 12742,
+      "comment": 7,
+      "blank": 3236
+    },
+    "application": {
+      "files": 629,
+      "physicalLines": 88487,
+      "code": 79001,
+      "comment": 533,
+      "blank": 8953
+    },
+    "other": {
+      "files": 9,
+      "physicalLines": 1680,
+      "code": 1487,
+      "comment": 14,
+      "blank": 179
+    },
+    "scripts": {
+      "files": 34,
+      "physicalLines": 5241,
+      "code": 4615,
+      "comment": 42,
+      "blank": 584
+    },
+    "migrations": {
+      "files": 83,
+      "physicalLines": 2298,
+      "code": 1693,
+      "comment": 231,
+      "blank": 374
+    }
+  },
+  "srcTypeScriptComparison": {
+    "production": {
+      "files": 625,
+      "physicalLines": 88106,
+      "code": 78665,
+      "comment": 532,
+      "blank": 8909
+    },
+    "testsAndFourTestSupportModules": {
+      "files": 282,
+      "physicalLines": 51904,
+      "code": 46924,
+      "comment": 66,
+      "blank": 4914
+    },
+    "note": "The four voucher test-support modules overlap with the historical production source selection; test-support selection is reported separately for compatibility with the archived test total."
+  },
+  "applicationModules": {
+    "src/features/admin": {
+      "files": 266,
+      "physicalLines": 42683,
+      "code": 38345,
+      "comment": 190,
+      "blank": 4148
+    },
+    "src/features/booking": {
+      "files": 73,
+      "physicalLines": 15798,
+      "code": 14028,
+      "comment": 133,
+      "blank": 1637
+    },
+    "src/lib": {
+      "files": 63,
+      "physicalLines": 8166,
+      "code": 7141,
+      "comment": 104,
+      "blank": 921
+    },
+    "src/features/vouchers": {
+      "files": 38,
+      "physicalLines": 5999,
+      "code": 5265,
+      "comment": 54,
+      "blank": 680
+    },
+    "src/features/public": {
+      "files": 21,
+      "physicalLines": 4757,
+      "code": 4432,
+      "comment": 2,
+      "blank": 323
+    },
+    "src/app": {
+      "files": 110,
+      "physicalLines": 3991,
+      "code": 3482,
+      "comment": 17,
+      "blank": 492
+    },
+    "src/components": {
+      "files": 24,
+      "physicalLines": 3145,
+      "code": 2831,
+      "comment": 1,
+      "blank": 313
+    },
+    "src/content": {
+      "files": 1,
+      "physicalLines": 1017,
+      "code": 983,
+      "comment": 0,
+      "blank": 34
+    },
+    "src/features/analytics": {
+      "files": 13,
+      "physicalLines": 1078,
+      "code": 889,
+      "comment": 19,
+      "blank": 170
+    },
+    "src/features/calendar": {
+      "files": 4,
+      "physicalLines": 615,
+      "code": 523,
+      "comment": 0,
+      "blank": 92
+    },
+    "src/features/media": {
+      "files": 7,
+      "physicalLines": 584,
+      "code": 502,
+      "comment": 11,
+      "blank": 71
+    },
+    "src/config": {
+      "files": 4,
+      "physicalLines": 345,
+      "code": 319,
+      "comment": 0,
+      "blank": 26
+    },
+    "src/features/clients": {
+      "files": 2,
+      "physicalLines": 144,
+      "code": 126,
+      "comment": 1,
+      "blank": 17
+    },
+    "src/root": {
+      "files": 1,
+      "physicalLines": 109,
+      "code": 92,
+      "comment": 0,
+      "blank": 17
+    },
+    "src/features/pwa": {
+      "files": 2,
+      "physicalLines": 56,
+      "code": 43,
+      "comment": 1,
+      "blank": 12
+    }
+  }
+}
