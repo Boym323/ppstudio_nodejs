@@ -2,7 +2,7 @@ import { VoucherTemplateStatus, VoucherType } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 
-import { VoucherTemplateDomainError } from "./voucher-template-domain";
+import { VoucherTemplateDomainError } from "./voucher-template-errors";
 import { readVoucherTemplateMaster, sha256, voucherTemplateMasterExists } from "./voucher-template-storage";
 import { voucherTemplateStoredLayoutSchema, type VoucherTemplateLayoutV1 } from "./voucher-template-layout";
 import { CURRENT_VOUCHER_TEMPLATE_VALIDATION_POLICY } from "./voucher-template-validation-policy";
