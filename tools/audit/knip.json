@@ -1,0 +1,32 @@
+{
+  "$schema": "https://unpkg.com/knip@6.56.2/schema.json",
+  "entry": [
+    "src/proxy.ts!",
+    "instrumentation.ts!",
+    "next.config.ts!",
+    "prisma.config.ts",
+    "scripts/**/*.{ts,tsx,mjs}",
+    "src/**/*.test.{ts,tsx}",
+    "src/**/*.spec.{ts,tsx}",
+    "tests/**/*.{ts,tsx}",
+    "scripts/email-delivery-worker.ts!",
+    "src/lib/email/worker.ts!",
+    "public/admin-sw.js!"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx,mts}!",
+    "!src/**/*.test.{ts,tsx}!",
+    "!src/**/*.spec.{ts,tsx}!",
+    "!src/test/**!",
+    "scripts/**/*.{ts,tsx,mjs}",
+    "tests/**/*.{ts,tsx}",
+    "prisma/**/*.ts",
+    "instrumentation.ts",
+    "next.config.ts",
+    "prisma.config.ts"
+  ],
+  "ignore": [
+    "scripts/audit/**",
+    "tools/audit/**"
+  ]
+}

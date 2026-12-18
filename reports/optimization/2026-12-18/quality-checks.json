@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "measuredAt": "2026-12-18T07:10:58.584Z",
+    "configuration": "npm run lint; npm run typecheck:ts6; npm run typecheck:ts7; no test or database commands"
+  },
+  "checks": [
+    {
+      "script": "lint",
+      "status": "PASS",
+      "durationMs": 72356,
+      "eslintWarnings": 3
+    },
+    {
+      "script": "typecheck:ts6",
+      "status": "PASS",
+      "durationMs": 66563
+    },
+    {
+      "script": "typecheck:ts7",
+      "status": "PASS",
+      "durationMs": 15408
+    }
+  ]
+}

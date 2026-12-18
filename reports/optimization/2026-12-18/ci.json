@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "sourceCommit": "b195d438e3ec8f6b25d857115b50aee74d909143",
+    "collectedAt": "2026-12-18",
+    "source": "GitHub Actions API, authenticated read-only via gh",
+    "configuration": "CI, CodeQL and Security Audit runs associated with exact main SHA; PR #186 status read independently"
+  },
+  "mainRuns": [
+    {
+      "name": "CI",
+      "runId": 50128637709,
+      "url": "https://github.com/Boym323/ppstudio_nodejs/actions/runs/50128637709",
+      "status": "success",
+      "jobs": 12,
+      "startedAt": "2026-12-17T18:39:27Z",
+      "completedAt": "2026-12-17T18:44:40Z",
+      "wallSeconds": 313,
+      "stepsSeconds": {
+        "npm ci": { "test": 10, "typecheckTs6": 12, "e2eBuild": 13, "typecheckTs7": 16, "build": 11, "lint": 25 },
+        "lint": 21,
+        "typecheckTs6": 15,
+        "typecheckTs7": 4,
+        "build": 29,
+        "e2eBuild": 31,
+        "unitAndDbIntegrationTests": 174,
+        "playwrightJobRange": [151, 217]
+      }
+    },
+    {
+      "name": "CodeQL",
+      "runId": 50128637314,
+      "status": "success",
+      "startedAt": "2026-12-17T18:39:27Z",
+      "completedAt": "2026-12-17T18:42:01Z",
+      "wallSeconds": 154
+    },
+    {
+      "name": "Security Audit",
+      "runId": 50128637310,
+      "status": "success",
+      "startedAt": "2026-12-17T18:39:27Z",
+      "completedAt": "2026-12-17T18:39:57Z",
+      "wallSeconds": 30
+    }
+  ],
+  "pullRequest186": {
+    "url": "https://github.com/Boym323/ppstudio_nodejs/pull/186",
+    "state": "OPEN",
+    "draft": false,
+    "base": "main",
+    "headBranch": "feat/marketing-analytics-182-183",
+    "headSha": "38102a8f1ad853e97a0c96ab47b592a84919b17e",
+    "mergeable": true,
+    "checks": "all reported checks successful at collection time"
+  }
+}

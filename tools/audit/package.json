@@ -1,0 +1,11 @@
+{
+  "name": "ppstudio-audit-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Přesně připnuté report-only nástroje pro baseline OPT-00",
+  "devDependencies": {
+    "dependency-cruiser": "18.9.1",
+    "jscpd": "5.4.4",
+    "knip": "6.56.2"
+  }
+}
