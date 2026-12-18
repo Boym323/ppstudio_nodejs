@@ -282,6 +282,9 @@ test("změna data a části dne zneplatní čas, který už do výběru nepatř�
   const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
   try {
     await slotButton(page, "2027-01-11", "13:00").click();
+    await page.getByRole("button", { name: `Vybrat den ${formatDateKeyLabel("2027-01-11")}` }).click();
+    await assertSelectedTime(page, "13:00");
+
     await page.getByRole("button", { name: `Vybrat den ${formatDateKeyLabel("2027-01-12")}` }).click();
     await assertTimeCleared(page);
 
@@ -362,7 +365,13 @@ test("konfliktový refresh nepřepíše slot, který uživatel vybral po odeslá
     await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
     await page.getByLabel("E-mail").fill("klientka@example.test");
     await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
-    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    const submitButton = page.getByRole("button", { name: "Odeslat rezervaci" }).first();
+    await page.waitForFunction(() => {
+      const button = [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find((candidate) => candidate.textContent?.trim() === "Odeslat rezervaci");
+      return Boolean(button && !button.disabled);
+    });
+    await submitButton.click();
     await page.waitForFunction(() => typeof window.__bookingTest.releaseRefresh === "function");
 
     await slotButton(page, "2027-01-11", "13:00").click();
@@ -388,6 +397,13 @@ async function assertServiceAndTimeCleared(page: Page, expectNoService = true) {
 async function assertTimeCleared(page: Page) {
   await page.getByText("Zatím nevybráno", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: "Pokračovat", exact: true }).waitFor({ state: "detached" });
+}
+
+async function assertSelectedTime(page: Page, time: string) {
+  await page.locator('button[data-booking-time-option="true"][aria-pressed="true"]')
+    .filter({ hasText: time })
+    .first()
+    .waitFor();
 }
 
 async function assertCurrentStep(page: Page, step: number) {

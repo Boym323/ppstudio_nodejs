@@ -67,6 +67,7 @@ import {
   getSlotDurationMinutes,
   getSlotHour,
   matchesDayPart,
+  shouldClearSelectedTimeForDate,
   type BookingDayPart,
   formatSlotDate,
   formatSlotTime,
@@ -1343,7 +1344,7 @@ export function BookingFlow({
                 markFormChanged();
                 setSelectedDateKey(dateKey);
                 trackSelectedDateMetaEvent(dateKey);
-                if (selectedSlotDateKey && selectedSlotDateKey !== dateKey) {
+                if (shouldClearSelectedTimeForDate(selectedSlotDateKey, dateKey)) {
                   setSelectedTimeOptionKey("");
                 }
                 focusAvailableTimesSection();

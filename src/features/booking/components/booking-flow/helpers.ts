@@ -116,6 +116,10 @@ export function matchesDayPart(value: string, dayPart: BookingDayPart) {
   return dayPart === "morning" ? hour < 12 : hour >= 12;
 }
 
+export function shouldClearSelectedTimeForDate(selectedSlotDateKey: string, nextDateKey: string) {
+  return Boolean(selectedSlotDateKey && selectedSlotDateKey !== nextDateKey);
+}
+
 export function formatCalendarMonthLabel(monthKey: string) {
   const [year, month] = monthKey.split("-").map((part) => Number(part));
 
