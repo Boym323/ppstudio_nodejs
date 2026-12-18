@@ -14,7 +14,7 @@ test("editor opraví geometrii, zobrazí overflow a neopakuje identický chybný
       contents: `import { createRoot } from "react-dom/client";
         import { VoucherTemplateLayoutEditor } from "./src/features/admin/components/voucher-template-layout-editor";
         import { defaultVoucherTemplateLayout } from "./src/features/vouchers/lib/voucher-template-defaults";
-        createRoot(document.getElementById("root")).render(<VoucherTemplateLayoutEditor templateId="test" initialLayout={defaultVoucherTemplateLayout} initialUpdatedAt="2026-10-06T10:00:00Z" />);`,
+        createRoot(document.getElementById("root")).render(<VoucherTemplateLayoutEditor templateId="test" initialLayout={defaultVoucherTemplateLayout} initialUpdatedAt="2026-10-06T10:00:00Z" hasGraphics />);`,
       resolveDir: process.cwd(), loader: "tsx",
     },
     bundle: true, write: false, platform: "browser", jsx: "automatic",
@@ -87,17 +87,17 @@ test("editor opraví geometrii, zobrazí overflow a neopakuje identický chybný
     current = requests.at(-1)!.layout;
     assert.equal(current.valueArea.heightMm, 8);
     assert.equal(current.valueArea.baselineMm, getVoucherTextBaselineRangeMm(current.valueArea, 16.5).minBaselineMm);
-    await commit("Min. velikost (pt)", "10");
+    await commit("Nejmenší písmo (pt)", "10");
     await settled();
     await commit("Velikost (pt)", "20");
     await settled();
     await commit("Baseline (mm)", String(requests.at(-1)!.layout.valueArea.yMm));
     await settled();
-    await commit("Min. velikost (pt)", "12");
+    await commit("Nejmenší písmo (pt)", "12");
     await settled();
     current = requests.at(-1)!.layout;
     assert.equal(current.valueArea.baselineMm, getVoucherTextBaselineRangeMm(current.valueArea, 12).minBaselineMm);
-    await commit("Min. velikost (pt)", "10");
+    await commit("Nejmenší písmo (pt)", "10");
     await settled();
     await commit("X [mm]", "20,3");
     await commit("Y [mm]", "40,2");
@@ -118,22 +118,28 @@ test("editor opraví geometrii, zobrazí overflow a neopakuje identický chybný
     assert.equal(current.valueArea.yMm, 48.5);
     assert.ok(Math.abs((current.valueArea.baselineMm - current.valueArea.yMm) - (beforeNudge.baselineMm - beforeNudge.yMm)) < 1e-10);
     const beforeDrag = current.valueArea;
+    const beforeDragRequests = requests.length;
+    await areaButton.scrollIntoViewIfNeeded();
     const box = (await areaButton.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + 4, box.y + 4);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 10, { steps: 4 });
+    await page.mouse.move(box.x + 28, box.y + 18, { steps: 4 });
     await page.mouse.up();
+    await expect.poll(() => requests.length).toBe(beforeDragRequests + 1);
     await settled();
     current = requests.at(-1)!.layout;
     assert.notEqual(current.valueArea.yMm, beforeDrag.yMm);
     assert.ok(Math.abs((current.valueArea.baselineMm - current.valueArea.yMm) - (beforeDrag.baselineMm - beforeDrag.yMm)) < 1e-10);
     // A real Rnd corner resize must leave a safe baseline and preserve fonts.
+    await areaButton.scrollIntoViewIfNeeded();
     const corner = areaButton.locator('div[style*="nwse-resize"]').last();
     const cornerBox = (await corner.boundingBox())!;
+    const beforeResizeRequests = requests.length;
     await page.mouse.move(cornerBox.x + cornerBox.width / 2, cornerBox.y + cornerBox.height / 2);
     await page.mouse.down();
     await page.mouse.move(cornerBox.x + cornerBox.width / 2 + 10, cornerBox.y + cornerBox.height / 2 - 4, { steps: 4 });
     await page.mouse.up();
+    await expect.poll(() => requests.length).toBe(beforeResizeRequests + 1);
     await settled();
     const afterResize = requests.at(-1)!.layout.valueArea;
     assert.notEqual(afterResize.heightMm, current.valueArea.heightMm);
@@ -142,7 +148,7 @@ test("editor opraví geometrii, zobrazí overflow a neopakuje identický chybný
     assert.equal(afterResize.typography.preferredFontSizePt, 20);
     assert.equal(afterResize.typography.minFontSizePt, 10);
     await commit("Šířka [mm]", "4");
-    await expect(page.getByRole("alert")).toContainText("Hodnota se nevejde do vybrané oblasti. Zvětšete oblast nebo snižte minimální velikost písma.");
+    await expect(page.getByRole("alert")).toContainText("Hodnota: text potřebuje více místa");
     await expect(page.getByRole("alert")).not.toContainText(/422|stack|text_overflow/);
     const failedCount = requests.length;
     // Drag start/stop changes effect dependencies even with unchanged geometry.
@@ -158,7 +164,7 @@ test("editor opraví geometrii, zobrazí overflow a neopakuje identický chybný
     await settled();
     await page.getByLabel("Typ náhledu voucheru").selectOption("VALUE");
     await expect.poll(() => requests.length).toBe(failedCount + 2);
-    await expect(page.getByRole("alert")).toContainText("Hodnota se nevejde");
+    await expect(page.getByRole("alert")).toContainText("Hodnota: text potřebuje více místa");
     await commit("Šířka [mm]", "130");
     await settled();
     await expect(page.getByRole("alert")).toHaveCount(0);
