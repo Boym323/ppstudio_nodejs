@@ -6,9 +6,21 @@ import {
   getSlotHour,
   formatSlotTime,
   getSlotDateKey,
+  getCalendarCells,
   matchesDayPart,
   shouldTrackPrefilledServiceSelectionEvent,
 } from "./helpers";
+
+test("kalendářní mřížka začíná pondělím a doplňuje prázdné buňky do celých týdnů", () => {
+  assert.deepEqual(getCalendarCells("2026-02"), [
+    null, null, null, null, null, null,
+    ...Array.from({ length: 28 }, (_, index) => `2026-02-${String(index + 1).padStart(2, "0")}`),
+    null,
+  ]);
+  assert.deepEqual(getCalendarCells("2026-01").slice(0, 3), [null, null, null]);
+  assert.equal(getCalendarCells("2026-01").length % 7, 0);
+  assert.deepEqual(getCalendarCells("neplatny-mesic"), []);
+});
 
 test("klient veřejné rezervace zobrazí katalogové ISO časy jako čas salonu v Praze", () => {
   const winterStartsAt = "2026-01-15T08:00:00.000Z";

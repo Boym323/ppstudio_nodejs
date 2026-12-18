@@ -31,6 +31,37 @@ export const calendarGridColumnsStyle = {
   gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
 } as const;
 
+export function getCalendarCells(monthKey: string): Array<string | null> {
+  if (!monthKey) {
+    return [];
+  }
+
+  const [yearLabel, monthLabel] = monthKey.split("-");
+  const year = Number(yearLabel);
+  const month = Number(monthLabel);
+
+  if (!year || !month) {
+    return [];
+  }
+
+  const daysInMonth = new Date(Date.UTC(year, month, 0, 12)).getUTCDate();
+  const firstWeekday = new Date(Date.UTC(year, month - 1, 1, 12)).getUTCDay();
+  const leadingPlaceholders = (firstWeekday + 6) % 7;
+  const cells: Array<string | null> = Array.from({ length: leadingPlaceholders }, () => null);
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    cells.push(`${yearLabel}-${monthLabel}-${day.toString().padStart(2, "0")}`);
+  }
+
+  const trailingPlaceholders = (7 - (cells.length % 7)) % 7;
+
+  for (let index = 0; index < trailingPlaceholders; index += 1) {
+    cells.push(null);
+  }
+
+  return cells;
+}
+
 export function formatPrice(priceFromCzk: number | null) {
   if (!priceFromCzk) {
     return "Cena na vyžádání";
