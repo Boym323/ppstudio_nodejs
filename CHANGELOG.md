@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Odstraněno
+
+- Z administrace i serveru je odstraněn Matomo přehled „Výkon webu“ včetně jeho API, reportovacích pomocných modulů a tajné konfigurace; veřejné měření Matomo zůstává beze změny.
+
 ## [3.48.2] - 2026-12-17
 
 ### Přidáno

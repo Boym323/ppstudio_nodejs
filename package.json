@@ -44,7 +44,6 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:check-migrations": "node scripts/check-migration-history.mjs",
-    "analytics:check": "node scripts/check-matomo-reporting.mjs",
     "changelog:check": "node scripts/check-changelog.mjs",
     "version:check": "node scripts/check-version-consistency.mjs",
     "test:changelog": "node --test scripts/check-changelog.test.mjs",

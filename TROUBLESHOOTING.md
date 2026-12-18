@@ -73,27 +73,6 @@ Pozor:
 
 Zkontroluj render šablony `booking-approved-v1` nebo `booking-rescheduled-v1`, email worker a iCalendar obsah přílohy. Veřejný zákaznický ICS odkaz ani token typu `CALENDAR` se nepoužívají.
 
-## Matomo dashboard ukazuje nuly
-
-Rozliš:
-
-- reálné nuly
-- reporting chybu
-
-Zkontroluj:
-
-- `MATOMO_URL`
-- `MATOMO_SITE_ID`
-- `MATOMO_AUTH_TOKEN`
-- `npm run analytics:check`
-- response `/api/admin/analytics`
-
-Typické příčiny:
-
-- chybějící serverové `MATOMO_*`
-- neplatný reporting token
-- dočasný výpadek Matomo API
-
 ## Matomo se nenačítá na veřejném webu
 
 Zkontroluj:

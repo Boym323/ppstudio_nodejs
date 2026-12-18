@@ -55,7 +55,7 @@ Rollout musí držet následující pořadí; nový web ani worker nesmí mezi m
 ## Release checklist
 1. `npm ci --include=dev`
    - Před tím ověř, že server už běží na `Node 24 LTS`; po skoku z `22` čekej čistý reinstall nativních balíčků typu `sharp`.
-2. Ověř správné produkční env proměnné (`DATABASE_URL`, `ADMIN_SESSION_SECRET`, `ADMIN_OWNER_EMAIL` jako kontaktní fallback, email delivery, worker, `MEDIA_STORAGE_ROOT`, povinný `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, volitelně `NEXT_PUBLIC_MATOMO_*`, `NEXT_PUBLIC_CLARITY_*`, `NEXT_PUBLIC_META_PIXEL_*`, `NEXT_PUBLIC_GOOGLE_ADS_*`, serverové `MATOMO_*` pro dashboard reporting a `PUSHOVER_ENABLED` / `PUSHOVER_APP_TOKEN` pro owner notifikace).
+2. Ověř správné produkční env proměnné (`DATABASE_URL`, `ADMIN_SESSION_SECRET`, `ADMIN_OWNER_EMAIL` jako kontaktní fallback, email delivery, worker, `MEDIA_STORAGE_ROOT`, povinný `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, volitelně `NEXT_PUBLIC_MATOMO_*`, `NEXT_PUBLIC_CLARITY_*`, `NEXT_PUBLIC_META_PIXEL_*`, `NEXT_PUBLIC_GOOGLE_ADS_*` a `PUSHOVER_ENABLED` / `PUSHOVER_APP_TOKEN` pro owner notifikace).
    - Při používání Resend trackingu ověř i `EMAIL_TRANSPORT=resend`, `RESEND_API_KEY` a `RESEND_WEBHOOK_SECRET`.
    - Aktuální produkční `.env` je v safe-mode `EMAIL_DELIVERY_MODE=log`; před zapnutím background delivery nastav provider explicitně. SMTP má pouze at-least-once semantiku, zatímco Resend REST podporuje idempotency key.
    - V Resend dashboardu musí být webhook endpoint nastaven na `POST /api/webhooks/resend` (HTTPS produkční origin).
@@ -132,11 +132,7 @@ Rollout musí držet následující pořadí; nový web ani worker nesmí mezi m
      - veřejná rezervace uloží telefon `777 123 456` jako `+420777123456`, zobrazí ho v adminu čitelně a odmítne textový/HTML telefon s uživatelskou hláškou
      - self-service změna termínu odešle jen eventy `Rezervace / Datum vybráno` a `Rezervace / Čas vybrán` bez tokenu nebo PII
      - služba s `cleanupMinutes > 0` se dá rezervovat i na poslední klientský start v publikovaném okně, pokud se do slotu vejde samotná délka služby; navazující termín se ale nesmí nabídnout před `blockedUntil`
-     - volitelný Matomo Goal `Rezervace vytvořena` pro custom event `Rezervace / Vytvořena` slouží jen pro Matomo UI; admin dashboard bere počet rezervací přímo z eventu
-     - server-side dashboard reporting má nastavené `MATOMO_URL`, `MATOMO_SITE_ID` a `MATOMO_AUTH_TOKEN`, Reporting API token není dostupný v klientském bundle a při výpadku API dashboard zobrazí nulové fallbacky místo 500
-     - `/api/admin/analytics` vrací po přihlášení agregovaný JSON bez tokenu a bez PII; bez session vrací `403`
-     - admin widget `Zdroje návštěv` ukazuje jen business labely zdrojů a max. několik položek včetně případného `Ostatní`, bez raw Matomo payloadu; rezervace u zdrojů jsou označené jako odhad
-     - `npm run analytics:check` vrací `status: ok` nebo srozumitelnou chybu reportingu; při lockoutu nebo neplatném tokenu musí dashboard ukázat provozní hlášku místo zavádějících nul
+     - volitelný Matomo Goal `Rezervace vytvořena` lze použít pro reportování konverzí v Matomo
    - Clarity při zapnutých `NEXT_PUBLIC_CLARITY_*`:
      - veřejná stránka načte Clarity tag pouze při `NEXT_PUBLIC_CLARITY_ENABLED=true` a vyplněném `NEXT_PUBLIC_CLARITY_PROJECT_ID`
      - `/admin`, `/api`, Next internals a tokenové self-service route (`/rezervace/sprava/*`, `/rezervace/storno/*`, `/rezervace/akce/*`) Clarity neinicializují
@@ -174,9 +170,8 @@ Rollout musí držet následující pořadí; nový web ani worker nesmí mezi m
      - `Dnešní plán` ukazuje pouze dnešní rezervace jako kompaktní seznam, právě probíhající termín decentně zvýrazní a nulový stav nabízí `Vytvořit rezervaci`
      - `Nejbližší volné termíny` neduplikuje dnešní volná okna a při chybějící dostupnosti pro dnes/zítra ukazuje akce `Upravit dostupnost` a `Přidat termín`
      - v admin planneru `Volná okna` nesmí po deployi zůstat falešně zelená v sousedním slotu, pokud předchozí rezervace blokuje čas až do `blockedUntil`
-     - pravý sloupec obsahuje 2x2 rychlé akce `Rezervace / Dostupnost / Klienti / Vouchery`, kompaktní `Tento týden` a nízkou kartu `Výkon webu`
+     - pravý sloupec obsahuje 2x2 rychlé akce `Rezervace / Dostupnost / Klienti / Vouchery` a kompaktní `Tento týden`
      - alerty v `Vyžaduje pozornost` mají jasnou prioritu: jeden hlavní alert je výraznější, sekundární položky jsou kompaktnější a CTA texty zůstávají konkrétní (`Rezervace`, `E-mail logy`)
-     - detailní zdroje návštěv a funnel nejsou viditelné v hlavním pohledu; jsou až pod rozbalením `Zobrazit analytiku`
    - sekci `Kategorie služeb` na `/admin/kategorie-sluzeb` a `/admin/provoz/kategorie-sluzeb`:
      - pravý overlay drawer detailu na desktopu i mobilu
      - vytvoření nové kategorie přes CTA
@@ -386,7 +381,6 @@ Vyplň při každém nasazení. Slouží jako rychlý audit trail kdo/co/kdy ov�
 - Alarm nastav minimálně na HTTP `503` a timeout; veřejný readiness nevrací warning ani interní diagnostiku.
 - Aktivní release identitu ověř ve startup logu `ppstudio.next.register` nebo po owner přihlášení přes `/api/health/diagnostics`.
 - Sleduj oba systemd procesy `ppstudio-web.service` a `ppstudio-email-worker.service`.
-- Při zapnutém Matomo dashboard reportingu měj po ruce i `npm run analytics:check` pro rychlou diagnostiku mimo UI.
 - Po incidentu s e-maily vždy zkontroluj outbox stavy `failed`, `retrying`, `processing` a `stale`.
 
 ## Praktické SLA po releasu

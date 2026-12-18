@@ -49,7 +49,7 @@ Hlavní stack:
 
 `src/lib`
 
-- infrastruktura: Prisma, auth, email, notifications, analytics reporting, site settings
+- infrastruktura: Prisma, auth, email, notifications, site settings
 
 ## Databáze a Prisma modely
 
@@ -215,9 +215,6 @@ Klientská vrstva:
 
 Serverová vrstva:
 
-- admin dashboard reporting přes `MATOMO_URL`, `MATOMO_SITE_ID`, `MATOMO_AUTH_TOKEN`
-- wrapper je server-only
-- vrací business agregace, ne raw Matomo payload
 
 ### UTM a akvizice
 

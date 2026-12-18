@@ -2,7 +2,7 @@
 
 ## Stav
 
-Accepted
+Nahrazeno: serverové Matomo reportování bylo odstraněno spolu se sekcí `Výkon webu`; veřejné klientské měření se řídí ADR 0051.
 
 ## Kontext
 

@@ -19,7 +19,6 @@ Pro přesný runtime kontrakt je vždy rozhodující implementace route handleru
 | `/api/calendar/owner.ics?token=...` | `GET` | veřejný přes tajný token | Owner-only Apple/ICS subscription feed |
 | `/api/auth/login` | `POST` | veřejný | Admin login handler se session cookie |
 | `/api/auth/logout` | `POST` | admin session | Admin logout handler |
-| `/api/admin/analytics` | `GET` | admin-only (`OWNER`, `SALON`) | Agregovaná Matomo dashboard data |
 | `/api/admin/bookings/search` | `POST` | admin-only (`OWNER`, `SALON`) | Našeptávání hledání v rezervacích |
 | `/api/admin/vouchers/lookup` | `POST` | admin-only (`OWNER`, `SALON`) | Lookup voucheru pro admin workflow |
 | `/api/admin/users/resend-invite` | `POST` | admin-only (`OWNER`) | Znovuodeslání admin pozvánky |
@@ -156,99 +155,6 @@ Poznámky:
 
 Implementace:
 - [src/app/api/auth/logout/route.ts](../src/app/api/auth/logout/route.ts#L1)
-
-## `GET /api/admin/analytics`
-
-Účel:
-- admin-only JSON endpoint pro dashboard widget `Výkon webu`
-
-Přístup:
-- vyžaduje admin session
-- povolené role: `OWNER`, `SALON`
-
-Vstup:
-- bez request body
-
-Odpověď:
-- HTTP status:
-- `200`: úspěch i bezpečný fallback při interním problému reportingu
-- `403`: bez session nebo bez povolené role
-- shape odpovědi při `403`:
-
-```json
-{
-  "status": "error",
-  "message": "Do teto sekce maji pristup jen prihlaseni admin uzivatele."
-}
-```
-
-- shape odpovědi při `200`:
-
-```json
-{
-  "reportingStatus": "ok",
-  "periodLabel": "Dnes",
-  "visits": 123,
-  "conversions": 4,
-  "conversionRate": 3.25,
-  "topSource": "Instagram",
-  "sources": [],
-  "bookingPageviews": 0,
-  "bookingActivity": {
-    "started": 0,
-    "service": 0,
-    "term": 0,
-    "contact": 0,
-    "submitted": 0,
-    "created": 0
-  },
-  "funnel": {
-    "viewed": 0,
-    "service": 0,
-    "term": 0,
-    "contact": 0,
-    "submitted": 0,
-    "created": 0
-  },
-  "contactStepQuality": {
-    "started": 0,
-    "fieldFocus": 0,
-    "fieldInputStarted": 0,
-    "fieldError": 0,
-    "focusRate": 0,
-    "inputRate": 0,
-    "errorRate": 0
-  }
-}
-```
-
-Poznámky:
-- při nedostupném Matomo reportingu endpoint vrací bezpečný fallback a HTTP `200`. Částečný report zachovává dostupná data.
-- endpoint nesmí vracet PII ani `token_auth`
-- Reporting API posílá `token_auth` pouze v těle serverového POST požadavku; URL obsahuje jen parametry reportu. Jednotlivé upstream požadavky se nesdílejí přes fetch cache, zatímco endpoint dashboardu zachovává vlastní `revalidate = 300`.
-- route má `revalidate = 300`
-
-Vysvětlení polí:
-- `reportingStatus`: stav Matomo reportingu. `ok` znamená validní data. Stav `partial` označuje výpadek reportu rezervačního cíle, událostí či zobrazení nebo chybějící sjednocený počet událostí. Při chybějícím sjednoceném počtu se použije nejvyšší známý počet z jednoho řádku jako dolní mez. Ostatní stavy označují fallback nebo nedostupný reporting.
-- Při výpadku `Goals.get` API vrací `bookingGoalAvailable: false`. Pole `conversions` a `conversionRate` pak obsahují zástupné nuly a dashboard obě hodnoty zobrazí jako nedostupné.
-- Při `bookingEventsAvailable: false` obsahují `bookingActivity` a `contactStepQuality` zástupné nuly. Dashboard v takovém případě zobrazí upozornění a příslušné metriky skryje.
-- `bookingPageviews` je počet zobrazení stránky rezervace včetně URL s koncovým lomítkem. Při `bookingPageviewsAvailable: false` obsahuje zástupnou nulu a dashboard označí údaj jako nedostupný.
-- `bookingActivity` uvádí počty návštěv s jednotlivými událostmi v kategorii Matomo `Rezervace`. Kroky mají samostatné agregáty a mohou se překrývat.
-- `funnel` zachovává původní kontrakt pro stávající klienty. `viewed` odpovídá `bookingActivity.started`, při nule přebírá `bookingPageviews`. Ostatní hodnoty přebírá z `bookingActivity`. Kompatibilní pole je přítomné i v odpovědi s nulovým fallbackem.
-- `periodLabel`: lidský popisek období, za které jsou čísla počítaná.
-- `visits`: počet návštěv ve sledovaném období.
-- `conversions`: počet konverzí Matomo Goal `idGoal=1` ve sledovaném období.
-- `conversionRate`: konverzní poměr Matomo Goal `idGoal=1`; při chybějící zpracované metrice se dopočítá z návštěv a konverzí cíle.
-- `topSource`: hlavní zdroj návštěv v business-friendly názvu.
-- `sources`: detailnější rozpad návštěv a skutečných konverzí Goal `idGoal=1` podle zdrojů; nejde o poměrový odhad.
-- `contactStepQuality.started`: kolikrát uživatelka vstoupila do kontaktního kroku.
-- `contactStepQuality.fieldFocus`: kolikrát dostalo fokus první relevantní kontaktní pole.
-- `contactStepQuality.fieldInputStarted`: kolikrát uživatelka skutečně začala psát do kontaktního pole.
-- `contactStepQuality.fieldError`: kolikrát se v kontaktním kroku objevil field-level error.
-- `contactStepQuality.focusRate`, `inputRate`, `errorRate`: odvozené procentuální metriky kvality kontaktního kroku.
-
-Implementace:
-- [src/app/api/admin/analytics/route.ts](../src/app/api/admin/analytics/route.ts#L1)
 
 ## Interní Admin API
 
