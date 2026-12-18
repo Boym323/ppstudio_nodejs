@@ -187,6 +187,36 @@ jobs:
           path: coverage/
           retention-days: 14
 
+  booking-flow-characterization:
+    name: booking-flow characterization
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      options: --ipc=host
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://test:test@127.0.0.1:1/booking_flow_isolated?schema=public
+      SHADOW_DATABASE_URL: postgresql://test:test@127.0.0.1:1/booking_flow_shadow_isolated?schema=public
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma browser client
+        run: npm run db:generate
+
+      - name: Test BookingFlow transitions without app server or database
+        run: node --experimental-test-module-mocks --import ./src/test/register-server-only.mjs --import tsx --test tests/component/booking-flow-transitions.test.tsx
+
   build:
     name: build
     runs-on: ubuntu-26.04
