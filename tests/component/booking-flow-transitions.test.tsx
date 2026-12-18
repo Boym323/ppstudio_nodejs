@@ -1,0 +1,413 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { build } from "esbuild";
+import { chromium, type Browser, type Page } from "playwright";
+
+import { AvailabilitySlotServiceRestrictionMode } from "@/generated/prisma/browser";
+import { buildSlotTimeOptions } from "../../src/features/booking/lib/booking-time-slots";
+import { formatDateKeyLabel } from "../../src/features/booking/components/booking-flow/helpers";
+
+type Service = {
+  id: string;
+  categoryName: string;
+  name: string;
+  slug: string;
+  shortDescription: string | null;
+  durationMinutes: number;
+  cleanupBlockMinutes: number;
+  priceFromCzk: number | null;
+};
+
+const services: Service[] = [
+  {
+    id: "service-lashes",
+    categoryName: "Řasy",
+    name: "Lash lifting",
+    slug: "lash-lifting",
+    shortDescription: null,
+    durationMinutes: 60,
+    cleanupBlockMinutes: 0,
+    priceFromCzk: 1200,
+  },
+  {
+    id: "service-brows",
+    categoryName: "Obočí",
+    name: "Tvarování obočí",
+    slug: "tvarovani-oboci",
+    shortDescription: null,
+    durationMinutes: 60,
+    cleanupBlockMinutes: 0,
+    priceFromCzk: 700,
+  },
+];
+
+const slots = [
+  {
+    id: "slot-monday",
+    startsAt: "2027-01-11T09:00:00.000Z",
+    endsAt: "2027-01-11T11:00:00.000Z",
+  },
+  {
+    id: "slot-monday-afternoon",
+    startsAt: "2027-01-11T12:00:00.000Z",
+    endsAt: "2027-01-11T14:00:00.000Z",
+  },
+  {
+    id: "slot-tuesday",
+    startsAt: "2027-01-12T09:00:00.000Z",
+    endsAt: "2027-01-12T11:00:00.000Z",
+  },
+];
+
+const catalog = {
+  services,
+  slots: slots.map((slot) => ({
+    ...slot,
+    publicNote: null,
+    capacity: 1,
+    serviceRestrictionMode: AvailabilitySlotServiceRestrictionMode.ANY,
+    allowedServiceIds: [],
+    bookedIntervals: [],
+  })),
+  scheduleOptimization: {
+    globalAutoLunchEnabled: false,
+    dayLunchModes: {},
+    publishedAvailability: [],
+    bookedIntervals: [],
+  },
+};
+
+const bookingFlowPath = "./src/features/booking/components/booking-flow.tsx";
+let browser: Browser;
+let flowBundle: string;
+
+const actionMocks = {
+  "@/features/booking/actions/create-public-booking": `
+    export async function createPublicBookingAction(_previous, _formData) {
+      const state = window.__bookingTest;
+      state.submitCalls += 1;
+      return state.submitResult ?? { status: "idle" };
+    }
+  `,
+  "@/features/booking/actions/refresh-public-booking-catalog": `
+    export async function refreshPublicBookingCatalogAction() {
+      const state = window.__bookingTest;
+      state.refreshCalls += 1;
+      if (state.deferRefresh) {
+        return new Promise((resolve) => {
+          state.releaseRefresh = () => resolve({ catalog: state.nextCatalog ?? state.catalog });
+        });
+      }
+      return { catalog: state.nextCatalog ?? state.catalog };
+    }
+  `,
+  "@/features/booking/actions/validate-public-booking-voucher": `
+    export async function validatePublicBookingVoucherAction({ code, serviceId }) {
+      const state = window.__bookingTest;
+      state.voucherCalls.push({ code, serviceId });
+      return { ok: true, code, displayLabel: "Hodnotový poukaz" };
+    }
+  `,
+};
+
+const browserMocks = {
+  "@/features/analytics/matomo": `
+    export function trackBookingEvent(...event) { window.__bookingTest.events.push(["booking", ...event]); }
+    export function trackMatomoEvent(...event) { window.__bookingTest.events.push(["matomo", ...event]); }
+  `,
+  "@/features/analytics/meta-pixel": `
+    export function trackMetaPixelCustomEvent(...event) { window.__bookingTest.events.push(["meta-custom", ...event]); }
+    export function trackMetaPixelStandardEvent(...event) { window.__bookingTest.events.push(["meta-standard", ...event]); }
+  `,
+  "next/link": `
+    import React from "react";
+    export default function Link({ href, ...props }) { return React.createElement("a", { href, ...props }); }
+  `,
+};
+
+before(async () => {
+  const buildResult = await build({
+    stdin: {
+      contents: `
+        import React from "react";
+        import { createRoot } from "react-dom/client";
+        import { BookingFlow } from "${bookingFlowPath}";
+        globalThis.mountBookingFlow = (props) => {
+          const root = createRoot(document.getElementById("root"));
+          root.render(React.createElement(BookingFlow, props));
+          return root;
+        };
+      `,
+      resolveDir: process.cwd(),
+      sourcefile: "booking-flow-test-entry.tsx",
+      loader: "tsx",
+    },
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    tsconfig: "tsconfig.json",
+    write: false,
+    plugins: [{
+      name: "booking-flow-test-fixtures",
+      setup(pluginBuild) {
+        pluginBuild.onResolve({ filter: /.*/ }, (args) => {
+          if (args.path in actionMocks || args.path in browserMocks) {
+            return { path: args.path, namespace: "booking-flow-test" };
+          }
+          return undefined;
+        });
+        pluginBuild.onLoad({ filter: /.*/, namespace: "booking-flow-test" }, (args) => ({
+          contents: actionMocks[args.path as keyof typeof actionMocks]
+            ?? browserMocks[args.path as keyof typeof browserMocks],
+          loader: "js",
+          resolveDir: process.cwd(),
+        }));
+      },
+    }],
+  });
+
+  flowBundle = buildResult.outputFiles[0]?.text ?? "";
+  assert.ok(flowBundle, "BookingFlow fixture se musí úspěšně zabalit pro samostatný browser test.");
+  browser = await chromium.launch({ headless: true });
+});
+
+after(async () => {
+  await browser?.close();
+});
+
+async function openBookingFlow(options: {
+  initialSelectedServiceSlug?: string;
+  initialVoucherCode?: string;
+  draft?: Record<string, unknown>;
+  submitResult?: Record<string, unknown>;
+  deferRefresh?: boolean;
+  nextCatalog?: typeof catalog;
+} = {}) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 240 } });
+  page.setDefaultTimeout(10000);
+  page.on("pageerror", (error) => console.error("booking-flow fixture page error", error));
+  page.on("console", (message) => { if (message.type() === "error") console.error("booking-flow fixture console", message.text()); });
+  await page.route("http://booking-flow.test/**", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: '<main id="root"></main>',
+  }));
+  await page.goto("http://booking-flow.test/");
+  await page.evaluate(({ storedDraft }) => {
+    const scrollCalls: unknown[] = [];
+    window.__bookingTest = {
+      catalog: null,
+      nextCatalog: null,
+      events: [],
+      refreshCalls: 0,
+      submitCalls: 0,
+      voucherCalls: [],
+      deferRefresh: false,
+      submitResult: null,
+      scrollCalls,
+    };
+    window.scrollTo = ((...args: unknown[]) => scrollCalls.push(args[0])) as typeof window.scrollTo;
+    if (storedDraft) {
+      window.sessionStorage.setItem("ppstudio:booking-draft:v1", JSON.stringify(storedDraft));
+    }
+  }, {
+    storedDraft: options.draft
+      ? { version: 1, savedAt: Date.now(), ...options.draft }
+      : null,
+  });
+  await page.addScriptTag({ content: flowBundle });
+  await page.evaluate((fixture) => {
+    Object.assign(window.__bookingTest, fixture);
+    window.mountBookingFlow({
+      catalog: fixture.catalog,
+      initialSelectedServiceSlug: fixture.initialSelectedServiceSlug,
+      initialVoucherCode: fixture.initialVoucherCode,
+      bookingEntrySource: "direct_booking",
+      salonProfile: { name: "PP Studio", email: "studio@example.test", phone: "+420700000000" },
+    });
+  }, {
+    catalog,
+    nextCatalog: options.nextCatalog ?? null,
+    initialSelectedServiceSlug: options.initialSelectedServiceSlug,
+    initialVoucherCode: options.initialVoucherCode,
+    submitResult: options.submitResult ?? null,
+    deferRefresh: options.deferRefresh ?? false,
+  });
+  await page.getByRole("heading", { name: "Vyberte termín" }).waitFor({ timeout: 5000 });
+  await page.waitForTimeout(100);
+  return page;
+}
+
+function slotButton(page: Page, dateKey: string, localTime: string) {
+  return page.getByRole("button", { name: new RegExp(`${localTime} \\(${dateKey}\\)$`) }).first();
+}
+
+test("změna kategorie a služby smaže navazující výběry, zneplatní voucher a přesune fokus k termínu", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    initialVoucherCode: "TEST-VOUCHER",
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByRole("button", { name: "Změnit službu" }).click();
+    await page.getByRole("button", { name: "Obočí" }).click();
+
+    await assertServiceAndTimeCleared(page);
+    assert.equal(await page.getByLabel("Kód voucheru").inputValue(), "TEST-VOUCHER");
+
+    const scrollCallsBeforeServiceChange = await page.evaluate(() => window.__bookingTest.scrollCalls.length);
+    await page.getByRole("button", { name: "Tvarování obočí" }).click();
+    await page.getByText("Tvarování obočí", { exact: true }).first().waitFor();
+    await assertServiceAndTimeCleared(page, false);
+    await page.waitForFunction(
+      (previousCount) => window.__bookingTest.scrollCalls.length > previousCount,
+      scrollCallsBeforeServiceChange,
+    );
+
+    const effects = await page.evaluate(() => ({
+      voucherCalls: window.__bookingTest.voucherCalls,
+      events: window.__bookingTest.events,
+      scrollCalls: window.__bookingTest.scrollCalls,
+    }));
+    assert.ok(effects.voucherCalls.some((call) => call.serviceId === "service-brows"));
+    assert.ok(effects.events.some((event) => event[0] === "booking" && event[1] === "Služba vybrána"));
+    assert.ok(effects.scrollCalls.length > 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("změna data a části dne zneplatní čas, který už do výběru nepatří", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await slotButton(page, "2027-01-11", "13:00").click();
+    await page.getByRole("button", { name: `Vybrat den ${formatDateKeyLabel("2027-01-12")}` }).click();
+    await assertTimeCleared(page);
+
+    await slotButton(page, "2027-01-12", "10:00").click();
+    await page.getByRole("button", { name: "Odpoledne" }).click();
+    await assertTimeCleared(page);
+    await assertCurrentStep(page, 2);
+  } finally {
+    await page.close();
+  }
+});
+
+test("výběr jiného slotu ponechá krok kontaktu a platný voucher a zaznamená oba výběry do Matomo", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    initialVoucherCode: "TEST-VOUCHER",
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await slotButton(page, "2027-01-11", "13:00").click();
+    await assertCurrentStep(page, 3);
+    await page.getByText("Poukaz je pro tuto službu ověřený: Hodnotový poukaz.").waitFor();
+    await page.waitForFunction(() => document.activeElement?.id === "booking-contact-full-name");
+
+    const effects = await page.evaluate(() => ({
+      timeEvents: window.__bookingTest.events.filter((event) => event[0] === "booking" && event[1] === "Čas vybrán"),
+      focus: document.activeElement?.id,
+      scrollCalls: window.__bookingTest.scrollCalls,
+    }));
+    assert.equal(effects.timeEvents.length, 2);
+    assert.equal(effects.focus, "booking-contact-full-name");
+    assert.ok(effects.scrollCalls.length > 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("draft obnoví kontakt a ověřený slot přes izolovaný refresh katalogu", async () => {
+  const key = buildSlotTimeOptions(catalog.slots[0]!, 60, 0, [])[0]?.key;
+  assert.ok(key);
+  const page = await openBookingFlow({
+    draft: {
+      entryServiceSlug: "",
+      serviceId: "service-lashes",
+      timeOptionKey: key,
+      fullName: "Testovací Klientka",
+      email: "klientka@example.test",
+      phone: "+420700000001",
+    },
+  });
+  try {
+    await page.getByText(/Rozpracované údaje jsme obnovili/).waitFor();
+    assert.equal(await page.getByLabel("Jméno a příjmení").inputValue(), "Testovací Klientka");
+    assert.equal(await page.getByLabel("E-mail").inputValue(), "klientka@example.test");
+    await assertCurrentStep(page, 2);
+    await page.getByRole("button", { name: /10:00 \(2027-01-11\)$/ }).first().waitFor();
+    const refreshCalls = await page.evaluate(() => window.__bookingTest.refreshCalls);
+    assert.equal(refreshCalls, 1);
+  } finally {
+    await page.close();
+  }
+});
+
+test("konfliktový refresh nepřepíše slot, který uživatel vybral po odeslání", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    submitResult: {
+      status: "error",
+      errorCode: "BOOKING_CONFLICT",
+      availabilityErrorId: "fixture-conflict-1",
+      suggestedStep: 2,
+      formError: "Testovací konflikt dostupnosti.",
+    },
+    deferRefresh: true,
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    await page.waitForFunction(() => typeof window.__bookingTest.releaseRefresh === "function");
+
+    await slotButton(page, "2027-01-11", "13:00").click();
+    await page.evaluate(() => window.__bookingTest.releaseRefresh?.());
+
+    await assertCurrentStep(page, 3);
+    assert.equal(
+      await page.locator('button[data-booking-time-option="true"][aria-pressed="true"]').getAttribute("aria-label"),
+      await page.getByRole("button", { name: /13:00 \(2027-01-11\)$/ }).nth(1).getAttribute("aria-label"),
+    );
+  } finally {
+    await page.close();
+  }
+});
+
+async function assertServiceAndTimeCleared(page: Page, expectNoService = true) {
+  await assertTimeCleared(page);
+  if (expectNoService) {
+    await page.getByText("Doplňte kontaktní údaje", { exact: true }).waitFor();
+  }
+}
+
+async function assertTimeCleared(page: Page) {
+  await page.getByText("Zatím nevybráno", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Pokračovat", exact: true }).waitFor({ state: "detached" });
+}
+
+async function assertCurrentStep(page: Page, step: number) {
+  await page.getByText(`Krok ${step} ze 4`, { exact: true }).waitFor();
+}
+
+declare global {
+  interface Window {
+    __bookingTest: {
+      catalog: typeof catalog | null;
+      nextCatalog: typeof catalog | null;
+      events: unknown[][];
+      refreshCalls: number;
+      submitCalls: number;
+      voucherCalls: Array<{ code: string; serviceId: string }>;
+      deferRefresh: boolean;
+      submitResult: Record<string, unknown> | null;
+      releaseRefresh?: () => void;
+      scrollCalls: unknown[];
+    };
+    mountBookingFlow: (props: Record<string, unknown>) => unknown;
+  }
+}
