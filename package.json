@@ -112,6 +112,7 @@
     "@typescript/native": "npm:typescript@7.0.2",
     "c8": "^12.0.0",
     "dotenv": "^18.0.10",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.5.0",
     "prisma": "7.10.1",
