@@ -6,11 +6,15 @@ import {
   buildSlotTimeOptions,
   filterTimeOptionsForAutoLunch,
   getAutoLunchBoundaryStartCandidates,
-  type TimeSlotOption,
 } from "@/features/booking/lib/booking-time-slots";
 import type { PublicBookingCatalog } from "@/features/booking/lib/booking-public";
 import { resolvePragueLocalDateTime } from "@/features/booking/lib/booking-local-time";
 import { cn } from "@/lib/utils";
+import {
+  AdminBookingDateTimeFields,
+  AdminBookingSlotChoices,
+  groupAdminBookingTimeOptions,
+} from "./admin-booking-time-fields";
 
 type SlotCatalogItem = {
   id: string;
@@ -46,27 +50,6 @@ type BookingRescheduleTimeSelectorProps = {
   errorManualDate?: string;
   errorManualTime?: string;
 };
-
-function formatDateLabel(value: string) {
-  return new Intl.DateTimeFormat("cs-CZ", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "Europe/Prague",
-  }).format(new Date(value));
-}
-
-function formatTimeLabel(value: string) {
-  return new Intl.DateTimeFormat("cs-CZ", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Prague",
-  }).format(new Date(value));
-}
-
-function formatTimeRange(startsAt: string, endsAt: string) {
-  return `${formatTimeLabel(startsAt)} – ${formatTimeLabel(endsAt)}`;
-}
 
 function buildManualPreviewStartsAt(dateValue: string, timeValue: string) {
   if (!dateValue || !timeValue) {
@@ -130,18 +113,7 @@ export function BookingRescheduleTimeSelector({
       scheduleOptimization,
     }).filter((option) => !option.isDisabled);
   }, [cleanupBlockMinutes, scheduleOptimization, serviceDurationMinutes, serviceId, slots]);
-  const slotGroups = useMemo(() => {
-    const grouped = new Map<string, TimeSlotOption[]>();
-
-    for (const option of slotOptions) {
-      const key = option.startsAt.slice(0, 10);
-      const current = grouped.get(key) ?? [];
-      current.push(option);
-      grouped.set(key, current);
-    }
-
-    return Array.from(grouped.entries()).sort((left, right) => left[0].localeCompare(right[0]));
-  }, [slotOptions]);
+  const slotGroups = useMemo(() => groupAdminBookingTimeOptions(slotOptions), [slotOptions]);
   const manualPreviewStartsAt = buildManualPreviewStartsAt(manualDate, manualTime);
   const isManualOverridePreview =
     selectionMode === "manual"
@@ -174,36 +146,13 @@ export function BookingRescheduleTimeSelector({
       {selectionMode === "slot" ? (
         <div className="mt-4 space-y-4">
           {slotGroups.length > 0 ? (
-            slotGroups.map(([dateKey, options]) => (
-              <div key={dateKey} className="rounded-[1rem] border border-white/8 bg-black/14 p-3.5">
-                <p className="text-sm font-medium text-white">{formatDateLabel(options[0]?.startsAt ?? dateKey)}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {options.map((option) => {
-                    const isSelected = slotId === option.slotId && startsAt === option.startsAt;
-
-                    return (
-                      <button
-                        key={option.key}
-                        type="button"
-                        aria-label={`Vybrat čas ${formatTimeRange(option.startsAt, option.endsAt)} dne ${formatDateLabel(option.startsAt)}`}
-                        onClick={() => {
-                          onSlotIdChange(option.slotId);
-                          onStartsAtChange(option.startsAt);
-                        }}
-                        className={cn(
-                          "rounded-full border px-3 py-2 text-sm transition",
-                          isSelected
-                            ? "border-[var(--color-accent)]/45 bg-[var(--color-accent)]/12 text-white"
-                            : "border-white/10 bg-white/[0.03] text-white/72 hover:border-white/18 hover:bg-white/[0.05]",
-                        )}
-                      >
-                        {formatTimeLabel(option.startsAt)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))
+            <AdminBookingSlotChoices
+              groups={slotGroups}
+              slotId={slotId}
+              startsAt={startsAt}
+              onSlotIdChange={onSlotIdChange}
+              onStartsAtChange={onStartsAtChange}
+            />
           ) : (
             <div className="rounded-[1rem] border border-dashed border-white/14 bg-white/[0.03] p-4 text-sm text-white/62">
               Pro tuto službu teď ve veřejných slotech nic nevyšlo. Můžete přepnout na ruční zadání a uložit interní výjimku.
@@ -214,34 +163,14 @@ export function BookingRescheduleTimeSelector({
         </div>
       ) : (
         <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="block">
-            <span className="text-sm font-medium text-white">Datum</span>
-            <input
-              type="date"
-              value={manualDate}
-              onChange={(event) => onManualDateChange(event.target.value)}
-              className={cn(
-                "mt-2 w-full rounded-[1rem] border border-white/8 bg-black/20 px-3.5 py-3 text-sm text-white outline-none transition focus:border-[var(--color-accent)]/55",
-                errorManualDate ? "border-red-300/40" : "",
-              )}
-            />
-            {errorManualDate ? <p className="mt-2 text-sm text-red-300">{errorManualDate}</p> : null}
-          </label>
-
-          <label className="block">
-            <span className="text-sm font-medium text-white">Čas od</span>
-            <input
-              type="time"
-              step={1800}
-              value={manualTime}
-              onChange={(event) => onManualTimeChange(event.target.value)}
-              className={cn(
-                "mt-2 w-full rounded-[1rem] border border-white/8 bg-black/20 px-3.5 py-3 text-sm text-white outline-none transition focus:border-[var(--color-accent)]/55",
-                errorManualTime ? "border-red-300/40" : "",
-              )}
-            />
-            {errorManualTime ? <p className="mt-2 text-sm text-red-300">{errorManualTime}</p> : null}
-          </label>
+          <AdminBookingDateTimeFields
+            date={manualDate}
+            onDateChange={onManualDateChange}
+            time={manualTime}
+            onTimeChange={onManualTimeChange}
+            errorDate={errorManualDate}
+            errorTime={errorManualTime}
+          />
 
           <div className="rounded-[1rem] border border-white/8 bg-black/14 px-3.5 py-3 md:col-span-2">
             <p className="text-[11px] uppercase tracking-[0.18em] text-white/42">Délka služby</p>
