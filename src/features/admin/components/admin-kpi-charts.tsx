@@ -4,10 +4,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   type TooltipContentProps,
@@ -96,31 +93,5 @@ export function BookingTrendChart({ rows, hasData = rows.some((row) => row.compl
         <Bar dataKey="noShow" name={bookingLabels.noShow} fill={CHART_COLORS.noShow} radius={[3, 3, 0, 0]} maxBarSize={24} />
       </BarChart>
     </ResponsiveContainer>
-  </div>;
-}
-
-export function ClientMixChart({ newClients, returningClients }: { newClients: number; returningClients: number }) {
-  const total = newClients + returningClients;
-  if (!total) return <div className="flex h-[260px] items-center justify-center text-center text-sm text-white/60">Ve vybraném období nejsou dokončené návštěvy klientek.</div>;
-
-  const rows = [
-    { name: "Nové klientky", value: newClients, color: CHART_COLORS.accent },
-    { name: "Vracející se klientky", value: returningClients, color: CHART_COLORS.completed },
-  ];
-  return <div className="grid items-center gap-2 pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.8fr)]">
-    <div className="relative h-[220px]" role="img" aria-label={`Poměr klientek: ${number.format(newClients)} nových a ${number.format(returningClients)} vracejících se, celkem ${number.format(total)}.`}>
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart accessibilityLayer>
-          <Tooltip content={(props) => <ChartTooltip {...props} />} />
-          <Pie data={rows} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="84%" paddingAngle={3} stroke="none">
-            {rows.map((row) => <Cell key={row.name} fill={row.color} />)}
-          </Pie>
-        </PieChart>
-      </ResponsiveContainer>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><span className="font-display text-3xl text-white">{number.format(total)}</span><span className="text-xs text-white/60">klientek</span></div>
-    </div>
-    <div className="space-y-3" aria-label="Textová legenda poměru klientek">
-      {rows.map((row) => <div key={row.name} className="rounded-xl border border-white/10 px-3 py-2.5 text-sm"><p className="flex items-center gap-2 text-white/75"><span className="size-2.5 rounded-full" style={{ backgroundColor: row.color }} />{row.name}</p><p className="mt-1 font-medium text-white">{number.format(row.value)} <span className="text-white/55">· {new Intl.NumberFormat("cs-CZ", { style: "percent", maximumFractionDigits: 1 }).format(row.value / total)}</span></p></div>)}
-    </div>
   </div>;
 }

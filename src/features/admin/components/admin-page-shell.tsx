@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { cn } from "@/lib/utils";
 
 type StatItem = {
@@ -32,19 +30,6 @@ type AdminPanelProps = {
   denseHeader?: boolean;
   tighter?: boolean;
   className?: string;
-};
-
-type AdminKeyValueListProps = {
-  items: Array<{
-    id: string;
-    title: string;
-    meta?: string;
-    description?: string;
-    badge?: string;
-    href?: string;
-  }>;
-  emptyTitle: string;
-  emptyDescription: string;
 };
 
 const statToneStyles: Record<NonNullable<StatItem["tone"]>, string> = {
@@ -231,73 +216,5 @@ export function AdminPanel({
       </div>
       <div className={tighter ? "pt-2.5" : denseHeader ? "pt-3" : "pt-4"}>{children}</div>
     </section>
-  );
-}
-
-export function AdminKeyValueList({
-  items,
-  emptyTitle,
-  emptyDescription,
-}: AdminKeyValueListProps) {
-  if (items.length === 0) {
-    return (
-      <div className="rounded-[1.5rem] border border-dashed border-white/14 bg-white/4 p-5">
-        <p className="text-base font-medium text-white">{emptyTitle}</p>
-        <p className="mt-2 text-sm leading-6 text-white/62">{emptyDescription}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid gap-3">
-      {items.map((item) => (
-        <div key={item.id}>
-          {item.href ? (
-            <Link
-              href={item.href}
-              className="group block rounded-[1.5rem] border border-white/8 bg-white/5 p-4 transition hover:border-white/18 hover:bg-white/7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h4 className="text-base font-medium text-white transition group-hover:text-[var(--color-accent-soft)]">
-                    {item.title}
-                  </h4>
-                  {item.meta ? (
-                    <p className="mt-1 text-sm leading-6 text-white/58">{item.meta}</p>
-                  ) : null}
-                </div>
-                {item.badge ? (
-                  <span className="rounded-full border border-[var(--color-accent)]/40 px-3 py-1 text-xs uppercase tracking-[0.2em] text-[var(--color-accent-soft)]">
-                    {item.badge}
-                  </span>
-                ) : null}
-              </div>
-              {item.description ? (
-                <p className="mt-3 text-sm leading-6 text-white/72">{item.description}</p>
-              ) : null}
-            </Link>
-          ) : (
-            <article className="rounded-[1.5rem] border border-white/8 bg-white/5 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h4 className="text-base font-medium text-white">{item.title}</h4>
-                  {item.meta ? (
-                    <p className="mt-1 text-sm leading-6 text-white/58">{item.meta}</p>
-                  ) : null}
-                </div>
-                {item.badge ? (
-                  <span className="rounded-full border border-[var(--color-accent)]/40 px-3 py-1 text-xs uppercase tracking-[0.2em] text-[var(--color-accent-soft)]">
-                    {item.badge}
-                  </span>
-                ) : null}
-              </div>
-              {item.description ? (
-                <p className="mt-3 text-sm leading-6 text-white/72">{item.description}</p>
-              ) : null}
-            </article>
-          )}
-        </div>
-      ))}
-    </div>
   );
 }

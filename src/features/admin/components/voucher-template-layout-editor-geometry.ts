@@ -1,7 +1,6 @@
 import { browserTopToPdfBottom, pdfBottomToBrowserTop, VOUCHER_PRINT_GEOMETRY } from "@/features/vouchers/lib/voucher-template-layout";
 import { getVoucherTextBaselineRangeMm, type VoucherTextFitArea } from "@/features/vouchers/lib/voucher-text-fit";
 
-export type ResizeCorner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 type AreaBounds = { xMm: number; yMm: number; widthMm: number; heightMm: number };
 type BaselineArea = Pick<VoucherTextFitArea, "yMm" | "heightMm"> & { typography: Pick<VoucherTextFitArea["typography"], "minFontSizePt"> };
 export const KEYBOARD_NUDGE_MM = 0.1;
