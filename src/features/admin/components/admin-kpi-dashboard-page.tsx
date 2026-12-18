@@ -1,7 +1,5 @@
 import Link from "next/link";
 
-import { AnalyticsWidget } from "@/components/admin/AnalyticsWidget";
-import { env } from "@/config/env";
 
 import { BookingTrendChart, RevenueTrendChart } from "@/features/admin/components/admin-kpi-charts";
 import { AdminPanel, AdminPageShell } from "@/features/admin/components/admin-page-shell";
@@ -133,7 +131,6 @@ export function AdminKpiDashboardPage({ data, area }: { data: KpiDashboardData; 
     </details>
       </div>
     </details>
-    <AnalyticsWidget enabled={Boolean(env.MATOMO_URL && env.MATOMO_SITE_ID && env.MATOMO_AUTH_TOKEN)} />
   </AdminPageShell>;
 }
 function formatInputDate(value: Date) { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit" }).format(value); }
