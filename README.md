@@ -39,7 +39,7 @@ Nejdůležitější dokumenty:
 - Zod validace na serveru
 - Nodemailer / Resend transport pro e-mailovou frontu
 - Playwright + Node test runner + `c8` coverage
-- Matomo Reporting API
+- Matomo pro veřejné měření návštěvnosti
 
 ## Struktura projektu
 
