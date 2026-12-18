@@ -8,6 +8,7 @@ import {
   getSlotDateKey,
   getCalendarCells,
   matchesDayPart,
+  shouldClearSelectedTimeForDate,
   shouldTrackPrefilledServiceSelectionEvent,
 } from "./helpers";
 
@@ -45,6 +46,12 @@ test("filtr části dne dělí začátky ve 12:00 pražského času v zimě i v 
     assert.equal(matchesDayPart(noon, "afternoon"), true);
     assert.equal(matchesDayPart(noon, "anytime"), true);
   }
+});
+
+test("změna data ruší slot jen tehdy, když patří k jinému dni", () => {
+  assert.equal(shouldClearSelectedTimeForDate("", "2026-01-15"), false);
+  assert.equal(shouldClearSelectedTimeForDate("2026-01-15", "2026-01-15"), false);
+  assert.equal(shouldClearSelectedTimeForDate("2026-01-15", "2026-01-16"), true);
 });
 
 test("findInitialSelectedService vrátí odpovídající katalogovou službu pro platný slug", () => {
