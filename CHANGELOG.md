@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.48.3] - 2026-12-19
+
 ### Přidáno
 
 - CI vytváří neblokující agregovaný přehled technického dluhu podle oblastí; podrobné reporty nezveřejňuje jako artefakty.
