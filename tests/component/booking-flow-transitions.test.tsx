@@ -342,10 +342,29 @@ test("prázdná dostupnost zachová předvybranou službu a nabídne návrat k v
   try {
     await page.getByText("Pro tuto službu teď není publikovaný volný termín s dostatečnou délkou.").waitFor();
     await page.getByText("Lash lifting", { exact: true }).first().waitFor();
+    const unavailableEvents = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Služba bez volných termínů",
+    ));
+    assert.equal(unavailableEvents.length, 1);
+    assert.equal(unavailableEvents[0]?.[2], "lash-lifting");
 
     await page.getByRole("button", { name: "Změnit službu" }).first().click();
     await page.getByRole("heading", { name: "Vyberte službu" }).waitFor();
     await page.getByRole("button", { name: "Lash lifting" }).waitFor();
+  } finally {
+    await page.close();
+  }
+});
+
+test("předvybraná služba se zaznamená do Matomo právě jednou i po dalších přechodech", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    const events = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Služba předvyplněna",
+    ));
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.[2], "lash-lifting");
   } finally {
     await page.close();
   }
