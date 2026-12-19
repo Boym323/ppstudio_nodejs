@@ -434,6 +434,52 @@ test("serverová chyba zobrazí odpověď, zachová kontakt a zaznamená neúsp�
   }
 });
 
+test("serverový úspěch zobrazí potvrzení a zaznamená stávající Matomo i Meta události", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    submitResult: {
+      status: "success",
+      confirmation: {
+        bookingId: "fixture-booking-1",
+        serviceName: "Lash lifting",
+        scheduledStartsAt: "2027-01-11T09:00:00.000Z",
+        scheduledEndsAt: "2027-01-11T11:00:00.000Z",
+        scheduledAtLabel: "11. ledna 2027 v 10:00",
+        clientName: "Testovací Klientka",
+        clientEmail: "klientka@example.test",
+        manageReservationUrl: "https://booking.example.test/manage/fixture",
+        cancellationUrl: "https://booking.example.test/cancel/fixture",
+        emailDeliveryStatus: "logged",
+      },
+    },
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+
+    await page.getByRole("heading", { name: "Rezervace přijata" }).waitFor();
+    await page.getByText("Lash lifting", { exact: true }).waitFor();
+    const effects = await page.evaluate(() => ({
+      created: window.__bookingTest.events.filter(
+        (event) => event[0] === "booking" && event[1] === "Vytvořena",
+      ),
+      scheduled: window.__bookingTest.events.filter(
+        (event) => event[0] === "meta-standard" && event[1] === "Schedule",
+      ),
+      scrollCalls: window.__bookingTest.scrollCalls,
+    }));
+    assert.equal(effects.created.length, 1);
+    assert.equal(effects.created[0]?.[2], "lash-lifting");
+    assert.equal(effects.scheduled.length, 1);
+    assert.ok(effects.scrollCalls.some((call) => typeof call === "object" && call !== null && "top" in call));
+  } finally {
+    await page.close();
+  }
+});
+
 test("opakované odeslání během čekající serverové akce nevytvoří druhý požadavek", async () => {
   const page = await openBookingFlow({
     initialSelectedServiceSlug: "lash-lifting",
