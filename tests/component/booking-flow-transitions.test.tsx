@@ -86,6 +86,14 @@ const actionMocks = {
     export async function createPublicBookingAction(_previous, _formData) {
       const state = window.__bookingTest;
       state.submitCalls += 1;
+      if (state.deferSubmit) {
+        return new Promise((resolve) => {
+          state.releaseSubmit = () => {
+            state.releaseSubmit = undefined;
+            resolve(state.submitResult ?? { status: "idle" });
+          };
+        });
+      }
       return state.submitResult ?? { status: "idle" };
     }
   `,
@@ -182,7 +190,9 @@ async function openBookingFlow(options: {
   draft?: Record<string, unknown>;
   submitResult?: Record<string, unknown>;
   deferRefresh?: boolean;
+  deferSubmit?: boolean;
   nextCatalog?: typeof catalog;
+  catalog?: typeof catalog;
 } = {}) {
   const page = await browser.newPage({ viewport: { width: 390, height: 240 } });
   page.setDefaultTimeout(10000);
@@ -204,6 +214,7 @@ async function openBookingFlow(options: {
       submitCalls: 0,
       voucherCalls: [],
       deferRefresh: false,
+      deferSubmit: false,
       submitResult: null,
       scrollCalls,
     };
@@ -227,12 +238,13 @@ async function openBookingFlow(options: {
       salonProfile: { name: "PP Studio", email: "studio@example.test", phone: "+420700000000" },
     });
   }, {
-    catalog,
+    catalog: options.catalog ?? catalog,
     nextCatalog: options.nextCatalog ?? null,
     initialSelectedServiceSlug: options.initialSelectedServiceSlug,
     initialVoucherCode: options.initialVoucherCode,
     submitResult: options.submitResult ?? null,
     deferRefresh: options.deferRefresh ?? false,
+    deferSubmit: options.deferSubmit ?? false,
   });
   await page.getByRole("heading", { name: "Vyberte termín" }).waitFor({ timeout: 5000 });
   await page.waitForTimeout(100);
@@ -250,7 +262,7 @@ test("změna kategorie a služby smaže navazující výběry, zneplatní vouche
   });
   try {
     await slotButton(page, "2027-01-11", "10:00").click();
-    await page.getByRole("button", { name: "Změnit službu" }).click();
+    await page.getByRole("button", { name: "Změnit službu" }).first().click();
     await page.getByRole("button", { name: "Obočí" }).click();
 
     await assertServiceAndTimeCleared(page);
@@ -317,6 +329,197 @@ test("výběr jiného slotu ponechá krok kontaktu a platný voucher a zaznamen�
     assert.equal(effects.timeEvents.length, 2);
     assert.equal(effects.focus, "booking-contact-full-name");
     assert.ok(effects.scrollCalls.length > 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("prázdná dostupnost zachová předvybranou službu a nabídne návrat k výběru služby", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    catalog: { ...catalog, slots: [] },
+  });
+  try {
+    await page.getByText("Pro tuto službu teď není publikovaný volný termín s dostatečnou délkou.").waitFor();
+    await page.getByText("Lash lifting", { exact: true }).first().waitFor();
+    const unavailableEvents = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Služba bez volných termínů",
+    ));
+    assert.equal(unavailableEvents.length, 1);
+    assert.equal(unavailableEvents[0]?.[2], "lash-lifting");
+
+    await page.getByRole("button", { name: "Změnit službu" }).first().click();
+    await page.getByRole("heading", { name: "Vyberte službu" }).waitFor();
+    await page.getByRole("button", { name: "Lash lifting" }).waitFor();
+  } finally {
+    await page.close();
+  }
+});
+
+test("předvybraná služba se zaznamená do Matomo právě jednou i po dalších přechodech", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    const events = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Služba předvyplněna",
+    ));
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.[2], "lash-lifting");
+  } finally {
+    await page.close();
+  }
+});
+
+test("klávesnicový výběr slotu přejde ke kontaktu a zachová kontakt při návratu k termínu", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    const slot = slotButton(page, "2027-01-11", "10:00");
+    await slot.focus();
+    await slot.press("Enter");
+    await assertCurrentStep(page, 3);
+    await page.waitForFunction(() => document.activeElement?.id === "booking-contact-full-name");
+
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByRole("button", { name: "Upravit" }).nth(1).click();
+    await assertCurrentStep(page, 2);
+    await assertSelectedTime(page, "10:00");
+    await page.getByRole("button", { name: "Upravit" }).nth(2).click();
+    await assertCurrentStep(page, 3);
+    assert.equal(await page.getByLabel("Jméno a příjmení").inputValue(), "Testovací Klientka");
+  } finally {
+    await page.close();
+  }
+});
+
+test("indikátor kroku zachovává mobilní a desktopový popisek při změně viewportu", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await page.getByText("2 ze 4 · Termín", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.getByText("Krok 2 ze 4", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 240 });
+    await page.getByText("2 ze 4 · Termín", { exact: true }).waitFor();
+  } finally {
+    await page.close();
+  }
+});
+
+test("souhrn označí neplatné povinné kontaktní údaje a zachová fokus na formuláři", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+
+    await page.getByText("Vyplňte prosím jméno a příjmení.").waitFor();
+    await page.getByText("Vyplňte prosím e-mail.").waitFor();
+    assert.equal(await page.getByLabel("Jméno a příjmení").getAttribute("aria-invalid"), "true");
+    assert.equal(await page.getByLabel("E-mail").getAttribute("aria-invalid"), "true");
+    assert.equal(await page.getByLabel("Telefon").getAttribute("aria-invalid"), null);
+    await page.waitForFunction(() => document.activeElement?.id === "booking-contact-full-name");
+    assert.equal(await page.evaluate(() => window.__bookingTest.submitCalls), 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("serverová chyba zobrazí odpověď, zachová kontakt a zaznamená neúspěšnou rezervaci", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    submitResult: {
+      status: "error",
+      errorCode: "INTERNAL_ERROR",
+      suggestedStep: 3,
+      formError: "Testovací chyba serveru.",
+      fieldErrors: { email: "Testovací chyba e-mailu." },
+    },
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+
+    await page.getByRole("alert").getByText("Testovací chyba serveru.").first().waitFor();
+    await page.getByText("Testovací chyba e-mailu.").waitFor();
+    assert.equal(await page.getByLabel("Jméno a příjmení").inputValue(), "Testovací Klientka");
+    assert.equal(await page.getByLabel("E-mail").inputValue(), "klientka@example.test");
+    const failures = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Neúspěšná rezervace",
+    ));
+    assert.equal(failures.length, 1);
+  } finally {
+    await page.close();
+  }
+});
+
+test("serverový úspěch zobrazí potvrzení a zaznamená stávající Matomo i Meta události", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    submitResult: {
+      status: "success",
+      confirmation: {
+        bookingId: "fixture-booking-1",
+        serviceName: "Lash lifting",
+        scheduledStartsAt: "2027-01-11T09:00:00.000Z",
+        scheduledEndsAt: "2027-01-11T11:00:00.000Z",
+        scheduledAtLabel: "11. ledna 2027 v 10:00",
+        clientName: "Testovací Klientka",
+        clientEmail: "klientka@example.test",
+        manageReservationUrl: "https://booking.example.test/manage/fixture",
+        cancellationUrl: "https://booking.example.test/cancel/fixture",
+        emailDeliveryStatus: "logged",
+      },
+    },
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+
+    await page.getByRole("heading", { name: "Rezervace přijata" }).waitFor();
+    await page.getByText("Lash lifting", { exact: true }).waitFor();
+    const effects = await page.evaluate(() => ({
+      created: window.__bookingTest.events.filter(
+        (event) => event[0] === "booking" && event[1] === "Vytvořena",
+      ),
+      scheduled: window.__bookingTest.events.filter(
+        (event) => event[0] === "meta-standard" && event[1] === "Schedule",
+      ),
+      scrollCalls: window.__bookingTest.scrollCalls,
+    }));
+    assert.equal(effects.created.length, 1);
+    assert.equal(effects.created[0]?.[2], "lash-lifting");
+    assert.equal(effects.scheduled.length, 1);
+    assert.ok(effects.scrollCalls.some((call) => typeof call === "object" && call !== null && "top" in call));
+  } finally {
+    await page.close();
+  }
+});
+
+test("opakované odeslání během čekající serverové akce nevytvoří druhý požadavek", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    deferSubmit: true,
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    const submit = page.getByRole("button", { name: "Odeslat rezervaci" }).first();
+    await submit.click();
+    await page.waitForFunction(() => window.__bookingTest.submitCalls === 1);
+    await page.waitForFunction(() => typeof window.__bookingTest.releaseSubmit === "function");
+
+    await page.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => window.__bookingTest.submitCalls), 1);
+
+    await page.evaluate(() => window.__bookingTest.releaseSubmit?.());
+    await page.waitForFunction(() => !window.__bookingTest.releaseSubmit);
   } finally {
     await page.close();
   }
@@ -420,6 +623,8 @@ declare global {
       submitCalls: number;
       voucherCalls: Array<{ code: string; serviceId: string }>;
       deferRefresh: boolean;
+      deferSubmit: boolean;
+      releaseSubmit?: () => void;
       submitResult: Record<string, unknown> | null;
       releaseRefresh?: () => void;
       scrollCalls: unknown[];
