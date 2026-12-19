@@ -47,6 +47,29 @@ test("test runtime blocks Pushover even when inherited configuration enables it"
   }
 });
 
+test("vypnutý Pushover nečte rezervaci pro následné oznámení", async () => {
+  setPushoverTestEnvironment();
+
+  const [{ prisma }, { sendOwnerBookingPushover }] = await Promise.all([
+    import("@/lib/prisma"),
+    import("@/lib/notifications/pushover-core"),
+  ]);
+  const originalFindUnique = prisma.booking.findUnique;
+  let bookingQueries = 0;
+
+  prisma.booking.findUnique = (async () => {
+    bookingQueries += 1;
+    return null;
+  }) as unknown as typeof prisma.booking.findUnique;
+
+  try {
+    await sendOwnerBookingPushover({ type: "NEW_BOOKING", bookingId: "synthetic-booking" });
+    assert.equal(bookingQueries, 0);
+  } finally {
+    prisma.booking.findUnique = originalFindUnique;
+  }
+});
+
 test("worker retry exhausted alert describes failed sending and keeps the booking link without PII", async () => {
   setPushoverTestEnvironment();
   const { buildOwnerEmailFailurePushover } = await import("@/lib/notifications/pushover-core");

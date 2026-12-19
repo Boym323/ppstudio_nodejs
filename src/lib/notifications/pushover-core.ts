@@ -427,6 +427,10 @@ export async function sendOwnerBookingPushover(input: {
   previousEndsAt?: Date;
 }) {
   try {
+    if (!isPushoverGloballyEnabled() || !hasPushoverAppToken()) {
+      return;
+    }
+
     const booking = await prisma.booking.findUnique({
       where: {
         id: input.bookingId,

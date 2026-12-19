@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- Při vypnutém Pushoveru se po vytvoření rezervace přeskočí zbytečné načtení rezervace z databáze; běžné potvrzení rezervace tím nečeká na neaktivní notifikační větev.
+
 ### Odstraněno
 
 - Z administrace i serveru je odstraněn Matomo přehled „Výkon webu“ včetně jeho API, reportovacích pomocných modulů a tajné konfigurace; veřejné měření Matomo zůstává beze změny.
