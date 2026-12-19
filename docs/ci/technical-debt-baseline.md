@@ -18,3 +18,5 @@ Jeden neúspěšný E2E job z jediného běhu nestačí ke spolehlivému určen�
 Lokální reprodukce připnutých nástrojů na tomto commitu trvala 68 sekund včetně instalace nástrojů do dočasného npm exec prostředí. Nejde o CI wall time a nelze ji přímo porovnat s hosted runnerem. První post-change CI běh musí potvrdit skutečný overhead, wall time, job-minuty, cache a opakovaná selhání.
 
 Do získání těchto dat zůstávají všechny stávající CI joby a check names beze změny. Reportovací krok i jeho výstupy jsou informativní; historické nálezy ani libovolné LOC limity CI neblokují.
+
+CI před reportem vygeneruje Prisma klienta, aby Knip mohl vyhodnotit jeho importy. jscpd a Dependency Cruiser generovaného klienta z měření vynechávají. Dependency Cruiser běží bez konfiguračních pravidel a souhrn uvádí počty modulů a závislostí.

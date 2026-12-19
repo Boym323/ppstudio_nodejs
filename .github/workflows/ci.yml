@@ -73,6 +73,7 @@ jobs:
         run: |
           mkdir -p .ci-reports/raw
           date +%s > .ci-reports/raw/started-at.txt
+          npm run db:generate
           npm exec --yes \
             --package=cloc@2.12.0-cloc \
             --package=knip@6.56.2 \
@@ -90,9 +91,9 @@ jobs:
               done
               knip --no-exit-code --reporter json > .ci-reports/raw/knip.json 2> .ci-reports/raw/knip.stderr
               echo "knip=$?" >> .ci-reports/raw/status.txt
-              jscpd --min-lines 5 --min-tokens 50 --baseline .jscpd-baseline.json --new-only --threshold 100 --reporters json --output .ci-reports/raw/jscpd src > .ci-reports/raw/jscpd.stdout 2> .ci-reports/raw/jscpd.stderr
+              jscpd --ignore "**/generated/prisma/**" --min-lines 5 --min-tokens 50 --baseline .jscpd-baseline.json --new-only --threshold 100 --reporters json --output .ci-reports/raw/jscpd src > .ci-reports/raw/jscpd.stdout 2> .ci-reports/raw/jscpd.stderr
               echo "jscpd=$?" >> .ci-reports/raw/status.txt
-              depcruise --no-config --ts-config tsconfig.json --exclude "src/test|\\.test\\." --output-type json src > .ci-reports/raw/dependency-cruiser.json 2> .ci-reports/raw/dependency-cruiser.stderr
+              depcruise --no-config --ts-config tsconfig.json --exclude "src/(generated/prisma|test)/|\\.test\\." --output-type json src > .ci-reports/raw/dependency-cruiser.json 2> .ci-reports/raw/dependency-cruiser.stderr
               echo "dependency-cruiser=$?" >> .ci-reports/raw/status.txt
             '
           date +%s > .ci-reports/raw/finished-at.txt

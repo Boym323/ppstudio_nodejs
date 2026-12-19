@@ -73,7 +73,6 @@ for (const file of jscpdFiles.filter((entry) => entry.endsWith(".json"))) {
 }
 
 const cruiseSummary = dependencyCruiser?.summary ?? {};
-const cruiseViolations = Array.isArray(cruiseSummary.violations) ? cruiseSummary.violations.length : null;
 const statusText = await readFile(path.join(reportRoot, "status.txt"), "utf8").catch(() => "");
 const startedAt = Number(await readFile(path.join(reportRoot, "started-at.txt"), "utf8").catch(() => ""));
 const finishedAt = Number(await readFile(path.join(reportRoot, "finished-at.txt"), "utf8").catch(() => ""));
@@ -95,9 +94,6 @@ const summary = {
   knip: countKnipFindings(knip),
   jscpd,
   dependencyCruiser: {
-    violationCount: cruiseViolations,
-    errorCount: Number.isFinite(cruiseSummary.error) ? cruiseSummary.error : null,
-    warningCount: Number.isFinite(cruiseSummary.warn) ? cruiseSummary.warn : null,
     dependencies: Number.isFinite(cruiseSummary.totalDependenciesCruised) ? cruiseSummary.totalDependenciesCruised : null,
     modules: Array.isArray(dependencyCruiser?.modules) ? dependencyCruiser.modules.length : null,
   },

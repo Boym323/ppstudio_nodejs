@@ -578,7 +578,10 @@ test("konfliktový refresh nepřepíše slot, který uživatel vybral po odeslá
     await page.waitForFunction(() => typeof window.__bookingTest.releaseRefresh === "function");
 
     await slotButton(page, "2027-01-11", "13:00").click();
+    const refreshStatus = page.getByText("Aktualizujeme nabídku dostupných termínů…", { exact: true });
+    await refreshStatus.waitFor({ state: "visible" });
     await page.evaluate(() => window.__bookingTest.releaseRefresh?.());
+    await refreshStatus.waitFor({ state: "detached" });
 
     await assertCurrentStep(page, 3);
     assert.equal(
