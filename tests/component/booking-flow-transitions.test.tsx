@@ -86,6 +86,14 @@ const actionMocks = {
     export async function createPublicBookingAction(_previous, _formData) {
       const state = window.__bookingTest;
       state.submitCalls += 1;
+      if (state.deferSubmit) {
+        return new Promise((resolve) => {
+          state.releaseSubmit = () => {
+            state.releaseSubmit = undefined;
+            resolve(state.submitResult ?? { status: "idle" });
+          };
+        });
+      }
       return state.submitResult ?? { status: "idle" };
     }
   `,
@@ -182,6 +190,7 @@ async function openBookingFlow(options: {
   draft?: Record<string, unknown>;
   submitResult?: Record<string, unknown>;
   deferRefresh?: boolean;
+  deferSubmit?: boolean;
   nextCatalog?: typeof catalog;
   catalog?: typeof catalog;
 } = {}) {
@@ -205,6 +214,7 @@ async function openBookingFlow(options: {
       submitCalls: 0,
       voucherCalls: [],
       deferRefresh: false,
+      deferSubmit: false,
       submitResult: null,
       scrollCalls,
     };
@@ -234,6 +244,7 @@ async function openBookingFlow(options: {
     initialVoucherCode: options.initialVoucherCode,
     submitResult: options.submitResult ?? null,
     deferRefresh: options.deferRefresh ?? false,
+    deferSubmit: options.deferSubmit ?? false,
   });
   await page.getByRole("heading", { name: "Vyberte termín" }).waitFor({ timeout: 5000 });
   await page.waitForTimeout(100);
@@ -374,6 +385,81 @@ test("indikátor kroku zachovává mobilní a desktopový popisek při změně v
   }
 });
 
+test("souhrn označí neplatné povinné kontaktní údaje a zachová fokus na formuláři", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+
+    await page.getByText("Vyplňte prosím jméno a příjmení.").waitFor();
+    await page.getByText("Vyplňte prosím e-mail.").waitFor();
+    assert.equal(await page.getByLabel("Jméno a příjmení").getAttribute("aria-invalid"), "true");
+    assert.equal(await page.getByLabel("E-mail").getAttribute("aria-invalid"), "true");
+    assert.equal(await page.getByLabel("Telefon").getAttribute("aria-invalid"), null);
+    await page.waitForFunction(() => document.activeElement?.id === "booking-contact-full-name");
+    assert.equal(await page.evaluate(() => window.__bookingTest.submitCalls), 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("serverová chyba zobrazí odpověď, zachová kontakt a zaznamená neúspěšnou rezervaci", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    submitResult: {
+      status: "error",
+      errorCode: "INTERNAL_ERROR",
+      suggestedStep: 3,
+      formError: "Testovací chyba serveru.",
+      fieldErrors: { email: "Testovací chyba e-mailu." },
+    },
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+
+    await page.getByRole("alert").getByText("Testovací chyba serveru.").first().waitFor();
+    await page.getByText("Testovací chyba e-mailu.").waitFor();
+    assert.equal(await page.getByLabel("Jméno a příjmení").inputValue(), "Testovací Klientka");
+    assert.equal(await page.getByLabel("E-mail").inputValue(), "klientka@example.test");
+    const failures = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Neúspěšná rezervace",
+    ));
+    assert.equal(failures.length, 1);
+  } finally {
+    await page.close();
+  }
+});
+
+test("opakované odeslání během čekající serverové akce nevytvoří druhý požadavek", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    deferSubmit: true,
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    const submit = page.getByRole("button", { name: "Odeslat rezervaci" }).first();
+    await submit.click();
+    await page.waitForFunction(() => window.__bookingTest.submitCalls === 1);
+    await page.waitForFunction(() => typeof window.__bookingTest.releaseSubmit === "function");
+
+    await page.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => window.__bookingTest.submitCalls), 1);
+
+    await page.evaluate(() => window.__bookingTest.releaseSubmit?.());
+    await page.waitForFunction(() => !window.__bookingTest.releaseSubmit);
+  } finally {
+    await page.close();
+  }
+});
+
 test("draft obnoví kontakt a ověřený slot přes izolovaný refresh katalogu", async () => {
   const key = buildSlotTimeOptions(catalog.slots[0]!, 60, 0, [])[0]?.key;
   assert.ok(key);
@@ -472,6 +558,8 @@ declare global {
       submitCalls: number;
       voucherCalls: Array<{ code: string; serviceId: string }>;
       deferRefresh: boolean;
+      deferSubmit: boolean;
+      releaseSubmit?: () => void;
       submitResult: Record<string, unknown> | null;
       releaseRefresh?: () => void;
       scrollCalls: unknown[];
