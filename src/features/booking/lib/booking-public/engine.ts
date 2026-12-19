@@ -47,6 +47,7 @@ import {
 } from "../booking-slot-availability";
 import { preparePublishedAvailabilityForManualOverride } from "../booking-slot-compaction";
 import { enqueueBookingReminder24hForBooking } from "../booking-reminders";
+import { planBookingSlotFragmentation } from "../booking-slot-fragmentation";
 
 function waitForRetryBackoff(attempt: number) {
   const backoffMs = Math.min(25 * attempt, 100);
@@ -340,23 +341,16 @@ async function splitSlotForEditing(
   requestedStartsAt: Date,
   requestedEndsAt: Date,
 ) {
-  const shouldSplitSlotForAdminEditing =
-    slot.capacity === EDITABLE_SLOT_CAPACITY &&
-    (requestedStartsAt.getTime() > slot.startsAt.getTime() ||
-      requestedEndsAt.getTime() < slot.endsAt.getTime());
+  const plan = planBookingSlotFragmentation(
+    slot,
+    requestedStartsAt,
+    requestedEndsAt,
+    EDITABLE_SLOT_CAPACITY,
+  );
 
-  if (!shouldSplitSlotForAdminEditing) {
+  if (!plan.shouldSplit) {
     return;
   }
-
-  const beforeInterval =
-    requestedStartsAt.getTime() > slot.startsAt.getTime()
-      ? { startsAt: slot.startsAt, endsAt: requestedStartsAt }
-      : null;
-  const afterInterval =
-    requestedEndsAt.getTime() < slot.endsAt.getTime()
-      ? { startsAt: requestedEndsAt, endsAt: slot.endsAt }
-      : null;
 
   await tx.availabilitySlot.update({
     where: {
@@ -368,11 +362,7 @@ async function splitSlotForEditing(
     },
   });
 
-  const intervalFragments = [beforeInterval, afterInterval].filter(
-    (fragment): fragment is { startsAt: Date; endsAt: Date } => fragment !== null,
-  );
-
-  for (const fragment of intervalFragments) {
+  for (const fragment of plan.fragments) {
     await tx.availabilitySlot.create({
       data: {
         startsAt: fragment.startsAt,
