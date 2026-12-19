@@ -183,6 +183,7 @@ async function openBookingFlow(options: {
   submitResult?: Record<string, unknown>;
   deferRefresh?: boolean;
   nextCatalog?: typeof catalog;
+  catalog?: typeof catalog;
 } = {}) {
   const page = await browser.newPage({ viewport: { width: 390, height: 240 } });
   page.setDefaultTimeout(10000);
@@ -227,7 +228,7 @@ async function openBookingFlow(options: {
       salonProfile: { name: "PP Studio", email: "studio@example.test", phone: "+420700000000" },
     });
   }, {
-    catalog,
+    catalog: options.catalog ?? catalog,
     nextCatalog: options.nextCatalog ?? null,
     initialSelectedServiceSlug: options.initialSelectedServiceSlug,
     initialVoucherCode: options.initialVoucherCode,
@@ -250,7 +251,7 @@ test("změna kategorie a služby smaže navazující výběry, zneplatní vouche
   });
   try {
     await slotButton(page, "2027-01-11", "10:00").click();
-    await page.getByRole("button", { name: "Změnit službu" }).click();
+    await page.getByRole("button", { name: "Změnit službu" }).first().click();
     await page.getByRole("button", { name: "Obočí" }).click();
 
     await assertServiceAndTimeCleared(page);
@@ -317,6 +318,57 @@ test("výběr jiného slotu ponechá krok kontaktu a platný voucher a zaznamen�
     assert.equal(effects.timeEvents.length, 2);
     assert.equal(effects.focus, "booking-contact-full-name");
     assert.ok(effects.scrollCalls.length > 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("prázdná dostupnost zachová předvybranou službu a nabídne návrat k výběru služby", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    catalog: { ...catalog, slots: [] },
+  });
+  try {
+    await page.getByText("Pro tuto službu teď není publikovaný volný termín s dostatečnou délkou.").waitFor();
+    await page.getByText("Lash lifting", { exact: true }).first().waitFor();
+
+    await page.getByRole("button", { name: "Změnit službu" }).first().click();
+    await page.getByRole("heading", { name: "Vyberte službu" }).waitFor();
+    await page.getByRole("button", { name: "Lash lifting" }).waitFor();
+  } finally {
+    await page.close();
+  }
+});
+
+test("klávesnicový výběr slotu přejde ke kontaktu a zachová kontakt při návratu k termínu", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    const slot = slotButton(page, "2027-01-11", "10:00");
+    await slot.focus();
+    await slot.press("Enter");
+    await assertCurrentStep(page, 3);
+    await page.waitForFunction(() => document.activeElement?.id === "booking-contact-full-name");
+
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByRole("button", { name: "Upravit" }).nth(1).click();
+    await assertCurrentStep(page, 2);
+    await assertSelectedTime(page, "10:00");
+    await page.getByRole("button", { name: "Upravit" }).nth(2).click();
+    await assertCurrentStep(page, 3);
+    assert.equal(await page.getByLabel("Jméno a příjmení").inputValue(), "Testovací Klientka");
+  } finally {
+    await page.close();
+  }
+});
+
+test("indikátor kroku zachovává mobilní a desktopový popisek při změně viewportu", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await page.getByText("2 ze 4 · Termín", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.getByText("Krok 2 ze 4", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 240 });
+    await page.getByText("2 ze 4 · Termín", { exact: true }).waitFor();
   } finally {
     await page.close();
   }
