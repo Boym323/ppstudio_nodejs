@@ -1,5 +1,9 @@
 # Dependencies
 
+## CI-only report tools
+
+`cloc`, `knip`, `jscpd`, `dependency-cruiser` a jeho dočasný TypeScript 6 parser se instalují v připnutých verzích pouze uvnitř report-only kroku GitHub Actions. Nejsou runtime ani projektovými npm závislostmi a nemění `package.json` ani lockfile. Podrobnosti o agregovaném reportu a veřejné dostupnosti GitHub artifactů jsou v [pravidlech CI](./DEVELOPMENT.md).
+
 ## Recovery a přístupy
 
 - `react-rnd` (MIT, `10.5.3`) je použit pouze v OWNER Layout Toolu pro drag/resize zón voucheru; renderer zůstává serverový a PDF-native.

@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Přidáno
+
+- CI vytváří neblokující agregovaný přehled technického dluhu podle oblastí; podrobné reporty nezveřejňuje jako artefakty.
+
 ### Opraveno
 
 - Při vypnutém Pushoveru se po vytvoření rezervace přeskočí zbytečné načtení rezervace z databáze; běžné potvrzení rezervace tím nečeká na neaktivní notifikační větev.
