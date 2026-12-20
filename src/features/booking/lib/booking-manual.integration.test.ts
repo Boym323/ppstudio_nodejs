@@ -910,8 +910,6 @@ dbTest("createManualBooking zachová profil a uloží i prázdný kontakt pouze 
     select: { id: true, updatedAt: true },
   });
 
-  let bookingId: string | null = null;
-
   try {
     await prisma.client.update({ where: { id: client.id }, data: { internalNote: "Souběžná CRM změna" } });
     await assert.rejects(
@@ -951,8 +949,6 @@ dbTest("createManualBooking zachová profil a uloží i prázdný kontakt pouze 
       includeCalendarAttachment: false,
     });
 
-    bookingId = result.bookingId;
-
     const updatedClient = await prisma.client.findUniqueOrThrow({
       where: { id: client.id },
       select: {
@@ -969,7 +965,7 @@ dbTest("createManualBooking zachová profil a uloží i prázdný kontakt pouze 
     });
     assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: client.id }, select: { internalNote: true } })).internalNote, "Souběžná CRM změna");
     const savedBooking = await prisma.booking.findUniqueOrThrow({
-      where: { id: bookingId },
+      where: { id: result.bookingId },
       select: { clientNameSnapshot: true, clientEmailSnapshot: true, clientPhoneSnapshot: true },
     });
     assert.deepEqual(savedBooking, {
@@ -978,18 +974,26 @@ dbTest("createManualBooking zachová profil a uloží i prázdný kontakt pouze 
       clientPhoneSnapshot: buildUniquePhone(`${suffix}1`),
     });
   } finally {
-    if (bookingId) {
+    // createManualBooking may commit before a later result lookup fails. Clean
+    // up every booking attached to this unique synthetic client, not only an
+    // ID assigned after the action fully returns.
+    const bookings = await prisma.booking.findMany({
+      where: { clientId: client.id },
+      select: { id: true },
+    });
+    const bookingIds = bookings.map((booking) => booking.id);
+    if (bookingIds.length > 0) {
       await prisma.bookingActionToken.deleteMany({
-        where: { bookingId },
+        where: { bookingId: { in: bookingIds } },
       });
       await prisma.emailLog.deleteMany({
-        where: { bookingId },
+        where: { bookingId: { in: bookingIds } },
       });
       await prisma.bookingStatusHistory.deleteMany({
-        where: { bookingId },
+        where: { bookingId: { in: bookingIds } },
       });
       await prisma.booking.deleteMany({
-        where: { id: bookingId },
+        where: { id: { in: bookingIds } },
       });
     }
     await prisma.client.deleteMany({

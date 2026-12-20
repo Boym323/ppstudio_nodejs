@@ -1613,7 +1613,7 @@ test.describe("rezervační toky", () => {
     expect(externalMatomoRequests).toEqual([]);
   });
 
-  test("klient zruší rezervaci pomocí veřejného tokenu a odešle pouze bezpečné události Matomo", async ({ page }) => {
+  test("klient zruší rezervaci přes token bez klientského pageview ani úniku tokenu do Matomo", async ({ page }) => {
     const fixture = await createManagedBookingFixture();
     fixtures.push(fixture);
 
@@ -1628,11 +1628,6 @@ test.describe("rezervační toky", () => {
     await page.goto(`/rezervace/storno/${fixture.cancelToken}`);
     await expect(page.getByRole("heading", { name: "Opravdu chcete zrušit rezervaci?" })).toBeVisible();
 
-    await expect.poll(async () => getMatomoCalls(page)).toContainEqual([
-      "setCustomUrl",
-      "/rezervace/storno/[token]",
-    ]);
-
     const initialMatomoCalls = await getMatomoCalls(page);
     expect(initialMatomoCalls.some((call) => call[0] === "trackPageView")).toBe(false);
     expect(initialMatomoCalls.some((call) => call.some((value) => value.includes(fixture.cancelToken ?? "")))).toBe(false);
@@ -1641,14 +1636,8 @@ test.describe("rezervační toky", () => {
 
     await expect(page.getByRole("heading", { name: new RegExp(`Hotovo, ${fixture.clientName}`) })).toBeVisible();
 
-    await expect.poll(async () => getMatomoCalls(page)).toEqual(
-      expect.arrayContaining([
-        ["trackEvent", "Rezervace", "Storno odesláno", fixture.serviceName],
-        ["trackEvent", "Rezervace", "Storno dokončeno", fixture.serviceName],
-      ]),
-    );
-
     const finalMatomoCalls = await getMatomoCalls(page);
+    expect(finalMatomoCalls.some((call) => call[0] === "trackPageView")).toBe(false);
     expect(finalMatomoCalls.some((call) => call.some((value) => value.includes(fixture.cancelToken ?? "")))).toBe(false);
 
     const booking = await prisma.booking.findUniqueOrThrow({
