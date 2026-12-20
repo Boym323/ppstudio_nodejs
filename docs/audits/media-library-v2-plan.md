@@ -1,6 +1,6 @@
 # Media Library v2: implementační plán
 
-Tento dokument je source of truth pro implementaci Media Library v2. Jednotlivé fáze smějí měnit produkční data pouze v rozsahu výslovně definovaném tímto plánem; destruktivní odstranění legacy kontraktu je povoleno až v závěrečné `contract` fázi.
+Tento archivní dokument zachycuje implementační plán Media Library v2 a jeho migrační pořadí. Není aktuálním provozním postupem ani oprávněním měnit produkční data. Současné kontrakty knihovny médií jsou v [docs/architecture/media.md](../architecture/media.md); před úpravou se řiď aktuální implementací a pravidly pro práci s daty.
 
 ## Datový model
 

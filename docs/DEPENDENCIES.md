@@ -33,10 +33,10 @@ Tichý startup readiness probe nepřidává závislost; používá stejný `curl
 
 ## Aktuální verze stacku
 
-Přímé verze hlavního stacku níže byly opět porovnány s `package.json` dne 2. 11. 2026 (PP Studio `3.39.0`); pro přesné resolved verze platí `package-lock.json`. Po dalších aktualizacích ověř oba soubory.
+Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 20. 12. 2026 (PP Studio `3.49.0`); pro přesné resolved verze platí `package-lock.json`. Po dalších aktualizacích ověř oba soubory.
 - Zdroj pravdy je `package.json` v kořeni projektu.
 - Projektový runtime cíl je `Node 24 LTS`; repozitář to explicitně deklaruje přes [`.nvmrc`](../.nvmrc#L1) a `package.json.engines`.
-- `next`: `16.4.3`
+- `next`: `16.5.2`
 - `zod`: `^4.6.6` (lockfile: `4.6.7`, bezpečnostní oprava validace kolekcí).
 - `nodemailer`: `^10.3.1` (lockfile: `10.3.1`; další upgrady ověř podle manifestu a lockfilu).
 - Tranzitivní `fast-uri`: `3.1.9` (bezpečnostní opravy parsování URI; není přímá závislost v manifestu).
@@ -165,11 +165,11 @@ Přímé verze hlavního stacku níže byly opět porovnány s `package.json` dn
 
 `npm run typecheck` a `npm run typecheck:ts7` spouštějí TypeScript 7.0.2; `npm run typecheck:ts6` spouští TypeScript 6.0.3. CI oba kompilátory povinně ověřuje v samostatných souběžných jobech. TypeScript 6.0.3 je kompatibilní s Prisma 7.10.1 (peer dependency `typescript >=5.4.0`) a `typescript-eslint` 8.72.0 (rozsah `>=4.8.4 <6.1.0`); ESLint proto přes jméno balíčku `typescript` dál načítá jeho Compiler API.
 
-Next.js 16.4.3 ve výchozím režimu typuje přes projektové CLI. Při současném aliasovém rozložení najde pod názvem `typescript` kompatibilitní balíček a v produkčním i E2E buildu proto spouští `tsc6` (TypeScript 6.0.3); samostatný `typecheck` a CI job používají rychlejší TypeScript 7.0.2. Bylo ověřeno také přímé použití TypeScriptu 7 v Next.js CLI: produkční i E2E build prošly. `tsx` spouští TypeScript přes transpiler.
+Chování Next.js CLI popsané při ověření verze 16.4.3: výchozí typová kontrola přes projektové CLI při tehdejším aliasovém rozložení spouštěla `tsc6` (TypeScript 6.0.3); samostatný `typecheck` a CI job používaly TypeScript 7.0.2. Přímé použití TypeScriptu 7 v Next.js CLI tehdy prošlo v produkčním i E2E buildu. Po upgradu Next.js na 16.5.2 tyto podrobnosti znovu ověř před změnou konfigurace; `tsx` spouští TypeScript přes transpiler.
 
 ### Kompatibilita ESLint 10
 
-Migrace na ESLint 10.13.0 je zatím blokovaná deklarovanou kompatibilitou pluginů používaných přes `eslint-config-next@16.4.3`. Jeho peer dependency `eslint >=9.0.0` ESLint 10 povoluje a `typescript-eslint@8.72.0` i `eslint-plugin-react-hooks@7.1.1` uvádějí ESLint 10 mezi podporovanými verzemi. Aktuální verze `eslint-plugin-react@7.37.5` ale deklaruje pouze ESLint do řady 9 (`^9.7`), zatímco `eslint-plugin-import@2.32.0` a `eslint-plugin-jsx-a11y@6.10.2` deklarují pouze řadu 9. Tyto pluginy jsou závislostmi Next konfigurace a jejich pravidla jsou součástí lintování.
+Migrace na ESLint 10.13.0 je zatím blokovaná deklarovanou kompatibilitou pluginů používaných přes `eslint-config-next@16.5.0`. Jeho peer dependency `eslint >=9.0.0` ESLint 10 povoluje a `typescript-eslint@8.72.0` i `eslint-plugin-react-hooks@7.1.1` uvádějí ESLint 10 mezi podporovanými verzemi. Aktuální verze `eslint-plugin-react@7.37.5` ale deklaruje pouze ESLint do řady 9 (`^9.7`), zatímco `eslint-plugin-import@2.32.0` a `eslint-plugin-jsx-a11y@6.10.2` deklarují pouze řadu 9. Tyto pluginy jsou závislostmi Next konfigurace a jejich pravidla jsou součástí lintování.
 
 Do vydání pluginů s deklarovanou podporou ESLint 10, případně kompatibilní verze Next konfigurace, ponechte ESLint na `9.39.5`. Peer konflikt neobcházejte npm overrides, vynucenou instalací ani vypnutím pravidel. Po vydání kompatibilních verzí znovu ověřte peer dependencies, čistou instalaci, rozsah souborů, pravidla a celý CI lint.
 

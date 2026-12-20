@@ -1,6 +1,6 @@
 # Migrace HTML e-mailů na React Email
 
-> **Aktuální stav (24. 10. 2026): dokončeno.** Všech 10 evidovaných HTML template keys je převedeno na React Email; původní ruční HTML helpery byly odstraněny. `src/lib/email/templates.ts` obstarává validaci a orchestraci, plain text a přílohy. Oddíly 2–8 zachovávají původní migrační plán; výsledek obsahují oddíly 9 a závěrečný audit. Historické selhání dvou DB fixture testů při auditu není tvrzením o aktuálním stavu CI.
+> **Stav migrace k 24. 10. 2026: dokončeno.** Všech 10 evidovaných HTML template keys bylo převedeno na React Email; původní ruční HTML helpery byly odstraněny. `src/lib/email/templates.ts` obstarává validaci a orchestraci, plain text a přílohy. Oddíly 2–8 zachovávají původní migrační plán; výsledek obsahují oddíly 9 a závěrečný audit. Historické selhání dvou DB fixture testů při auditu není tvrzením o aktuálním stavu CI.
 
 ## 1. Současná architektura
 

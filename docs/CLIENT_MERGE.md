@@ -1,6 +1,6 @@
 # Slučování duplicitních klientských profilů
 
-> Ověřeno proti `main` commitu `90389a54d30b529d9f35ab2e9559ea05726a1d03` (PR #101, 2. 11. 2026). Zdroj pravdy je implementace v repozitáři; tento text není návod k ruční opravě produkčních dat.
+> Kontrola proti `main` commitu `90389a54d30b529d9f35ab2e9559ea05726a1d03` (PR #101, 2. 11. 2026) je historický kontrolní bod, nikoli potvrzení všech pravidel po tomto datu. Zdroj pravdy je implementace v repozitáři; tento text není návod k ruční opravě produkčních dat.
 
 ## Provozní postup a oprávnění
 

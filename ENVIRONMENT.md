@@ -4,11 +4,11 @@ Tento dokument shrnuje runtime prostředí projektu a nejdůležitější promě
 
 ## Runtime profil
 
-Přesné verze ověř vždy proti `package.json` a `package-lock.json`; níže uvedený stav odpovídá kontrole z 26. 10. 2026. Podrobnější přehled závislostí je v [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+Přesné verze ověř vždy proti `package.json` a `package-lock.json`; níže uvedený stav odpovídá kontrole z 20. 12. 2026 (PP Studio `3.49.0`). Podrobnější přehled závislostí je v [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 - Node.js `24 LTS`
 - npm `>=10`
-- Next.js `16.4.3`
+- Next.js `16.5.2`
 - React a React DOM `19.3.1`
 - Prisma `7.10.1`
 - PostgreSQL

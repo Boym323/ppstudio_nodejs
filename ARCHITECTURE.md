@@ -1,6 +1,6 @@
 # Architektura PP Studio
 
-Tento dokument shrnuje architekturu aplikace a její hlavní provozní hranice. Při rozporu má přednost aktuální implementace; přesné verze závislostí určují `package.json` a `package-lock.json`. Přehled hlavních verzí níže byl znovu porovnán s `package.json` na větvi `main` dne 2. 11. 2026 (PP Studio `3.39.0`). Při dalším upgradu má přednost aktuální manifest a lockfile.
+Tento dokument shrnuje architekturu aplikace a její hlavní provozní hranice. Při rozporu má přednost aktuální implementace; přesné verze závislostí určují `package.json` a `package-lock.json`. Přehled hlavních verzí níže odpovídá `package.json` a `package-lock.json` na větvi `main` dne 20. 12. 2026 (PP Studio `3.49.0`). Při dalším upgradu má přednost aktuální manifest a lockfile.
 
 ## Přehled systému
 
@@ -15,7 +15,7 @@ PP Studio je monolitická Next.js 16 aplikace nad App Routerem s PostgreSQL data
 
 Hlavní stack:
 
-- `next` `16.4.3`
+- `next` `16.5.2`
 - `react` `19.3.1`
 - `react-dom` `19.3.1`
 - `prisma` `7.10.1`

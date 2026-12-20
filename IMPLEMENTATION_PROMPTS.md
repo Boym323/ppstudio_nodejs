@@ -14,9 +14,9 @@ Oprav určování `source` při přechodu do rezervace tak, aby vycházelo ze st
 
 Přidej měření kliknutí na rezervační CTA přes stávající českou taxonomii Matomo. Zachovej stávající navigaci a obsluhu `onClick`. Zahrň hlavičku a mobilní navigaci, rezervační lištu, ověření poukazu a návrat ze storna. Nepřidávej CTA na homepage, do patičky ani na karty služeb.
 
-## 5. Doporučené časy v rezervačním formuláři
+## 5. Rozšíření filtru času v rezervačním formuláři
 
-V rezervačním formuláři umožni filtrovat doporučené dostupné časy podle pražského času: dopoledne před 12:00, odpoledne 12:00–16:59 a večer od 17:00. Umožni zobrazit další termíny a ukaž prázdný stav filtru. Nulový výsledek filtru nesmí být měřen jako nedostupnost služby. Doplň cílené testy.
+Formulář už nabízí filtry „Kdykoliv“, „Dopoledne“ (před 12:00) a „Odpoledne“ (od 12:00). Rozšiř je podle pražského času na dopoledne před 12:00, odpoledne 12:00–16:59 a večer od 17:00. Zachovej možnost zobrazit další termíny a prázdný stav filtru. Nulový výsledek filtru nesmí být měřen jako nedostupnost služby. Doplň cílené testy.
 
 ## 6. Měření skutečně nedostupné služby - hotovo
 
