@@ -9,6 +9,7 @@ import {
   managePublicBookingAction,
   refreshPublicBookingManagementAction,
   startPublicBookingCancellationAction,
+  trackPublicBookingManagementEvent,
 } from "@/features/booking/actions/manage-public-booking";
 import type { PublicBookingManagementPageState } from "@/features/booking/lib/booking-management";
 import {
@@ -18,7 +19,6 @@ import {
   groupSlotsByDayPeriod,
 } from "@/features/booking/lib/booking-time-slots";
 import type { TimeSlotOption } from "@/features/booking/lib/booking-time-slots";
-import { trackMatomoEvent } from "@/features/analytics/matomo";
 import { cn } from "@/lib/utils";
 import {
   getAvailableDateKeysForAvailability,
@@ -37,8 +37,6 @@ type BookingManagementPanelProps = {
     phone: string;
   };
 };
-
-const MATOMO_CATEGORY = "Správa rezervace";
 
 function formatDateLabel(value: string) {
   return new Intl.DateTimeFormat("cs-CZ", {
@@ -369,8 +367,8 @@ export function BookingManagementPanel({
     }
 
     rescheduleOpenedTrackedRef.current = true;
-    trackMatomoEvent(MATOMO_CATEGORY, "Změna termínu otevřena", currentState.serviceName);
-  }, [currentState]);
+    void trackPublicBookingManagementEvent(token, "opened");
+  }, [currentState, token]);
 
   useEffect(() => {
     if (serverState.status === "error") {
@@ -445,7 +443,7 @@ export function BookingManagementPanel({
     }
 
     lastTrackedDateRef.current = dateKey;
-    trackMatomoEvent(MATOMO_CATEGORY, "Datum vybráno", dateKey);
+    void trackPublicBookingManagementEvent(token, "date-selected", dateKey);
   };
 
   const trackTimeSelected = (slot: TimeSlotOption) => {
@@ -456,7 +454,7 @@ export function BookingManagementPanel({
     }
 
     lastTrackedTimeRef.current = `${slot.slotId}:${slot.startsAt}`;
-    trackMatomoEvent(MATOMO_CATEGORY, "Čas vybrán", eventName);
+    void trackPublicBookingManagementEvent(token, "time-selected", eventName);
   };
 
   const selectDate = (dateKey: string) => {
@@ -848,7 +846,6 @@ export function BookingManagementPanel({
             }
 
             rescheduleSubmittedTrackedRef.current = true;
-            trackMatomoEvent(MATOMO_CATEGORY, "Změna termínu odeslána", currentState.serviceName);
           }}
         >
           <input type="hidden" name="token" value={token} />

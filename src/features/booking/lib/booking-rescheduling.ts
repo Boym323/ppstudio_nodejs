@@ -11,6 +11,7 @@ import {
 } from "@/generated/prisma/client";
 
 import { env } from "@/config/env";
+import { formatBookingManagementEventName, sendBookingManagementEvent } from "@/features/analytics/booking-management-events";
 import {
   buildBookingActionToken,
   buildBookingCancellationUrl,
@@ -171,6 +172,7 @@ type BookingReschedulingDependencies = {
   createBookingRescheduledClientEmailLog?: typeof createBookingRescheduledClientEmailLog;
   sendOwnerBookingPushover: typeof sendOwnerBookingPushover;
   sendOwnerSystemErrorPushover: typeof sendOwnerSystemErrorPushover;
+  trackPublicBookingReschedule: (previousStartsAt: Date) => Promise<void>;
 };
 
 function normalizeWhitespace(value: string) {
@@ -1164,6 +1166,11 @@ const defaultBookingReschedulingDependencies: BookingReschedulingDependencies = 
   queueBookingRescheduledNotification,
   sendOwnerBookingPushover,
   sendOwnerSystemErrorPushover,
+  trackPublicBookingReschedule: (previousStartsAt) => sendBookingManagementEvent({
+    category: "Správa rezervace",
+    action: "Změna termínu dokončena",
+    name: formatBookingManagementEventName(previousStartsAt),
+  }),
 };
 
 export function createBookingReschedulingApi(
@@ -1203,6 +1210,10 @@ export function createBookingReschedulingApi(
               isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
             },
           );
+
+          if (input.changedByClient) {
+            await resolvedDependencies.trackPublicBookingReschedule(transactionResult.previousStartsAt);
+          }
 
           if (
             transactionResult.notificationStatus !== "skipped"

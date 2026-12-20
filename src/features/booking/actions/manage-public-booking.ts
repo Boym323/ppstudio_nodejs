@@ -5,12 +5,14 @@ import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 
 import { type ManagePublicBookingActionState } from "@/features/booking/actions/manage-public-booking-action-state";
+import { formatBookingManagementEventName, sendBookingManagementEvent } from "@/features/analytics/booking-management-events";
 import {
   bookingRescheduleErrorCodes,
   BookingRescheduleError,
 } from "@/features/booking/lib/booking-rescheduling";
 import {
   getPublicBookingManagementPageState,
+  getPublicBookingManagementEventContext,
   issuePublicCancellationUrlByManageToken,
   reschedulePublicBookingByToken,
 } from "@/features/booking/lib/booking-management";
@@ -36,6 +38,39 @@ function revalidateBookingPaths(bookingId: string) {
 
 export async function refreshPublicBookingManagementAction(token: string) {
   return getPublicBookingManagementPageState(token);
+}
+
+export async function trackPublicBookingManagementEvent(
+  token: string,
+  event: "opened" | "submitted" | "date-selected" | "time-selected",
+  selectedValue?: string,
+) {
+  try {
+    const startsAt = await getPublicBookingManagementEventContext(token);
+    if (!startsAt) return;
+
+    if (event === "date-selected" || event === "time-selected") {
+      const isValidValue = event === "date-selected"
+        ? /^\d{4}-\d{2}-\d{2}$/.test(selectedValue ?? "")
+        : /^\d{2}:\d{2}\s*–\s*\d{2}:\d{2}$/.test(selectedValue ?? "");
+      if (!isValidValue) return;
+
+      await sendBookingManagementEvent({
+        category: "Správa rezervace",
+        action: event === "date-selected" ? "Datum vybráno" : "Čas vybrán",
+        name: selectedValue!,
+      });
+      return;
+    }
+
+    await sendBookingManagementEvent({
+      category: "Správa rezervace",
+      action: event === "opened" ? "Změna termínu otevřena" : "Změna termínu odeslána",
+      name: formatBookingManagementEventName(new Date(startsAt)),
+    });
+  } catch {
+    // Chyba analytické větve nesmí blokovat správu rezervace ani logovat token.
+  }
 }
 
 export async function managePublicBookingAction(
@@ -70,6 +105,8 @@ export async function managePublicBookingAction(
       formError: "Rezervace se mezitím změnila. Obnovte prosím stránku.",
     };
   }
+
+  void trackPublicBookingManagementEvent(token, "submitted");
 
   try {
     const result = await reschedulePublicBookingByToken({

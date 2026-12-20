@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 
 import { cancelPublicBookingAction } from "@/features/booking/actions/cancel-public-booking";
 import { initialCancelPublicBookingActionState } from "@/features/booking/actions/cancel-public-booking-action-state";
-import { ensureMatomoTrackingPath, trackMatomoEvent, trackReservationCtaClick } from "@/features/analytics/matomo";
+import { trackPublicCancellationEvent } from "@/features/booking/actions/cancel-public-booking";
 import type { PublicCancellationPageState } from "@/features/booking/lib/booking-cancellation";
 
 type CancellationPanelProps = {
@@ -33,35 +33,17 @@ function StatusCard({
 }
 
 export function CancellationPanel({ token, initialState }: CancellationPanelProps) {
-  const [serverState, formAction] = useActionState(
+  const [serverState, formAction, isSubmitting] = useActionState(
     cancelPublicBookingAction,
     initialCancelPublicBookingActionState,
   );
-  const cancellationSubmittedTrackedRef = useRef(false);
-  const cancellationCompletedTrackedRef = useRef(false);
+  const cancellationOpenedTrackedRef = useRef(false);
 
   useEffect(() => {
-    ensureMatomoTrackingPath("/rezervace/storno/[token]");
-  }, []);
-
-  useEffect(() => {
-    if (serverState.status === "error") {
-      cancellationSubmittedTrackedRef.current = false;
-    }
-  }, [serverState.status]);
-
-  useEffect(() => {
-    if (
-      serverState.status !== "success" ||
-      !serverState.result ||
-      cancellationCompletedTrackedRef.current
-    ) {
-      return;
-    }
-
-    cancellationCompletedTrackedRef.current = true;
-    trackMatomoEvent("Rezervace", "Storno dokončeno", serverState.result.serviceName);
-  }, [serverState.result, serverState.status]);
+    if (initialState.status !== "ready" || cancellationOpenedTrackedRef.current) return;
+    cancellationOpenedTrackedRef.current = true;
+    void trackPublicCancellationEvent(token, "opened");
+  }, [initialState.status, token]);
 
   if (serverState.status === "success" && serverState.result) {
     return (
@@ -120,25 +102,17 @@ export function CancellationPanel({ token, initialState }: CancellationPanelProp
       <form
         action={formAction}
         className="mt-8 flex flex-col gap-3 sm:flex-row"
-        onSubmitCapture={() => {
-          if (cancellationSubmittedTrackedRef.current) {
-            return;
-          }
-
-          cancellationSubmittedTrackedRef.current = true;
-          trackMatomoEvent("Rezervace", "Storno odesláno", initialState.serviceName);
-        }}
       >
         <input type="hidden" name="token" value={token} />
         <button
           type="submit"
+          disabled={isSubmitting}
           className="inline-flex min-h-13 items-center justify-center rounded-full bg-[var(--color-foreground)] px-7 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-white hover:bg-[#2c221d] sm:text-sm"
         >
           Potvrdit storno
         </button>
         <a
           href="/rezervace?source=cancellation"
-          onClick={() => trackReservationCtaClick("návrat do rezervace", "storno")}
           className="inline-flex min-h-13 items-center justify-center rounded-full border border-black/10 bg-white/75 px-7 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-foreground)] hover:border-black/20 hover:bg-white sm:text-sm"
         >
           Zpět na rezervaci

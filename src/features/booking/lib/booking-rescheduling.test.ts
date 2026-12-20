@@ -131,9 +131,11 @@ async function createHarness(overrides: Partial<{
     emailLogUpdate: [] as Array<Record<string, unknown>>,
     notification: [] as Array<Record<string, unknown>>,
     pushover: [] as Array<Record<string, unknown>>,
+    analytics: [] as Array<{ previousStartsAt: string; transactionCommitted: boolean }>,
   };
 
   let queryRawCalls = 0;
+  let transactionCommitted = false;
   const tx = {
     $queryRaw: async () => {
       queryRawCalls += 1;
@@ -256,6 +258,7 @@ async function createHarness(overrides: Partial<{
             };
           }
 
+          transactionCommitted = true;
           return result;
         } catch (error) {
           transactionalCalls.forEach((items, index) => {
@@ -279,6 +282,9 @@ async function createHarness(overrides: Partial<{
       calls.pushover.push(input as Record<string, unknown>);
     },
     sendOwnerSystemErrorPushover: async () => {},
+    trackPublicBookingReschedule: async (previousStartsAt) => {
+      calls.analytics.push({ previousStartsAt: previousStartsAt.toISOString(), transactionCommitted });
+    },
   });
 
   return {
@@ -304,6 +310,7 @@ describe("state validation", () => {
   test("allows confirmed booking to be rescheduled when the new slot is available", async () => {
     const harness = await createHarness({
       booking: buildBooking({ status: BookingStatus.CONFIRMED }),
+      serializableFailures: 1,
     });
 
     const result = await harness.api.rescheduleBooking({
@@ -317,6 +324,10 @@ describe("state validation", () => {
     });
 
     assert.equal(result.bookingId, "booking-1");
+    assert.deepEqual(harness.calls.analytics, [{
+      previousStartsAt: "2026-04-26T09:00:00.000Z",
+      transactionCommitted: true,
+    }]);
   });
 
   test("allows pending booking to be rescheduled when the new slot is available", async () => {

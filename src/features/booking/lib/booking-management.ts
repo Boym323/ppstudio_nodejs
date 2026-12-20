@@ -108,6 +108,7 @@ export type PublicBookingManageRescheduleResult =
       serviceName: string;
       clientName: string;
       previousScheduledAtLabel: string;
+      previousScheduledStartsAt: string;
       scheduledAtLabel: string;
       notificationStatus: "queued" | "logged" | "skipped";
     }
@@ -296,6 +297,16 @@ export function createBookingManagementApi(
   };
 
   return {
+    async getPublicBookingManagementEventContext(rawToken: string): Promise<string | null> {
+      const tokenHash = hashBookingActionToken(rawToken);
+      const [token, bookingPolicy] = await Promise.all([
+        resolvedDependencies.findManageToken(tokenHash),
+        resolvedDependencies.getBookingPolicySettings(),
+      ]);
+      const resolved = resolvePublicBookingManagementState(token, bookingPolicy.cancellationHours);
+      return resolved.status === "ready" ? resolved.token.booking.scheduledStartsAt.toISOString() : null;
+    },
+
     async getPublicBookingManagementPageState(
       rawToken: string,
     ): Promise<PublicBookingManagementPageState> {
@@ -394,6 +405,7 @@ export function createBookingManagementApi(
         serviceName: resolved.token.booking.serviceNameSnapshot,
         clientName: resolved.token.booking.clientNameSnapshot,
         previousScheduledAtLabel: result.previousScheduledAtLabel,
+        previousScheduledStartsAt: result.previousScheduledStartsAt,
         scheduledAtLabel: result.scheduledAtLabel,
         notificationStatus: result.notificationStatus,
       };
@@ -405,6 +417,9 @@ const bookingManagementApi = createBookingManagementApi();
 
 export const getPublicBookingManagementPageState =
   bookingManagementApi.getPublicBookingManagementPageState;
+
+export const getPublicBookingManagementEventContext =
+  bookingManagementApi.getPublicBookingManagementEventContext;
 
 export const reschedulePublicBookingByToken =
   bookingManagementApi.reschedulePublicBookingByToken;

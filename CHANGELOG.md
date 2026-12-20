@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- Obnoveno měření storna a změny termínu přes serverové Matomo eventy s původním pražským termínem; tokenové stránky dál nenačítají analytická SDK.
+
 ## [3.48.3] - 2026-12-19
 
 ### Přidáno

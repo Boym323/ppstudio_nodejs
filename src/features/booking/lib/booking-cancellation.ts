@@ -11,6 +11,7 @@ import {
 
 import { env } from "@/config/env";
 import { hashBookingActionToken } from "@/features/booking/lib/booking-action-tokens";
+import { formatBookingManagementEventName, sendBookingManagementEvent } from "@/features/analytics/booking-management-events";
 import { formatBookingDateLabel } from "@/features/booking/lib/booking-format";
 import {
   archiveDraftBookingSlotAfterCancellation,
@@ -40,6 +41,7 @@ type CancellationPageStateBase = {
   serviceName?: string;
   clientName?: string;
   scheduledAtLabel?: string;
+  scheduledStartsAt?: string;
 };
 
 export type PublicCancellationPageState =
@@ -110,6 +112,7 @@ function toCancellationDetails(token: LoadedCancellationToken) {
       token.booking.scheduledStartsAt,
       token.booking.scheduledEndsAt,
     ),
+    scheduledStartsAt: token.booking.scheduledStartsAt.toISOString(),
   };
 }
 
@@ -522,6 +525,14 @@ export async function cancelPublicBookingByToken(rawToken: string): Promise<Canc
 
   if (transactionResult.status !== "ready") {
     return transactionResult;
+  }
+
+  if (transactionResult.details.scheduledStartsAt) {
+    await sendBookingManagementEvent({
+      category: "Rezervace",
+      action: "Storno dokončeno",
+      name: formatBookingManagementEventName(new Date(transactionResult.details.scheduledStartsAt)),
+    });
   }
 
   await sendOwnerBookingPushover({

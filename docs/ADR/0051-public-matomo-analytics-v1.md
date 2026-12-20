@@ -17,10 +17,19 @@ PP Studio potřebuje měřit návštěvnost veřejného webu, rezervační funne
 - Tracking helper `trackMatomoEvent` je bezpečný no-op při SSR, chybějící konfiguraci nebo nedostupné `_paq`.
 - Sanitizace zahazuje citlivé query parametry a rediguje tokenové self-service booking route na bezpečné placeholder path.
 - Navigační guard při již načteném SDK sledujícím History API provede citlivý přechod jako full document navigation před změnou URL. E2E ověřuje tuto hranici nezávislým lokálním SDK mockem; pozorované URL se ukládají do `sessionStorage`, aby se kontrola zachovala přes navigaci dokumentu.
-- Admin, API a Next internals Matomo vůbec neinicializují. Tokenové self-service booking route neinicializují pageview, ale mohou inicializovat `_paq` pro bezpečné custom eventy z klientských handlerů.
+- Admin, API a Next internals Matomo vůbec neinicializují. Tokenové self-service booking route neinicializují analytická SDK; storno a správu rezervace měří pouze bezpečné serverové eventy přes Matomo Tracking API.
 - První krok booking funnelu je samotný Matomo pageview `/rezervace`; klientské funnel eventy se volají až pro navazující kroky veřejného flow: `Rezervace / Služba vybrána`, `Rezervace / Čas vybrán`, `Rezervace / Kontakt zahájen`, `Rezervace / Odeslána rezervace` a `Rezervace / Vytvořena`.
 - `Rezervace / Formulář chyba` je agregovaný diagnostický event pro klientskou blokaci kontaktního kroku nebo serverový submit error; detailní field-level signály zůstávají odděleně jako `Kontakt pole fokus`, `Kontakt pole vyplnění začátek`, `Kontakt pole chyba`.
 - Self-service změna termínu posílá pouze `Rezervace / Datum vybráno` s denním klíčem a `Rezervace / Čas vybrán` s rozsahem času; neposílá token, URL, klientku ani kontakt.
+
+## Self-service storno a změna termínu (2026-12)
+
+- Platné načtení klientským JavaScriptem, odeslání formuláře a dokončení operace používají serverové eventy; event otevření se neposílá při neplatném, expirovaném nebo nepoužitelném tokenu. Událost otevření potvrzuje validní načtení klientským JavaScriptem, ne osobní otevření klientkou; scanner schopný spouštět JavaScript ji může vytvořit. Opakované načtení stránky se počítá jako další otevření.
+- Kategorie a akce: `Rezervace / Storno otevřeno|Storno odesláno|Storno dokončeno` a `Správa rezervace / Změna termínu otevřena|Změna termínu odeslána|Změna termínu dokončena`. Výběr data a času na správě zůstává `Správa rezervace / Datum vybráno` a `Správa rezervace / Čas vybrán` se stávajícím názvem.
+- U otevření, odeslání a dokončení je název původní termín načtený z DB/úspěšného výsledku doménové operace a formátovaný `DD.MM.YYYY HH:mm` v `Europe/Prague`. Po přesunu se použije hodnota před přesunem. Dokončení se odešle až po DB commitu; opakovaný storno token již úspěšný výsledek nevrátí a zastaralá revize přesunu neprojde.
+- Požadavek je POST na `matomo.php`, používá `ca=1`, statickou URL `https://ppstudio.cz/_analytics/booking-management`, bez refereru, visitor ID, `idgoal`, klientského tokenu nebo osobních údajů. Matomo nedostupnost ani timeout (350 ms) operaci nezastaví; aplikace neopakuje request ani neloguje payload.
+- `ca=1` označuje custom action bez pageview a požadavek nevytváří konverzní goal. Matomo Tracking API ukládá event jako akci návštěvy; malý vliv několika provozních eventů na souhrnné návštěvy a návštěvníky je přijatelný vzhledem k nízkému počtu storen a přesunů. Neposílá se campaign ani referrer, takže se operace nepřisuzuje marketingové kampani. Nevytváří se speciální segment ani jiné nastavení Matomo.
+- Dokončení storna nemění historii cíle `Rezervace vytvořena`; dokončení změny termínu nespouští nový goal. Produkční přístup a retence Matomo se touto změnou nemění.
 
 ## Matomo Goal
 
