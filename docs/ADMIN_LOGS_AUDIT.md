@@ -6,6 +6,8 @@ Routy: `/admin/logy`, `/admin/provoz/logy`
 
 Jde o historický auditní snímek. Jeho stav a priority popisují kontrolu z 7. 8. 2026, nikoli aktuální otevřené problémy; před navazující prací je porovnej s implementací a novějšími změnami.
 
+Pro cílový návrh členění logů, politiku IP adres, retenci a postup implementace nyní slouží [Logování, audit a provozní diagnostika](LOGGING_AND_AUDIT.md). Tento dokument zůstává historickým inventářem tehdejší administrátorské sekce.
+
 ## Shrnutí
 
 Sekce používá skutečná doménová data, ne syntetický centrální log. Pro současný objem PP Studio je tento přístup přiměřený. Před auditem ale `BookingSubmissionLog` nerozlišoval booking od security a voucher událostí, běžná selhání zvyšovala závažnost a `Pozornost` pokrývala jen e-mailovou frontu. Tyto jednoznačné chyby i navazující P1 mezery jsou opravené. Nové změny účtů, voucherů, služeb a nastavení používají čtyři malé doménové immutable logy; nevznikl univerzální `AuditLog` ani event sourcing.
