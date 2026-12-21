@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Změněno
+
+- Kontrola historie migrací rozlišuje vyřešené rollbacky od nevyřešených a prochází úplnou historii bez omezení počtu záznamů.
+
 ## [3.49.1] - 2026-12-21
 
 ### Odstraněno

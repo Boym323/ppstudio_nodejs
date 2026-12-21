@@ -14,7 +14,7 @@ async function loginAdmin(page: Page, email: string, password: string) {
 }
 
 for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "mobil", width: 390, height: 844 }]) {
-  test(`zastaralá editace služby zachová rozepsaný text na ${viewport.name}`, async ({ page, context }) => {
+  test(`zastaralá editace služby zachová rozepsaný text na ${viewport.name}`, async ({ context }) => {
     const runId = `revision-service-${Date.now()}-${randomBytes(4).toString("hex")}`;
     const admin = await createAdminFixture(runId, AdminRole.OWNER);
     const category = await prisma.serviceCategory.create({ data: { name: `Kategorie ${runId}`, slug: `category-${runId}` } });

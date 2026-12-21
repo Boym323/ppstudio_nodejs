@@ -1,7 +1,7 @@
 import "dotenv/config";
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -35,9 +35,9 @@ dbTest("snapshot nastavení obnoví nejnovější DB revizi i po obrácených a 
     const latest = await prisma.siteSettings.findUniqueOrThrow({ where: { id: SITE_SETTINGS_ID } });
 
     const outcomes = await Promise.all([
-      persistSiteSettingsSnapshot(latest),
-      persistSiteSettingsSnapshot(first),
-      persistSiteSettingsSnapshot(first),
+      persistSiteSettingsSnapshot(),
+      persistSiteSettingsSnapshot(),
+      persistSiteSettingsSnapshot(),
     ]);
     const file = JSON.parse(await readFile(snapshotPath, "utf8")) as { salonName: string; snapshotRevision: number };
     assert.ok(outcomes.every((outcome) => outcome === "written" || outcome === "current"));
@@ -53,7 +53,7 @@ dbTest("snapshot nastavení obnoví nejnovější DB revizi i po obrácených a 
     ]);
     const afterConcurrentWrites = await prisma.siteSettings.findUniqueOrThrow({ where: { id: SITE_SETTINGS_ID } });
     assert.equal(afterConcurrentWrites.snapshotRevision, revisionBeforeConcurrentWrites + 2);
-    await Promise.all([persistSiteSettingsSnapshot(first), persistSiteSettingsSnapshot(latest)]);
+    await Promise.all([persistSiteSettingsSnapshot(), persistSiteSettingsSnapshot()]);
     assert.equal(JSON.parse(await readFile(snapshotPath, "utf8")).snapshotRevision, afterConcurrentWrites.snapshotRevision);
 
     await rm(snapshotPath);
@@ -63,7 +63,7 @@ dbTest("snapshot nastavení obnoví nejnovější DB revizi i po obrácených a 
 
     await rm(snapshotPath);
     await import("node:fs/promises").then(({ mkdir }) => mkdir(snapshotPath));
-    assert.equal(await persistSiteSettingsSnapshot(latest), "failed");
+    assert.equal(await persistSiteSettingsSnapshot(), "failed");
     assert.equal((await prisma.siteSettings.findUniqueOrThrow({ where: { id: SITE_SETTINGS_ID } })).salonName, latestName);
     await rm(snapshotPath, { recursive: true, force: true });
   } finally {

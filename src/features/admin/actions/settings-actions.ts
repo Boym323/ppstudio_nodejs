@@ -71,8 +71,8 @@ function isStaleSettingsResult(value: unknown): value is { status: "stale" } {
 const settingsConflictMessage = "Tato část nastavení byla mezitím změněna. Vaše rozepsané hodnoty zůstaly zachované; načtěte aktuální stav před uložením.";
 const snapshotDegradedMessage = "Databázové nastavení je uložené, ale záložní snapshot se nepodařilo obnovit. Změnu neopakujte; snapshot se obnoví při dalším úspěšném uložení nastavení.";
 
-async function getSnapshotSuccessMessage(settings: SiteSettings, successMessage: string) {
-  return (await persistSiteSettingsSnapshot(settings)) === "failed" ? snapshotDegradedMessage : successMessage;
+async function getSnapshotSuccessMessage(successMessage: string) {
+  return (await persistSiteSettingsSnapshot()) === "failed" ? snapshotDegradedMessage : successMessage;
 }
 
 function revalidateSettingsPaths() {
@@ -207,7 +207,7 @@ export async function updateSalonSettingsAction(
     }),
   });
   if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
-  const successMessage = await getSnapshotSuccessMessage(savedSettings, "Údaje salonu jsou uložené.");
+  const successMessage = await getSnapshotSuccessMessage("Údaje salonu jsou uložené.");
 
   revalidateSettingsPaths();
 
@@ -264,7 +264,7 @@ export async function updateBookingSettingsAction(
     }),
   });
   if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
-  const successMessage = await getSnapshotSuccessMessage(savedSettings, "Globální pravidla rezervace jsou uložená.");
+  const successMessage = await getSnapshotSuccessMessage("Globální pravidla rezervace jsou uložená.");
 
   revalidateSettingsPaths();
 
@@ -353,7 +353,7 @@ export async function updateVoucherSettingsAction(
     && currentSettings.voucherDefaultValidityMonths === parsed.data.voucherDefaultValidityMonths
     ? "Nastavení voucherů zůstalo beze změny."
     : "Nastavení voucherů jsou uložená.";
-  const successMessage = await getSnapshotSuccessMessage(savedSettings, defaultSuccessMessage);
+  const successMessage = await getSnapshotSuccessMessage(defaultSuccessMessage);
 
   revalidateSettingsPaths();
 
@@ -455,7 +455,7 @@ export async function updateEmailSettingsAction(
     }),
   });
   if (isStaleSettingsResult(savedSettings)) return { status: "error", conflict: true, formError: settingsConflictMessage };
-  const successMessage = await getSnapshotSuccessMessage(savedSettings, "E-mailová nastavení jsou uložená.");
+  const successMessage = await getSnapshotSuccessMessage("E-mailová nastavení jsou uložená.");
 
   revalidateSettingsPaths();
 
