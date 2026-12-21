@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Odstraněno
+
+- Z veřejného rezervačního funnelu jsou odstraněny diagnostická událost aktivního výběru termínu a událost odeslání rezervace podle filtru; měření dokončení podle filtru a konverzní událost `Vytvořena` zůstávají zachovány.
+
 ## [3.49.0] - 2026-12-20
 
 ### Opraveno

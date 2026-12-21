@@ -11,7 +11,6 @@ type BookingDayPartAction =
   | "Část dne změněna"
   | "Bez výsledků"
   | "Čas vybrán podle filtru"
-  | "Rezervace odeslána podle filtru"
   | "Dokončení rezervace podle filtru"
   | "Rezervace neúspěšná podle filtru";
 

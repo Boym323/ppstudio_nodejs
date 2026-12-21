@@ -547,9 +547,6 @@ test.describe("rezervační toky", () => {
     await installMatomoSpy(page);
     await page.route("**/matomo.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
     await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
-    await expect.poll(() => getMatomoCalls(page)).toContainEqual([
-      "trackEvent", "Rezervace", "Diagnostika výběru termínu aktivní", "v1",
-    ]);
 
     const dateLabel = buildPublicSlotButtonLabel(new Date(fixture.slotLabels.primaryStartAt));
     const dayButton = await navigateCalendarToDate(page, dateLabel);
@@ -864,10 +861,9 @@ test.describe("rezervační toky", () => {
     await expect(page.getByRole("heading", { name: "Rezervace přijata" })).toBeVisible();
     await expect.poll(async () => (await getMatomoCalls(page)).filter((call) =>
       call[0] === "trackEvent" && [category, "Rezervace"].includes(String(call[1]))
-      && /Odeslána rezervace|Rezervace odeslána podle filtru|Vytvořena|Dokončení rezervace podle filtru/.test(String(call[2])),
+      && /Odeslána rezervace|Vytvořena|Dokončení rezervace podle filtru/.test(String(call[2])),
     )).toEqual([
       ["trackEvent", "Rezervace", "Odeslána rezervace", fixture.serviceSlug],
-      ["trackEvent", category, "Rezervace odeslána podle filtru", dayPart],
       ["trackEvent", "Rezervace", "Vytvořena", fixture.serviceSlug],
       ["trackEvent", category, "Dokončení rezervace podle filtru", dayPart],
     ]);

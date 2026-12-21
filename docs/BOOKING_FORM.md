@@ -69,7 +69,7 @@ V Matomu v reportu **Chování → Události** použijte kategorii **Rezervace �
 | Část dne změněna | Skutečnou změnu volby. Hodnota události je počet dostupných začátků pro vybranou službu napříč dny. |
 | Bez výsledků | Změnu filtru, při níž nebyl k dispozici žádný odpovídající čas. |
 | Čas vybrán podle filtru | Volbu času s aktivní částí dne a zdrojem `Doporučení` nebo `Kalendář`. |
-| Rezervace odeslána podle filtru / Dokončení rezervace podle filtru / Rezervace neúspěšná podle filtru | Stav pokusu při odeslání a po odpovědi serveru, přiřazený k filtru z okamžiku odeslání. Chyby mají obecné označení `Obsazenost`, `Validace` nebo `Server`. Název akce dokončení nesmí obsahovat „Vytvořena“, protože stávající cíl Matoma počítá akce obsahující toto slovo. |
+| Dokončení rezervace podle filtru / Rezervace neúspěšná podle filtru | Výsledek pokusu po odpovědi serveru, přiřazený k filtru z okamžiku odeslání. Chyby mají obecné označení `Obsazenost`, `Validace` nebo `Server`. |
 
 Pro srovnání voleb sledujte počet návštěv s událostí a členění podle zařízení. Jedna návštěva může obsahovat více voleb, takže součty podle filtru nelze přímo vykládat jako jeden konverzní trychtýř. Volba `Kdykoliv` u výběru času a rezervace zahrnuje i zákaznice, které filtr nepřepnuly.
 

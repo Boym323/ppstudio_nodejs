@@ -11,7 +11,6 @@ export type BookingEventAction =
   | "Datum vybráno"
   | "Počet nabídnutých časů"
   | "Nabídka časů zobrazena"
-  | "Diagnostika výběru termínu aktivní"
   | "Čas vybrán"
   | "Doporučené termíny zobrazeny"
   | "Služba bez volných termínů"

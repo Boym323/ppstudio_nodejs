@@ -165,7 +165,6 @@ export function BookingFlow({
   const initiateCheckoutTrackedRef = useRef(false);
   const lastFailedBookingKeyRef = useRef<string | null>(null);
   const lastTrackedDateKeyRef = useRef<string | null>(null);
-  const availabilityDiagnosticsMarkerTrackedRef = useRef(false);
   const availabilityVisibilityContextRef = useRef("");
   const lastTrackedAvailableTimesKeyRef = useRef<string | null>(null);
   const lastTrackedTimeOptionKeyRef = useRef<string | null>(null);
@@ -180,12 +179,6 @@ export function BookingFlow({
   const [isRestoringDraft, setIsRestoringDraft] = useState(true);
   const [draftMessage, setDraftMessage] = useState("");
   const draftEntryRef = useRef({ catalog, initialSelectedServiceSlug });
-
-  useEffect(() => {
-    if (availabilityDiagnosticsMarkerTrackedRef.current) return;
-    availabilityDiagnosticsMarkerTrackedRef.current = true;
-    trackBookingEvent("Diagnostika výběru termínu aktivní", "v1");
-  }, []);
 
   useEffect(() => {
     let cancelRestore: (() => void) | undefined;
@@ -1223,7 +1216,6 @@ export function BookingFlow({
           lastFailedBookingKeyRef.current = null;
           if (selectedService) trackBookingEvent("Odeslána rezervace", selectedService.slug);
           submittedDayPartRef.current = selectedDayPart;
-          trackBookingDayPartEvent("Rezervace odeslána podle filtru", selectedDayPart);
         }}
       >
       <input type="hidden" name="serviceId" value={selectedServiceId} />
