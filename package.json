@@ -90,7 +90,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-email": "6.11.20",
-    "react-rnd": "^10.5.3",
+    "react-rnd": "^10.5.6",
     "recharts": "^3.10.1",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6",
