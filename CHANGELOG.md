@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Zabezpečení
+
+- Prisma používá opravený `mysql2` 3.26.0 místo zranitelné verze; `domutils` zůstává na kompatibilní 3.x větvi, protože upstream nemá opravenou verzi 3.x.
+
 ### Změněno
 
 - Přihlášení administrátora, aktivace pozvánek a offline obnova OWNERa se zapisují do samostatné bezpečnostní historie s filtrem výsledku dostupné pouze OWNERovi. Nová relace a aktivace přístupu se ukládají atomicky s auditem. Historické systémové záznamy zůstávají čitelné.

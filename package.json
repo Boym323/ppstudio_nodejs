@@ -167,7 +167,7 @@
     "find-my-way": "9.7.0",
     "sharp": "$sharp",
     "deepmerge-ts": "8.0.1",
-    "mysql2": "3.24.3",
+    "mysql2": "3.26.0",
     "js-yaml": "4.3.2"
   }
 }
