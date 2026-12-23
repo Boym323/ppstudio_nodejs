@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.50.0] - 2026-12-23
+
 ### Zabezpečení
 
 - Prisma používá opravený `mysql2` 3.26.0 místo zranitelné verze; `domutils` zůstává na kompatibilní 3.x větvi, protože upstream nemá opravenou verzi 3.x.
