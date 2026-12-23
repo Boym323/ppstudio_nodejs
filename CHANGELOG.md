@@ -9,6 +9,7 @@ Formát je inspirovaný Keep a Changelog.
 ### Zabezpečení
 
 - Prisma používá opravený `mysql2` 3.26.0 místo zranitelné verze; `domutils` zůstává na kompatibilní 3.x větvi, protože upstream nemá opravenou verzi 3.x.
+- Blokující Security Audit má zdokumentovanou úzkou výjimku pro advisory `domutils` v řetězci React Email; výjimka neblokuje ostatní high/critical nálezy a neoznačuje závislost za opravenou.
 
 ### Změněno
 
