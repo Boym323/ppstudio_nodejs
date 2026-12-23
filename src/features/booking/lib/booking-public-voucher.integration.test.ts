@@ -368,7 +368,10 @@ describe("public booking intended voucher", () => {
         assert.equal(bookings.length, 1);
         assert.equal(result.confirmation?.bookingId, bookings[0]?.id);
         assert.equal(releaseCalls, 1);
-        assert.ok(errorLog.mock.calls.some((call) => call.arguments[1] === failure));
+        const releaseErrorLog = errorLog.mock.calls.find((call) => call.arguments[0] === "Failed to release public booking email rate limit reservation after booking creation");
+        assert.ok(releaseErrorLog);
+        assert.equal((releaseErrorLog.arguments[1] as { errorType?: string }).errorType, failure.name);
+        assert.doesNotMatch(JSON.stringify(releaseErrorLog.arguments[1]), /synthetic release failure/);
         const logs = await prisma.bookingSubmissionLog.findMany({ where: { emailAddress } });
         assert.deepEqual(logs.map((log) => log.outcome), ["SUCCESS"]);
         assert.equal(await prisma.emailLog.count({ where: { bookingId: bookings[0]!.id, type: EmailLogType.BOOKING_RECEIVED } }), 1);
