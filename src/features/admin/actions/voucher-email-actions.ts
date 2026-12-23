@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { AdminRole } from "@/generated/prisma/browser";
 import { revalidatePath } from "next/cache";
 
@@ -65,7 +66,7 @@ export async function sendVoucherEmailAction(
           : "Voucher e-mail byl úspěšně zalogovaný v log režimu.",
     };
   } catch (error) {
-    console.error("Failed to queue voucher email", error);
+    await logSafeServerError("Failed to queue voucher email", error);
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",

@@ -1,5 +1,6 @@
 "use client";
 
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -43,7 +44,7 @@ export function GoogleAdsTracker({ disabled = false }: GoogleAdsTrackerProps) {
       trackedPathRef.current = safePath;
     } catch (error) {
       if (process.env.NODE_ENV === "development") {
-        console.warn("Google Ads pageview failed.", error);
+        console.warn("Google Ads pageview failed.", getSafeErrorLogFields(error));
       }
     }
   }, [pathname, searchParams, shouldInitialize, tagId]);

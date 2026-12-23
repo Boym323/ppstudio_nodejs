@@ -1,3 +1,4 @@
+import { logSafeServerError } from "@/lib/logging/server-error";
 import Link from "next/link";
 import { TrackedLink } from "@/features/analytics/tracked-link";
 import { connection } from "next/server";
@@ -72,8 +73,8 @@ export async function PublicHomePage({
   await connection();
   const [bookingPolicy, portrait] = await Promise.all([
     getBookingPolicySettings(),
-    getPrimaryPublicHomePortrait().catch((error) => {
-      console.error("Failed to load homepage portrait", error);
+    getPrimaryPublicHomePortrait().catch(async (error) => {
+      await logSafeServerError("Failed to load homepage portrait", error);
       return null;
     }),
   ]);

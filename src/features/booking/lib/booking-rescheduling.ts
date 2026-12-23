@@ -1237,7 +1237,7 @@ export function createBookingReschedulingApi(
             } catch (error) {
               console.error("Booking reschedule admin notification enqueue failed", {
                 bookingId: transactionResult.bookingId,
-                error,
+                errorName: error instanceof Error ? error.name : "UnknownError",
               });
               await resolvedDependencies.sendOwnerSystemErrorPushover({
                 title: "PP Studio - systemova chyba",

@@ -126,6 +126,18 @@ enum BookingSubmissionOutcome {
   BLOCKED
 }
 
+enum AdminSecurityEventType {
+  ADMIN_LOGIN
+  ADMIN_INVITE_ACTIVATION
+  ADMIN_RECOVERY
+}
+
+enum AdminSecurityEventResult {
+  SUCCESS
+  FAILURE
+  BLOCKED
+}
+
 enum MediaStorageProvider {
   LOCAL
 }
@@ -321,6 +333,28 @@ model AdminUserAuditEvent {
 
   @@index([targetUserId, createdAt])
   @@index([createdAt, id])
+}
+
+model AdminSecurityEvent {
+  id                 String                    @id @default(cuid())
+  eventType          AdminSecurityEventType
+  result             AdminSecurityEventResult
+  reasonCode         String
+  actorAdminUserId   String?
+  requestId          String?
+  requestPath        String?
+  requestMethod      String?
+  ipAddress          String?
+  emailAddress       String?
+  userAgent          String?
+  metadata           Json?
+  createdAt          DateTime                  @default(now())
+
+  @@index([createdAt, id])
+  @@index([eventType, createdAt])
+  @@index([emailAddress, createdAt])
+  @@index([actorAdminUserId, createdAt])
+  @@index([requestId])
 }
 
 model UserNotificationSettings {
@@ -1058,8 +1092,11 @@ model BookingSubmissionLog {
   clientId      String?
   serviceId     String?
   slotId        String?
-  ipHash        String?
-  emailHash     String?
+  // Retained for rollback to releases that write hashed identifiers.
+  ipHash        String?                  @ignore
+  emailHash     String?                  @ignore
+  ipAddress     String?
+  emailAddress  String?
   outcome       BookingSubmissionOutcome
   failureCode   String?
   failureReason String?
@@ -1078,29 +1115,30 @@ model BookingSubmissionLog {
   @@index([slotId, createdAt])
   @@index([ipHash, createdAt])
   @@index([emailHash, createdAt])
+  @@index([emailAddress, createdAt])
   @@index([outcome, createdAt])
 }
 
 model RateLimitReservation {
   id          String   @id @default(cuid())
   scope       String
-  fingerprint String
+  sourceKey   String   @map("fingerprint")
   expiresAt   DateTime
   createdAt   DateTime @default(now())
 
-  @@index([scope, fingerprint, expiresAt])
+  @@index([scope, sourceKey, expiresAt])
   @@index([expiresAt])
 }
 
 model PushoverNotificationCooldown {
   id         String   @id @default(cuid())
   eventType  String
-  sourceHash String
+  sourceKey  String   @map("sourceHash")
   lastSentAt DateTime
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  @@unique([eventType, sourceHash])
+  @@unique([eventType, sourceKey])
   @@index([lastSentAt])
 }
 

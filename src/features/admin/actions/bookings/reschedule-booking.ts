@@ -2,6 +2,7 @@
 
 
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { z } from "zod";
 
 import { type AdminArea } from "@/config/navigation";
@@ -198,7 +199,7 @@ export async function rescheduleBookingAction(
       };
     }
 
-    console.error("Failed to reschedule booking", error);
+    await logSafeServerError("Failed to reschedule booking", error);
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",

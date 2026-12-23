@@ -24,7 +24,7 @@ test("metadata aktivace pozvánky používá pouze důvěryhodnou IP proxy", asy
     "x-forwarded-for": "203.0.113.5",
   }));
 
-  assert.ok(trustedMetadata.ipHash);
+  assert.ok(trustedMetadata.ipAddress);
   assert.equal(trustedMetadata.userAgent, "test-agent");
-  assert.equal(untrustedMetadata.ipHash, undefined);
+  assert.equal(untrustedMetadata.ipAddress, undefined);
 });

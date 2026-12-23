@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { VoucherType } from "@/generated/prisma/browser";
 import { headers } from "next/headers";
+
+import { logSafeServerError } from "@/lib/logging/server-error";
 import Link from "next/link";
 
 import { Container } from "@/components/ui/container";
@@ -304,7 +306,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
       : { kind: "anonymous" as const };
   const source = publicVoucherVerificationSources.publicPage;
   const rateLimit = await consumeVoucherPublicVerificationRateLimit({
-    ...requestMetadata,
+    ipAddress: requestMetadata.ipAddress,
     source,
   });
 
@@ -313,8 +315,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "FINGERPRINT_UNAVAILABLE",
       source,
-      ipHash: requestMetadata.ipHash,
-      userAgent: requestMetadata.userAgent,
+      ...requestMetadata,
       metadata: { source, actor },
     });
     return { ok: false, reason: "UNKNOWN" };
@@ -323,8 +324,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "RATE_LIMITED",
       source,
-      ipHash: requestMetadata.ipHash,
-      userAgent: requestMetadata.userAgent,
+      ...requestMetadata,
       metadata: {
         ipAttempts,
         source,
@@ -346,8 +346,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
         verificationResult.ok ? "SUCCESS" : "NOT_FOUND_OR_INVALID",
       validationReason: verificationResult.ok ? undefined : verificationResult.reason,
       source,
-      ipHash: requestMetadata.ipHash,
-      userAgent: requestMetadata.userAgent,
+      ...requestMetadata,
       metadata: {
         ipAttempts,
         source,
@@ -360,13 +359,12 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
     }
     return verificationResult;
   } catch (error) {
-    console.error("Public voucher verification failed", error);
+    await logSafeServerError("Public voucher verification failed", error);
 
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "UNKNOWN_ERROR",
       source,
-      ipHash: requestMetadata.ipHash,
-      userAgent: requestMetadata.userAgent,
+      ...requestMetadata,
       metadata: {
         ipAttempts,
         source,

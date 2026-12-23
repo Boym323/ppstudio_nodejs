@@ -16,6 +16,8 @@ import {
   writeAdminInviteActivationAttemptLog,
 } from "@/features/admin/lib/admin-invite-activation-rate-limit";
 import { hashPassword } from "@/lib/auth/password";
+import { logSafeServerError } from "@/lib/logging/server-error";
+import { alertLogSinkFailure } from "@/lib/logging/logging-alerts";
 
 const activateAdminInviteSchema = z
   .object({
@@ -118,7 +120,7 @@ export async function activateAdminInviteAction(
     };
   }
 
-  const rateLimit = await consumeAdminInviteActivationRateLimit(attemptMetadata.ipHash);
+  const rateLimit = await consumeAdminInviteActivationRateLimit(attemptMetadata.ipAddress);
   const ipAttempts = rateLimit.attempts;
 
   if (rateLimit.failure === "fingerprint-unavailable") {
@@ -153,11 +155,23 @@ export async function activateAdminInviteAction(
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
-  const result = await consumeAdminInviteToken({
-    tokenHash,
-    passwordHash,
-    now,
-  });
+  let result: Awaited<ReturnType<typeof consumeAdminInviteToken>>;
+  try {
+    result = await consumeAdminInviteToken({
+      tokenHash,
+      passwordHash,
+      now,
+      securityAudit: {
+        ipAddress: attemptMetadata.ipAddress,
+        requestId: attemptMetadata.requestId,
+        userAgent: attemptMetadata.userAgent,
+      },
+    });
+  } catch (error) {
+    await logSafeServerError("Admin invite activation transaction failed", error);
+    await alertLogSinkFailure("ADMIN_INVITE_ACTIVATION");
+    return { status: "error", formError: "Aktivaci se nepodařilo bezpečně dokončit. Zkuste to prosím později." };
+  }
 
   const auditOutcome: AdminInviteActivationAuditOutcome = result === "activated"
     ? "SUCCESS"
@@ -168,10 +182,12 @@ export async function activateAdminInviteAction(
         : result === "expired"
           ? "EXPIRED"
           : "USER_INACTIVE";
-  await writeAdminInviteActivationAttemptLog({
-    auditOutcome,
-    ...attemptMetadata,
-  });
+  if (auditOutcome !== "SUCCESS") {
+    await writeAdminInviteActivationAttemptLog({
+      auditOutcome,
+      ...attemptMetadata,
+    });
+  }
 
   if (result !== "activated") {
     return { status: "error", formError: getInviteActivationError(auditOutcome) };

@@ -1,5 +1,6 @@
 import { Prisma, VoucherTemplateStatus, VoucherType } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { runSerializableTransaction } from "@/lib/serializable-transaction";
 import { voucherTemplateLayoutSchema, voucherTemplateStoredLayoutSchema, type VoucherTemplateLayoutV1 } from "./voucher-template-layout";
 import {
@@ -175,21 +176,21 @@ export async function replaceVoucherTemplateMaster(id: string, master: Buffer, a
     try {
       await deleteVoucherTemplateAsset(template.masterStoragePath);
     } catch (cleanupError) {
-      console.warn("Úklid starého masteru šablony selhal po úspěšném přepnutí", { templateId: id, cleanupError });
+      await logSafeServerError("Úklid starého masteru šablony selhal po úspěšném přepnutí", cleanupError, { templateId: id });
     }
     try {
       await deleteVoucherTemplateAsset(template.previewStoragePath);
     } catch (cleanupError) {
-      console.warn("Úklid starého preview šablony selhal po úspěšném přepnutí", { templateId: id, cleanupError });
+      await logSafeServerError("Úklid starého preview šablony selhal po úspěšném přepnutí", cleanupError, { templateId: id });
     }
 
     return result;
   } catch (error) {
-    await deleteVoucherTemplateAsset(preparedMaster?.storagePath).catch((cleanupError) => {
-      console.error("Úklid nového masteru po neúspěšném přepnutí selhal", { templateId: id, cleanupError });
+    await deleteVoucherTemplateAsset(preparedMaster?.storagePath).catch(async (cleanupError) => {
+      await logSafeServerError("Úklid nového masteru po neúspěšném přepnutí selhal", cleanupError, { templateId: id });
     });
-    await deleteVoucherTemplateAsset(preparedPreview?.storagePath).catch((cleanupError) => {
-      console.error("Úklid nového preview po neúspěšném přepnutí selhal", { templateId: id, cleanupError });
+    await deleteVoucherTemplateAsset(preparedPreview?.storagePath).catch(async (cleanupError) => {
+      await logSafeServerError("Úklid nového preview po neúspěšném přepnutí selhal", cleanupError, { templateId: id });
     });
     throw error;
   }
@@ -324,7 +325,7 @@ export async function deleteVoucherTemplateDraft(id: string, actorUserId: string
     try {
       await deleteVoucherTemplateAsset(storagePath);
     } catch (cleanupError) {
-      console.warn("Úklid assetu smazané šablony selhal po úspěšném DB commitu", { id, storagePath, cleanupError });
+      await logSafeServerError("Úklid assetu smazané šablony selhal po úspěšném DB commitu", cleanupError, { templateId: id });
     }
   }
 }

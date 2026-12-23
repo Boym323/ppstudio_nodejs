@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { AdminRole, Prisma, VoucherTemplateStatus, VoucherType } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import { defaultVoucherTemplateLayout } from "./voucher-template-defaults";
 import { voucherTemplateLayoutSchema } from "./voucher-template-layout";
 import { preflightVoucherTemplateForPublish } from "./voucher-template-publish-preflight";
@@ -600,10 +601,7 @@ async function bootstrapOnce(dependencies: VoucherTemplateBootstrapDependencies)
 
     for (const storagePath of repairedPreviewsToCleanup) {
       await deleteAsset(storagePath).catch((cleanupError) => {
-        console.warn("Bootstrap cleanup starého preview selhal po úspěšném přepnutí", {
-          storagePath,
-          cleanupError,
-        });
+        console.warn("Bootstrap cleanup starého preview selhal po úspěšném přepnutí", getSafeErrorLogFields(cleanupError));
       });
     }
 
@@ -611,12 +609,12 @@ async function bootstrapOnce(dependencies: VoucherTemplateBootstrapDependencies)
   } catch (error) {
     for (const storagePath of stagedAssets) {
       await deleteAsset(storagePath).catch((cleanupError) => {
-        console.error("Bootstrap cleanup assetu selhal", { storagePath, cleanupError });
+        console.error("Bootstrap cleanup assetu selhal", getSafeErrorLogFields(cleanupError));
       });
     }
     for (const templateId of createdTemplateIds.reverse()) {
       await db.voucherTemplate.delete({ where: { id: templateId } }).catch((cleanupError) => {
-        console.error("Bootstrap cleanup DB šablony selhal", { templateId, cleanupError });
+        console.error("Bootstrap cleanup DB šablony selhal", getSafeErrorLogFields(cleanupError));
       });
     }
     throw error;

@@ -1,8 +1,9 @@
-import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
-import { createHash } from "node:crypto";
+import { AdminSecurityEventResult, AdminSecurityEventType, Prisma } from "@/generated/prisma/client";
 
-import { env } from "@/config/env";
 import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
+import { getTrustedRequestId } from "@/lib/http/request-id";
+import { logSafeServerError } from "@/lib/logging/server-error";
+import { alertLogSinkFailure } from "@/lib/logging/logging-alerts";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit } from "@/lib/security/atomic-rate-limit";
 
@@ -23,59 +24,48 @@ export type AdminInviteActivationAuditOutcome =
 const outcomeToLogMapping: Record<
   AdminInviteActivationAuditOutcome,
   {
-    outcome: BookingSubmissionOutcome;
-    failureCode: string;
-    failureReason: string;
+    result: AdminSecurityEventResult;
+    reasonCode: string;
   }
 > = {
   SUCCESS: {
-    outcome: BookingSubmissionOutcome.SUCCESS,
-    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}SUCCESS`,
-    failureReason: "Aktivace administrátorské pozvánky proběhla úspěšně.",
+    result: AdminSecurityEventResult.SUCCESS,
+    reasonCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}SUCCESS`,
   },
   INVALID: {
-    outcome: BookingSubmissionOutcome.FAILED,
-    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}INVALID`,
-    failureReason: "Administrátorská pozvánka není platná.",
+    result: AdminSecurityEventResult.FAILURE,
+    reasonCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}INVALID`,
   },
   ALREADY_USED: {
-    outcome: BookingSubmissionOutcome.FAILED,
-    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}ALREADY_USED`,
-    failureReason: "Administrátorská pozvánka už byla použitá nebo zneplatněná.",
+    result: AdminSecurityEventResult.FAILURE,
+    reasonCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}ALREADY_USED`,
   },
   EXPIRED: {
-    outcome: BookingSubmissionOutcome.FAILED,
-    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}EXPIRED`,
-    failureReason: "Administrátorská pozvánka vypršela.",
+    result: AdminSecurityEventResult.FAILURE,
+    reasonCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}EXPIRED`,
   },
   USER_INACTIVE: {
-    outcome: BookingSubmissionOutcome.FAILED,
-    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}USER_INACTIVE`,
-    failureReason: "Účet administrátorské pozvánky je deaktivovaný.",
+    result: AdminSecurityEventResult.FAILURE,
+    reasonCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}USER_INACTIVE`,
   },
   RATE_LIMITED: {
-    outcome: BookingSubmissionOutcome.BLOCKED,
-    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}RATE_LIMITED`,
-    failureReason: "Příliš mnoho pokusů o aktivaci administrátorské pozvánky v krátkém čase.",
+    result: AdminSecurityEventResult.BLOCKED,
+    reasonCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}RATE_LIMITED`,
   },
   FINGERPRINT_UNAVAILABLE: {
-    outcome: BookingSubmissionOutcome.BLOCKED,
-    failureCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}FINGERPRINT_UNAVAILABLE`,
-    failureReason: "Aktivace pozvánky byla odmítnuta, protože chybí důvěryhodná identita klienta pro rate limit.",
+    result: AdminSecurityEventResult.BLOCKED,
+    reasonCode: `${ADMIN_INVITE_ACTIVATION_FAILURE_CODE_PREFIX}FINGERPRINT_UNAVAILABLE`,
   },
 };
-
-function hashInviteActivationFingerprint(value: string) {
-  return createHash("sha256").update(`${env.ADMIN_SESSION_SECRET}:${value}`).digest("hex");
-}
 
 export function getAdminInviteActivationAttemptMetadata(requestHeaders: Headers) {
   const clientIp = getTrustedClientIp(requestHeaders);
   const userAgent = requestHeaders.get("user-agent")?.slice(0, 256) ?? undefined;
 
   return {
-    ipHash: clientIp ? hashInviteActivationFingerprint(clientIp) : undefined,
+    ipAddress: clientIp,
     userAgent,
+    requestId: getTrustedRequestId(requestHeaders),
   };
 }
 
@@ -83,35 +73,47 @@ export function isAdminInviteActivationRateLimited(ipAttempts: number) {
   return ipAttempts >= ADMIN_INVITE_ACTIVATION_MAX_ATTEMPTS_PER_IP;
 }
 
-export async function consumeAdminInviteActivationRateLimit(ipHash?: string) {
-  return consumeAtomicRateLimit({ scope: ADMIN_INVITE_ACTIVATION_IP_SCOPE, fingerprint: ipHash, limit: ADMIN_INVITE_ACTIVATION_MAX_ATTEMPTS_PER_IP, windowMs: ADMIN_INVITE_ACTIVATION_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
+export function consumeAdminInviteActivationRateLimit(ipAddress?: string) {
+  return consumeAtomicRateLimit({
+    scope: ADMIN_INVITE_ACTIVATION_IP_SCOPE,
+    sourceKey: ipAddress,
+    limit: ADMIN_INVITE_ACTIVATION_MAX_ATTEMPTS_PER_IP,
+    windowMs: ADMIN_INVITE_ACTIVATION_ATTEMPT_WINDOW_MS,
+    requireSourceKey: shouldRequireTrustedClientIp(),
+  });
 }
 
 export async function writeAdminInviteActivationAttemptLog({
   auditOutcome,
-  ipHash,
+  ipAddress,
   userAgent,
   metadata,
+  requestId,
 }: {
   auditOutcome: AdminInviteActivationAuditOutcome;
-  ipHash?: string;
+  ipAddress?: string;
   userAgent?: string;
   metadata?: Prisma.InputJsonValue;
+  requestId?: string;
 }) {
   const mapping = outcomeToLogMapping[auditOutcome];
 
   try {
-    await prisma.bookingSubmissionLog.create({
+    await prisma.adminSecurityEvent.create({
       data: {
-        outcome: mapping.outcome,
-        failureCode: mapping.failureCode,
-        failureReason: mapping.failureReason,
-        ipHash,
+        eventType: AdminSecurityEventType.ADMIN_INVITE_ACTIVATION,
+        result: mapping.result,
+        reasonCode: mapping.reasonCode,
+        requestId,
+        requestPath: "/admin/pozvanka/[token]",
+        requestMethod: "POST",
+        ipAddress,
         userAgent,
         metadata,
       },
     });
   } catch (error) {
-    console.error("Failed to write admin invite activation audit log", error);
+    await logSafeServerError("Failed to write admin invite activation security event", error);
+    await alertLogSinkFailure("ADMIN_INVITE_ACTIVATION");
   }
 }

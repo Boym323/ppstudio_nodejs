@@ -916,7 +916,10 @@ export async function createBookingWithEngine(
         }
       }
     } catch (error) {
-      console.error("Immediate booking email delivery failed after commit", error);
+      console.error("Immediate booking email delivery failed after commit", {
+        bookingId: transactionResult.bookingId,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
     }
   }
 
@@ -929,7 +932,10 @@ export async function createBookingWithEngine(
       sourceLabel: input.isManual ? input.source : "Web",
     });
   } catch (error) {
-    console.error("Booking notification failed after commit", error);
+    console.error("Booking notification failed after commit", {
+      bookingId: transactionResult.bookingId,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
   }
 
   return transactionResult;

@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { AdminRole, BookingStatus, VoucherType } from "@/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -348,7 +349,7 @@ export async function completeBookingVisitAction(
       return { status: "error", formError: error.message };
     }
 
-    console.error("Failed to register completion payment flow", error);
+    await logSafeServerError("Failed to register completion payment flow", error);
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",

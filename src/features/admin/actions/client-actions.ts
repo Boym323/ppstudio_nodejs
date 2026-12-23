@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import {
   BookingActorType,
   BookingStatus,
@@ -421,7 +422,7 @@ export async function updateClientContactAction(
       };
     }
 
-    console.error("Failed to update client contact", error);
+    await logSafeServerError("Failed to update client contact", error);
 
     return {
       status: "error",

@@ -1,11 +1,11 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 
-import { env } from "@/config/env";
 import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit, releaseAtomicRateLimitReservation } from "@/lib/security/atomic-rate-limit";
@@ -77,10 +77,6 @@ const publicBookingSchema = z.object({
     .or(z.literal("")),
 });
 
-function hashSubmissionFingerprint(value: string) {
-  return createHash("sha256").update(`${env.ADMIN_SESSION_SECRET}:${value}`).digest("hex");
-}
-
 function isBookingSchemaDriftError(error: unknown) {
   if (!(error instanceof Error)) {
     return false;
@@ -125,12 +121,13 @@ function getSubmissionMetadata(requestHeaders: Headers) {
   const userAgent = requestHeaders.get("user-agent")?.slice(0, 256) ?? undefined;
 
   return {
-    ipHash: clientIp ? hashSubmissionFingerprint(clientIp) : undefined,
+    ipAddress: clientIp,
     userAgent,
   };
 }
 
 async function writeSubmissionLog(
+  requestMetadata: ReturnType<typeof getSubmissionMetadata>,
   data: Prisma.BookingSubmissionLogUncheckedCreateInput & {
     outcome: BookingSubmissionOutcome;
     failureCode?: string;
@@ -140,10 +137,10 @@ async function writeSubmissionLog(
 ) {
   try {
     await prisma.bookingSubmissionLog.create({
-      data,
+      data: { ...data, ...requestMetadata },
     });
   } catch (error) {
-    console.error("Failed to write booking submission audit log", error);
+    await logSafeServerError("Failed to write booking submission audit log", error);
   }
 }
 
@@ -157,24 +154,24 @@ export async function createPublicBookingAction(
     cookieStore.get(BOOKING_ACQUISITION_COOKIE)?.value,
   );
   const submissionMetadata = getSubmissionMetadata(requestHeaders);
+  const rawEmail = readFormString(formData, "email");
   const parsed = publicBookingSchema.safeParse({
     serviceId: readFormString(formData, "serviceId"),
     slotId: readFormString(formData, "slotId"),
     startsAt: readFormString(formData, "startsAt"),
     fullName: readFormString(formData, "fullName"),
-    email: readFormString(formData, "email"),
+    email: rawEmail,
     phone: readFormString(formData, "phone"),
     clientNote: readFormString(formData, "clientNote"),
     voucherCode: readFormString(formData, "voucherCode"),
   });
-  const normalizedEmailForAudit = normalizeClientEmail(readFormString(formData, "email"));
-  const emailHash = normalizedEmailForAudit ? hashSubmissionFingerprint(normalizedEmailForAudit) : undefined;
+  const parsedEmail = publicBookingSchema.shape.email.safeParse(rawEmail);
+  const emailAddress = parsedEmail.success ? normalizeClientEmail(parsedEmail.data) : undefined;
 
-  const ipRateLimit = await consumeAtomicRateLimit({ scope: BOOKING_IP_RATE_LIMIT_SCOPE, fingerprint: submissionMetadata.ipHash, limit: MAX_ATTEMPTS_PER_IP, windowMs: BOOKING_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
+  const ipRateLimit = await consumeAtomicRateLimit({ scope: BOOKING_IP_RATE_LIMIT_SCOPE, sourceKey: submissionMetadata.ipAddress, limit: MAX_ATTEMPTS_PER_IP, windowMs: BOOKING_ATTEMPT_WINDOW_MS, requireSourceKey: shouldRequireTrustedClientIp() });
   if (ipRateLimit.failure === "fingerprint-unavailable") {
-    await writeSubmissionLog({
+    await writeSubmissionLog(submissionMetadata, {
       outcome: BookingSubmissionOutcome.BLOCKED,
-      userAgent: submissionMetadata.userAgent,
       failureCode: "RATE_LIMIT_FINGERPRINT_UNAVAILABLE",
       failureReason: "Veřejná rezervace byla odmítnuta, protože chybí důvěryhodná identita klienta pro rate limit.",
     });
@@ -185,18 +182,16 @@ export async function createPublicBookingAction(
       suggestedStep: 4,
     };
   }
-  const emailRateLimit = ipRateLimit.allowed
-    ? await consumeAtomicRateLimit({ scope: BOOKING_EMAIL_RATE_LIMIT_SCOPE, fingerprint: emailHash, limit: MAX_FAILED_ATTEMPTS_PER_EMAIL, windowMs: BOOKING_ATTEMPT_WINDOW_MS })
+  const emailRateLimit = ipRateLimit.allowed && emailAddress
+    ? await consumeAtomicRateLimit({ scope: BOOKING_EMAIL_RATE_LIMIT_SCOPE, sourceKey: emailAddress, limit: MAX_FAILED_ATTEMPTS_PER_EMAIL, windowMs: BOOKING_ATTEMPT_WINDOW_MS })
     : { allowed: false, attempts: 0 };
   const ipAttempts = ipRateLimit.attempts;
   const emailFailures = emailRateLimit.attempts;
 
   if (!ipRateLimit.allowed || !emailRateLimit.allowed) {
-    await writeSubmissionLog({
+    await writeSubmissionLog(submissionMetadata, {
       outcome: BookingSubmissionOutcome.BLOCKED,
-      ipHash: submissionMetadata.ipHash,
-      emailHash,
-      userAgent: submissionMetadata.userAgent,
+      emailAddress,
       failureCode: "RATE_LIMITED",
       failureReason: "Příliš mnoho pokusů v krátkém čase.",
       metadata: {
@@ -208,13 +203,13 @@ export async function createPublicBookingAction(
 
     const rateLimitSource = selectPublicBookingRateLimitNotificationSource({
       ipRateLimitAllowed: ipRateLimit.allowed,
-      ipHash: submissionMetadata.ipHash,
-      emailHash,
+      ipAddress: submissionMetadata.ipAddress,
+      emailAddress,
     });
 
-    if (rateLimitSource.sourceHash) {
+    if (rateLimitSource.sourceKey) {
       await sendOwnerPublicBookingRateLimitPushover({
-        sourceHash: rateLimitSource.sourceHash,
+        sourceKey: rateLimitSource.sourceKey,
         sourceKind: rateLimitSource.sourceKind,
         ipAttempts,
         emailFailures,
@@ -234,11 +229,9 @@ export async function createPublicBookingAction(
   if (!parsed.success) {
     const fieldErrors = parsed.error.flatten().fieldErrors;
 
-    await writeSubmissionLog({
+    await writeSubmissionLog(submissionMetadata, {
       outcome: BookingSubmissionOutcome.FAILED,
-      ipHash: submissionMetadata.ipHash,
-      emailHash,
-      userAgent: submissionMetadata.userAgent,
+      emailAddress,
       failureCode: "VALIDATION_ERROR",
       failureReason: "Formulář potřebuje doplnit nebo opravit.",
       metadata: {
@@ -294,11 +287,9 @@ export async function createPublicBookingAction(
       acquisition: acquisitionData,
     });
 
-    await writeSubmissionLog({
+    await writeSubmissionLog(submissionMetadata, {
       outcome: BookingSubmissionOutcome.SUCCESS,
-      ipHash: submissionMetadata.ipHash,
-      emailHash,
-      userAgent: submissionMetadata.userAgent,
+      emailAddress,
       bookingId: result.bookingId,
       serviceId: parsed.data.serviceId,
       slotId: parsed.data.slotId,
@@ -311,7 +302,7 @@ export async function createPublicBookingAction(
     try {
       await releaseAtomicRateLimitReservation(emailRateLimit.reservationId);
     } catch (error) {
-      console.error("Failed to release public booking email rate limit reservation after booking creation", error);
+      await logSafeServerError("Failed to release public booking email rate limit reservation after booking creation", error);
     }
 
     return {
@@ -322,11 +313,9 @@ export async function createPublicBookingAction(
     if (error instanceof PublicBookingError) {
       const publicFormError = getPublicFacingBookingErrorMessage(error);
 
-      await writeSubmissionLog({
+      await writeSubmissionLog(submissionMetadata, {
         outcome: BookingSubmissionOutcome.FAILED,
-        ipHash: submissionMetadata.ipHash,
-        emailHash,
-        userAgent: submissionMetadata.userAgent,
+        emailAddress,
         serviceId: parsed.success ? parsed.data.serviceId : undefined,
         slotId: parsed.success ? parsed.data.slotId : undefined,
         failureCode: error.code,
@@ -381,7 +370,7 @@ export async function createPublicBookingAction(
     }
 
     if (isBookingSchemaDriftError(error)) {
-      console.error("Public booking action failed due to schema drift", error);
+      await logSafeServerError("Public booking action failed due to schema drift", error);
 
       await sendOwnerSystemErrorPushover({
         title: "PP Studio - systemova chyba",
@@ -393,11 +382,9 @@ export async function createPublicBookingAction(
         error,
       });
 
-      await writeSubmissionLog({
+      await writeSubmissionLog(submissionMetadata, {
         outcome: BookingSubmissionOutcome.FAILED,
-        ipHash: submissionMetadata.ipHash,
-        emailHash,
-        userAgent: submissionMetadata.userAgent,
+        emailAddress,
         serviceId: parsed.success ? parsed.data.serviceId : undefined,
         slotId: parsed.success ? parsed.data.slotId : undefined,
         failureCode: "SCHEMA_MISMATCH",
@@ -416,22 +403,20 @@ export async function createPublicBookingAction(
       };
     }
 
-    console.error("Public booking action failed", error);
+    await logSafeServerError("Public booking action failed", error);
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",
       message: "Verejne vytvoreni rezervace skoncilo neocekavanou chybou.",
       context: {
-        contextId: submissionMetadata.ipHash ?? parsed.data.slotId,
+        contextId: parsed.data.slotId,
       },
       error,
     });
 
-    await writeSubmissionLog({
+    await writeSubmissionLog(submissionMetadata, {
       outcome: BookingSubmissionOutcome.FAILED,
-      ipHash: submissionMetadata.ipHash,
-      emailHash,
-      userAgent: submissionMetadata.userAgent,
+      emailAddress,
       serviceId: parsed.success ? parsed.data.serviceId : undefined,
       slotId: parsed.success ? parsed.data.slotId : undefined,
       failureCode: "UNEXPECTED_ERROR",

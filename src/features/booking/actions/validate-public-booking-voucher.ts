@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { headers } from "next/headers";
 
 import { validateVoucherForBookingInput } from "@/features/vouchers/lib/voucher-validation";
@@ -24,7 +25,7 @@ export async function validatePublicBookingVoucherAction(input: {
   const requestMetadata = getVoucherPublicVerificationMetadata(requestHeaders);
   const source = publicVoucherVerificationSources.publicBooking;
   const rateLimit = await consumeVoucherPublicVerificationRateLimit({
-    ...requestMetadata,
+    ipAddress: requestMetadata.ipAddress,
     source,
   });
 
@@ -71,7 +72,7 @@ export async function validatePublicBookingVoucherAction(input: {
     await releaseVoucherPublicVerificationReservation(rateLimit.reservationId);
     return toPublicBookingVoucherValidationSuccess(result);
   } catch (error) {
-    console.error("Public booking voucher validation failed", error);
+    await logSafeServerError("Public booking voucher validation failed", error);
 
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "UNKNOWN_ERROR",

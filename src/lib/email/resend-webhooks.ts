@@ -301,7 +301,9 @@ async function notifyDeliveryIssues(issues: DeliveryIssue[], notifyDeliveryIssue
       }
     } catch (error) {
       console.error("Resend delivery issue Pushover notification failed", {
-        emailLogId: issue.emailLogId, eventType: issue.eventType, error,
+        emailLogId: issue.emailLogId,
+        eventType: issue.eventType,
+        errorName: error instanceof Error ? error.name : "UnknownError",
       });
     }
   }

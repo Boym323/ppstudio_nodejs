@@ -56,7 +56,7 @@ test("onRequestError redacts access tokens from request paths and referer header
   }
 });
 
-test("onRequestError redacts voucher codes, query secrets, and email from errors", async () => {
+test("onRequestError omits error messages and never logs voucher codes, query secrets, or email", async () => {
   const originalConsoleError = console.error;
   const loggedArguments: unknown[][] = [];
   console.error = (...args: unknown[]) => loggedArguments.push(args);
@@ -72,8 +72,9 @@ test("onRequestError redacts voucher codes, query secrets, and email from errors
     assert.ok(!log.includes("PP-2026-ABCDEF"));
     assert.ok(!log.includes("secret"));
     assert.ok(!log.includes("user@example.com"));
-    assert.ok(log.includes("[voucher-redacted]"));
-    assert.ok(log.includes("[email-redacted]"));
+    assert.ok(log.includes("Interní chyba požadavku."));
+    assert.ok(!log.includes("[voucher-redacted]"));
+    assert.ok(!log.includes("[email-redacted]"));
   } finally {
     console.error = originalConsoleError;
   }

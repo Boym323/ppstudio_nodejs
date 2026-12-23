@@ -28,6 +28,14 @@ test("normalizeAdminLoginEmail trims and lowercases value", async () => {
 
   assert.equal(normalizeAdminLoginEmail("  ADMIN@Example.COM  "), "admin@example.com");
   assert.equal(normalizeAdminLoginEmail("   "), undefined);
+  assert.equal(normalizeAdminLoginEmail("x".repeat(255)), undefined);
+});
+
+test("metadata přihlášení uchovává normalizovaný e-mail přímo", async () => {
+  const { getAdminLoginAttemptMetadata, normalizeAdminLoginEmail } = await import("@/lib/auth/admin-login-rate-limit");
+  const emailAddress = normalizeAdminLoginEmail("  ADMIN@Example.COM  ");
+
+  assert.equal(getAdminLoginAttemptMetadata(new Headers(), emailAddress).emailAddress, "admin@example.com");
 });
 
 test("isAdminLoginRateLimited blocks when one limit is reached", async () => {

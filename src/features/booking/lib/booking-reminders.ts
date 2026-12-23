@@ -8,6 +8,7 @@ import {
 } from "@/generated/prisma/client";
 
 import { env } from "@/config/env";
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import { sendOwnerPushover } from "@/lib/notifications/pushover-core";
 import { prisma } from "@/lib/prisma";
 import { scrubSensitiveEmailPayload } from "@/lib/email/payload-security";
@@ -474,10 +475,7 @@ export async function enqueueBookingReminder24hJobs(
         visitedBookingIds.add(claimedBookingId);
       }
 
-      console.error("Booking reminder 24h enqueue failed", {
-        bookingId: claimedBookingId,
-        error,
-      });
+      console.error("Booking reminder 24h enqueue failed", { bookingId: claimedBookingId, ...getSafeErrorLogFields(error) });
 
       await sendOwnerPushover({
         type: "REMINDER_FAILED",

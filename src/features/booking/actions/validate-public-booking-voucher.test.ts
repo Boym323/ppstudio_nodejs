@@ -14,7 +14,7 @@ test("veřejné ověření voucheru nečte voucher bez důvěryhodné klientské
   });
   mock.module("@/features/vouchers/lib/voucher-public-verification-rate-limit", {
     namedExports: {
-      getVoucherPublicVerificationMetadata: () => ({ ipHash: undefined, userAgent: "synthetic-agent" }),
+      getVoucherPublicVerificationMetadata: () => ({ ipAddress: undefined, userAgent: "synthetic-agent" }),
       consumeVoucherPublicVerificationRateLimit: async () => ({ allowed: false, attempts: 0, failure: "fingerprint-unavailable" }),
       releaseVoucherPublicVerificationReservation: async () => {},
       publicVoucherVerificationSources: { publicBooking: "PUBLIC_BOOKING" },

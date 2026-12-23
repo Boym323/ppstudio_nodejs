@@ -1,8 +1,6 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
-
-import { AdminRole, BookingSubmissionOutcome } from "@/generated/prisma/browser";
+import { AdminRole, AdminSecurityEventResult, AdminSecurityEventType } from "@/generated/prisma/browser";
 
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/prisma";
@@ -51,15 +49,15 @@ export async function recoverAdminOwner({
       data: { revokedAt: new Date() },
     });
 
-    await tx.bookingSubmissionLog.create({
+    await tx.adminSecurityEvent.create({
       data: {
-        outcome: BookingSubmissionOutcome.SUCCESS,
-        failureCode: "ADMIN_RECOVERY_OWNER_RESTORED",
-        failureReason: "Offline recovery vytvořila nebo obnovila aktivního OWNERa.",
-        emailHash: createHash("sha256").update(normalizedEmail).digest("hex"),
+        eventType: AdminSecurityEventType.ADMIN_RECOVERY,
+        result: AdminSecurityEventResult.SUCCESS,
+        reasonCode: "ADMIN_RECOVERY_OWNER_RESTORED",
+        actorAdminUserId: user.id,
+        emailAddress: normalizedEmail,
         userAgent: "offline-admin-recovery-cli",
         metadata: {
-          adminUserId: user.id,
           source: "npm run admin:recover-owner",
         },
       },

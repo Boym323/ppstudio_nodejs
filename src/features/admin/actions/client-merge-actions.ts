@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { SignJWT, jwtVerify } from "jose";
 import { Prisma } from "@/generated/prisma/client";
 import { revalidatePath } from "next/cache";
@@ -113,7 +114,7 @@ export async function mergeClientProfilesAction(
     });
   } catch (error) {
     if (error instanceof ClientMergeError) return { status: "error", formError: error.message };
-    console.error("Failed to merge client profiles", error);
+    await logSafeServerError("Failed to merge client profiles", error);
     return { status: "error", formError: "Sloučení se nepodařilo bezpečně dokončit. Obnovte stránku a načtěte nový náhled." };
   }
 
@@ -125,7 +126,7 @@ export async function mergeClientProfilesAction(
     }
     for (const id of result.affectedEmailLogIds) revalidatePath(`/admin/email-logy/${id}`);
   } catch (error) {
-    console.error("Failed to refresh client pages after merge", error);
+    await logSafeServerError("Failed to refresh client pages after merge", error);
   }
   return {
     status: "success",

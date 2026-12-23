@@ -1,4 +1,5 @@
 import { AdminRole } from "@/generated/prisma/browser";
+import type { Prisma } from "@/generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -49,14 +50,6 @@ export async function authenticateAdmin(email: string, password: string) {
       return null;
     }
 
-    const updated = await prisma.adminUser.updateMany({
-      where: { id: dbUser.id, isActive: true, authVersion: dbUser.authVersion, passwordHash: dbUser.passwordHash },
-      data: {
-        lastLoginAt: new Date(),
-      },
-    });
-    if (updated.count !== 1) return null;
-
     return {
       id: dbUser.id,
       email: dbUser.email,
@@ -69,7 +62,10 @@ export async function authenticateAdmin(email: string, password: string) {
   return null;
 }
 
-export async function createSessionToken(payload: SessionPayload): Promise<string | null> {
+export async function createSessionToken(
+  payload: SessionPayload,
+  writeLoginAudit?: (tx: Prisma.TransactionClient) => Promise<void>,
+): Promise<string | null> {
   const user = await prisma.adminUser.findUnique({
     where: { id: payload.sub },
     select: { isActive: true, authVersion: true },
@@ -81,6 +77,11 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
   const nowEpochSeconds = Math.floor(Date.now() / 1000);
   const sessionStartedAt = payload.sessionStartedAt ?? nowEpochSeconds;
   const sessionId = randomUUID();
+  const token = await createSessionTokenInternal({ ...payload, authVersion: user.authVersion }, {
+    nowEpochSeconds,
+    sessionStartedAt,
+    sessionId,
+  });
   const created = await prisma.$transaction(async (tx) => {
     const currentUser = await tx.adminUser.findUnique({
       where: { id: payload.sub },
@@ -93,6 +94,14 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     ) {
       return false;
     }
+    if (writeLoginAudit) {
+      const updated = await tx.adminUser.updateMany({
+        where: { id: payload.sub, isActive: true, authVersion: currentUser.authVersion },
+        data: { lastLoginAt: new Date() },
+      });
+      if (updated.count !== 1) return false;
+      await writeLoginAudit(tx);
+    }
     await tx.adminSession.deleteMany({ where: { absoluteExpiresAt: { lte: new Date() } } });
     await tx.adminSession.create({
       data: {
@@ -104,13 +113,7 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     });
     return true;
   });
-  if (!created) return null;
-
-  return createSessionTokenInternal({ ...payload, authVersion: user.authVersion }, {
-    nowEpochSeconds,
-    sessionStartedAt,
-    sessionId,
-  });
+  return created ? token : null;
 }
 
 export async function verifySessionToken(token: string) {

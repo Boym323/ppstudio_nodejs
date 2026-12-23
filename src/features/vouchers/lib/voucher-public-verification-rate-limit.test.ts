@@ -82,18 +82,18 @@ test("zdroje veřejného ověření a rezervačního formuláře jsou oddělené
 
   const windowStart = new Date("2026-08-02T10:00:00.000Z");
   const publicPageWhere = getVoucherPublicVerificationAttemptWhere({
-    ipHash: "same-ip",
+    ipAddress: "same-ip",
     source: publicVoucherVerificationSources.publicPage,
     windowStart,
   });
   const publicBookingWhere = getVoucherPublicVerificationAttemptWhere({
-    ipHash: "same-ip",
+    ipAddress: "same-ip",
     source: publicVoucherVerificationSources.publicBooking,
     windowStart,
   });
 
   assert.deepEqual(publicPageWhere, {
-    ipHash: "same-ip",
+    ipAddress: "same-ip",
     createdAt: { gte: windowStart },
     failureCode: {
       equals: getVoucherPublicVerificationFailureCode(

@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { z } from "zod";
 
 import { type AdminArea } from "@/config/navigation";
@@ -77,7 +78,7 @@ async function mapPlannerError(
     };
   }
 
-  console.error("Planner action failed", error);
+  await logSafeServerError("Planner action failed", error);
 
   await sendOwnerSystemErrorPushover({
     title: "PP Studio - systemova chyba",

@@ -1,3 +1,4 @@
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import { cache } from "react";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
@@ -194,7 +195,7 @@ export async function persistSiteSettingsSnapshot(): Promise<SiteSettingsSnapsho
       return "written";
     });
   } catch (error) {
-    console.error("Failed to persist site settings snapshot", { error });
+    console.error("Failed to persist site settings snapshot", getSafeErrorLogFields(error));
     await unlink(temporaryPath).catch(() => undefined);
     return "failed";
   }
@@ -218,7 +219,7 @@ async function readSiteSettingsSnapshot(): Promise<SiteSettingsRecord | null> {
     const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
 
     if (code !== "ENOENT") {
-      console.error("Failed to read site settings snapshot", { error });
+      console.error("Failed to read site settings snapshot", getSafeErrorLogFields(error));
     }
 
     return null;
@@ -235,8 +236,7 @@ function notifySiteSettingsFallback(error: unknown) {
   lastFallbackAlertAt = now;
   console.error("Site settings database fallback activated", {
     event: "site_settings_database_fallback",
-    snapshotPath: siteSettingsSnapshotPath,
-    error,
+    ...getSafeErrorLogFields(error),
   });
   void sendOwnerSystemErrorPushover({
     title: "PP Studio - nastaveni z fallbacku",

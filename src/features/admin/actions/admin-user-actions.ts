@@ -23,6 +23,7 @@ import {
   updateAdminUserWithOwnerProtection,
 } from "@/features/admin/lib/admin-owner-protection";
 import { sendOwnerSystemErrorPushover } from "@/lib/notifications/pushover";
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { prisma } from "@/lib/prisma";
 import { runSerializableTransaction } from "@/lib/serializable-transaction";
 import { buildAuditChange } from "@/features/admin/lib/audit-change";
@@ -193,16 +194,13 @@ export async function saveAdminUserAccessAction(
     });
   } catch (error) {
     inviteSent = false;
-    console.error("Admin invite email failed", {
-      email: parsed.data.email,
-      error,
-    });
+    await logSafeServerError("Admin invite email failed", error, { adminUserId: createdUserId || undefined });
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",
       message: "Zalozeni admin pristupu probehlo, ale pozvankovy email se nepodarilo odeslat.",
       context: {
-        contextId: createdUserId || `admin-invite:${parsed.data.email}`,
+        contextId: createdUserId || "admin-invite",
         adminUserId: createdUserId || null,
       },
       error,
@@ -317,10 +315,7 @@ export async function resendAdminUserInviteAction(
       reason: "resend",
     });
   } catch (error) {
-    console.error("Admin invite resend email failed", {
-      email: user.email,
-      error,
-    });
+    await logSafeServerError("Admin invite resend email failed", error, { adminUserId: user.id });
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",

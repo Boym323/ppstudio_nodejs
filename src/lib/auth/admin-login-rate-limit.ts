@@ -1,59 +1,65 @@
-import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
-import { createHash } from "node:crypto";
+import { AdminSecurityEventResult, AdminSecurityEventType, Prisma } from "@/generated/prisma/client";
+import { z } from "zod";
 
-import { env } from "@/config/env";
 import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
+import { getTrustedRequestId } from "@/lib/http/request-id";
+import { logSafeServerError } from "@/lib/logging/server-error";
+import { alertLogSinkFailure } from "@/lib/logging/logging-alerts";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit, releaseAtomicRateLimitReservation } from "@/lib/security/atomic-rate-limit";
 
 const ADMIN_LOGIN_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 const ADMIN_LOGIN_MAX_ATTEMPTS_PER_IP = 20;
 const ADMIN_LOGIN_MAX_FAILED_ATTEMPTS_PER_EMAIL = 6;
+const ADMIN_LOGIN_MAX_ORIGIN_AUDITS_PER_WINDOW = 5;
 
 const ADMIN_LOGIN_FAILURE_CODE_PREFIX = "ADMIN_LOGIN_";
 const ADMIN_LOGIN_IP_SCOPE = "admin-login-ip";
 const ADMIN_LOGIN_EMAIL_SCOPE = "admin-login-email-failure";
+const ADMIN_LOGIN_ORIGIN_AUDIT_SCOPE = "admin-login-origin-audit";
 
-type AdminLoginOutcome = "SUCCESS" | "INVALID_PAYLOAD" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "FINGERPRINT_UNAVAILABLE";
+export const adminLoginEmailSchema = z.email().max(254);
+
+type AdminLoginOutcome = "SUCCESS" | "INVALID_PAYLOAD" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "FINGERPRINT_UNAVAILABLE" | "ORIGIN_REJECTED";
+export type AdminLoginAttemptMetadata = {
+  ipAddress?: string;
+  emailAddress?: string;
+  userAgent?: string;
+  requestId?: string;
+};
 
 const outcomeToLogMapping: Record<
   AdminLoginOutcome,
   {
-    outcome: BookingSubmissionOutcome;
-    failureCode: string;
-    failureReason: string;
+    result: AdminSecurityEventResult;
+    reasonCode: string;
   }
 > = {
   SUCCESS: {
-    outcome: BookingSubmissionOutcome.SUCCESS,
-    failureCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}SUCCESS`,
-    failureReason: "Přihlášení proběhlo úspěšně.",
+    result: AdminSecurityEventResult.SUCCESS,
+    reasonCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}SUCCESS`,
   },
   INVALID_PAYLOAD: {
-    outcome: BookingSubmissionOutcome.FAILED,
-    failureCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}INVALID_PAYLOAD`,
-    failureReason: "Login formulář neprošel validací.",
+    result: AdminSecurityEventResult.FAILURE,
+    reasonCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}INVALID_PAYLOAD`,
   },
   INVALID_CREDENTIALS: {
-    outcome: BookingSubmissionOutcome.FAILED,
-    failureCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}INVALID_CREDENTIALS`,
-    failureReason: "Neplatné přihlašovací údaje.",
+    result: AdminSecurityEventResult.FAILURE,
+    reasonCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}INVALID_CREDENTIALS`,
   },
   RATE_LIMITED: {
-    outcome: BookingSubmissionOutcome.BLOCKED,
-    failureCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}RATE_LIMITED`,
-    failureReason: "Příliš mnoho pokusů o přihlášení v krátkém čase.",
+    result: AdminSecurityEventResult.BLOCKED,
+    reasonCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}RATE_LIMITED`,
   },
   FINGERPRINT_UNAVAILABLE: {
-    outcome: BookingSubmissionOutcome.BLOCKED,
-    failureCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}FINGERPRINT_UNAVAILABLE`,
-    failureReason: "Přihlášení bylo odmítnuto, protože chybí důvěryhodná identita klienta pro rate limit.",
+    result: AdminSecurityEventResult.BLOCKED,
+    reasonCode: `${ADMIN_LOGIN_FAILURE_CODE_PREFIX}FINGERPRINT_UNAVAILABLE`,
+  },
+  ORIGIN_REJECTED: {
+    result: AdminSecurityEventResult.BLOCKED,
+    reasonCode: "ORIGIN_REJECTED",
   },
 };
-
-function hashLoginFingerprint(value: string) {
-  return createHash("sha256").update(`${env.ADMIN_SESSION_SECRET}:${value}`).digest("hex");
-}
 
 export function normalizeAdminLoginEmail(value: FormDataEntryValue | null) {
   if (typeof value !== "string") {
@@ -61,21 +67,22 @@ export function normalizeAdminLoginEmail(value: FormDataEntryValue | null) {
   }
 
   const normalized = value.trim().toLowerCase();
-  return normalized.length > 0 ? normalized : undefined;
+  const parsed = adminLoginEmailSchema.safeParse(normalized);
+  return parsed.success ? parsed.data : undefined;
 }
 
 export function extractClientIp(requestHeaders: Headers) {
   return getTrustedClientIp(requestHeaders);
 }
 
-export function getAdminLoginAttemptMetadata(requestHeaders: Headers, normalizedEmail?: string) {
+export function getAdminLoginAttemptMetadata(requestHeaders: Headers, normalizedEmail?: string): AdminLoginAttemptMetadata {
   const clientIp = extractClientIp(requestHeaders);
   const userAgent = requestHeaders.get("user-agent")?.slice(0, 256) ?? undefined;
-
   return {
-    ipHash: clientIp ? hashLoginFingerprint(clientIp) : undefined,
-    emailHash: normalizedEmail ? hashLoginFingerprint(normalizedEmail) : undefined,
+    ipAddress: clientIp,
+    emailAddress: normalizedEmail,
     userAgent,
+    requestId: getTrustedRequestId(requestHeaders),
   };
 }
 
@@ -92,44 +99,90 @@ export function isAdminLoginRateLimited({
   );
 }
 
-export async function consumeAdminLoginRateLimit({ ipHash, emailHash }: { ipHash?: string; emailHash?: string }) {
-  const ip = await consumeAtomicRateLimit({ scope: ADMIN_LOGIN_IP_SCOPE, fingerprint: ipHash, limit: ADMIN_LOGIN_MAX_ATTEMPTS_PER_IP, windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
+export async function consumeAdminLoginRateLimit({
+  ipAddress, emailAddress,
+}: Pick<AdminLoginAttemptMetadata, "ipAddress" | "emailAddress">) {
+  const ip = await consumeAtomicRateLimit({
+    scope: ADMIN_LOGIN_IP_SCOPE,
+    sourceKey: ipAddress,
+    limit: ADMIN_LOGIN_MAX_ATTEMPTS_PER_IP,
+    windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS,
+    requireSourceKey: shouldRequireTrustedClientIp(),
+  });
+  const ipAttempts = ip.attempts;
   if (ip.failure) return { allowed: false, ipAttempts: 0, emailFailures: 0, failure: ip.failure };
-  if (!ip.allowed) return { allowed: false, ipAttempts: ip.attempts, emailFailures: 0 };
-  const email = await consumeAtomicRateLimit({ scope: ADMIN_LOGIN_EMAIL_SCOPE, fingerprint: emailHash, limit: ADMIN_LOGIN_MAX_FAILED_ATTEMPTS_PER_EMAIL, windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS });
-  return { allowed: email.allowed, ipAttempts: ip.attempts, emailFailures: email.attempts, emailReservationId: email.reservationId };
+  if (!ip.allowed) return { allowed: false, ipAttempts, emailFailures: 0 };
+  const email = await consumeAtomicRateLimit({
+    scope: ADMIN_LOGIN_EMAIL_SCOPE,
+    sourceKey: emailAddress,
+    limit: ADMIN_LOGIN_MAX_FAILED_ATTEMPTS_PER_EMAIL,
+    windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS,
+  });
+  return { allowed: email.allowed, ipAttempts, emailFailures: email.attempts, emailReservationId: email.reservationId };
 }
 
 export const releaseAdminLoginEmailReservation = releaseAtomicRateLimitReservation;
 
+export class AdminLoginAuditWriteError extends Error {
+  constructor(cause?: unknown) {
+    super("Failed to write admin login security event", { cause });
+  }
+}
+
+export async function reportAdminLoginAuditFailure(error: unknown) {
+  await logSafeServerError("Failed to write admin login security event", error);
+  await alertLogSinkFailure("ADMIN_LOGIN");
+}
+
 export async function writeAdminLoginAttemptLog({
   loginOutcome,
-  ipHash,
-  emailHash,
+  ipAddress,
+  emailAddress,
   userAgent,
   metadata,
+  actorAdminUserId,
+  requestId,
 }: {
   loginOutcome: AdminLoginOutcome;
-  ipHash?: string;
-  emailHash?: string;
+  ipAddress?: string;
+  emailAddress?: string;
   userAgent?: string;
   metadata?: Prisma.InputJsonValue;
-}) {
+  actorAdminUserId?: string;
+  requestId?: string;
+}, tx?: Prisma.TransactionClient) {
   const mapping = outcomeToLogMapping[loginOutcome];
 
   try {
-    await prisma.bookingSubmissionLog.create({
+    if (loginOutcome === "ORIGIN_REJECTED") {
+      const auditLimit = await consumeAtomicRateLimit({
+        scope: ADMIN_LOGIN_ORIGIN_AUDIT_SCOPE,
+        sourceKey: "global",
+        limit: ADMIN_LOGIN_MAX_ORIGIN_AUDITS_PER_WINDOW,
+        windowMs: ADMIN_LOGIN_ATTEMPT_WINDOW_MS,
+      });
+      if (!auditLimit.allowed) return false;
+    }
+
+    await (tx ?? prisma).adminSecurityEvent.create({
       data: {
-        outcome: mapping.outcome,
-        failureCode: mapping.failureCode,
-        failureReason: mapping.failureReason,
-        ipHash,
-        emailHash,
+        eventType: AdminSecurityEventType.ADMIN_LOGIN,
+        result: mapping.result,
+        reasonCode: mapping.reasonCode,
+        emailAddress,
         userAgent,
         metadata,
+        actorAdminUserId,
+        requestId,
+        requestPath: "/api/auth/login",
+        requestMethod: "POST",
+        ipAddress,
       },
     });
+    return true;
   } catch (error) {
-    console.error("Failed to write admin login audit log", error);
+    if (tx) throw new AdminLoginAuditWriteError(error);
+    await reportAdminLoginAuditFailure(error);
+    return false;
   }
 }

@@ -1,4 +1,4 @@
-import { BookingSubmissionOutcome, EmailIncidentResolutionKind, EmailLogStatus, EmailLogType, Prisma } from "@/generated/prisma/client";
+import { AdminSecurityEventResult, AdminSecurityEventType, BookingSubmissionOutcome, EmailIncidentResolutionKind, EmailLogStatus, EmailLogType, Prisma } from "@/generated/prisma/client";
 
 import type { AdminArea } from "@/config/navigation";
 import { getAdminBookingHref } from "@/features/admin/lib/booking/booking-display";
@@ -272,7 +272,7 @@ export async function getAdminLogsData(input: {
   const safeView = normalizeAdminLogView(input.view, input.area);
   const severity = ["info", "success", "warning", "error"].includes(input.severity ?? "")
     ? input.severity as AdminLogSeverity : "all";
-  const source: AdminLogSource = ["email", "booking", "voucher", "service", "settings", "availability", "admin", "submission"].includes(input.source ?? "")
+  const source: AdminLogSource = ["email", "booking", "voucher", "service", "settings", "availability", "admin", "submission", "security"].includes(input.source ?? "")
     ? input.source as AdminLogSource : "all";
   const emailType = Object.values(EmailLogType).includes(input.emailType as EmailLogType)
     ? input.emailType as EmailLogType : "all";
@@ -291,7 +291,8 @@ export async function getAdminLogsData(input: {
   const settingsActive = isOwner && safeView === "events" && (source === "all" || source === "settings");
   const availabilityActive = safeView === "events" && (source === "all" || source === "availability");
   const adminAuditActive = isOwner && safeView === "system" && (source === "all" || source === "admin");
-  const submissionActive = (safeView === "system" || (isOwner && safeView === "attention")) && (source === "all" || source === "submission");
+  const submissionActive = isOwner && (safeView === "system" || safeView === "attention") && (source === "all" || source === "submission");
+  const securityActive = isOwner && safeView === "system" && (source === "all" || source === "security");
   const emailBaseWhere = buildEmailLogWhere(query, dateWhere, emailType);
   const emailWhere = withEmailLogScope(emailBaseWhere, safeView, severity, staleBefore);
   const attentionIncidentActive = emailActive && safeView === "attention" && (severity === "all" || severity === "error");
@@ -321,6 +322,21 @@ export async function getAdminLogsData(input: {
   const siteSettingsChangeWhere = severity === "all" || severity === "info" ? buildSiteSettingsChangeWhere(query, dateWhere) : { id: "__no_match__" };
   const adminUserAuditWhere = severity === "all" || severity === "info" ? buildAdminUserAuditWhere(query, dateWhere) : { id: "__no_match__" };
   const submissionBaseWhere = buildBookingSubmissionWhere(query, dateWhere);
+  const securityResultPresentation = {
+    [AdminSecurityEventResult.SUCCESS]: { label: "Úspěšné", severity: "success" },
+    [AdminSecurityEventResult.BLOCKED]: { label: "Zablokováno", severity: "warning" },
+    [AdminSecurityEventResult.FAILURE]: { label: "Neúspěšné", severity: "error" },
+  } as const;
+  const securityWhere: Prisma.AdminSecurityEventWhereInput = {
+    ...(dateWhere ? { createdAt: dateWhere } : {}),
+    ...(severity !== "all" ? { result: { in: Object.values(AdminSecurityEventResult)
+      .filter((result) => securityResultPresentation[result].severity === severity) } } : {}),
+    ...(query ? { OR: [
+      { reasonCode: { contains: query, mode: "insensitive" } },
+      { actorAdminUserId: { contains: query, mode: "insensitive" } },
+      { emailAddress: { contains: query, mode: "insensitive" } },
+    ] } : {}),
+  };
   const systemSubmissionWhere: Prisma.BookingSubmissionLogWhereInput = safeView === "system" && severity === "all"
     ? { AND: [submissionBaseWhere, { OR: [
       { outcome: { not: BookingSubmissionOutcome.SUCCESS } },
@@ -353,13 +369,14 @@ export async function getAdminLogsData(input: {
   ]) : null;
   // Pro E-maily a Technické načteme jen chronologický prefix potřebný
   // ke složení požadované stránky, nikoli všechny historické záznamy.
-  const [emailTotal, adminAuditTotal, submissionTotal] = await runAdminLogQueries([
+  const [emailTotal, adminAuditTotal, submissionTotal, securityTotal] = await runAdminLogQueries([
     () => safeView === "emails" && emailActive ? prisma.emailLog.count({ where: emailWhere }) : Promise.resolve(0),
     () => safeView === "system" && adminAuditActive ? prisma.adminUserAuditEvent.count({ where: adminUserAuditWhere }) : Promise.resolve(0),
     () => safeView === "system" && submissionActive ? prisma.bookingSubmissionLog.count({ where: submissionWhere }) : Promise.resolve(0),
+    () => securityActive ? prisma.adminSecurityEvent.count({ where: securityWhere }) : Promise.resolve(0),
   ]);
   const exactSimpleTotal = safeView === "emails" || safeView === "system"
-    ? emailTotal + adminAuditTotal + submissionTotal
+    ? emailTotal + adminAuditTotal + submissionTotal + securityTotal
     : null;
   const simpleMeta = exactSimpleTotal === null ? null : getAdminLogCandidatePlan(exactSimpleTotal, requestedPage);
   const simpleCandidateTake = safeView === "emails" ? adminLogPageSize : simpleMeta?.take;
@@ -433,7 +450,7 @@ export async function getAdminLogsData(input: {
     const logs = await prisma.emailLog.findMany({ where: emailWhere, ...(emailPageSkip ? { skip: emailPageSkip } : {}), ...(emailCandidateTake ? { take: emailCandidateTake } : {}), orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { booking: { select: { id: true, clientNameSnapshot: true, serviceNameSnapshot: true } }, client: { select: { fullName: true } }, resendRoot: { select: { incidentResolvedAt: true, incidentResolvedByEmailLogId: true, incidentResolutionKind: true } } } });
     return logs.map((log) => ({ representativeEmailLog: log, incidentRoot: log.resendRoot ?? log }));
   };
-  const [emails, bookingHistory, reschedules, vouchers, redemptions, voucherChanges, serviceChanges, servicePriceChanges, siteSettingsChanges, availabilityAudits, adminUserAudits, submissions] = await runAdminLogQueries([
+  const [emails, bookingHistory, reschedules, vouchers, redemptions, voucherChanges, serviceChanges, servicePriceChanges, siteSettingsChanges, availabilityAudits, adminUserAudits, submissions, securityEvents] = await runAdminLogQueries([
     () => loadEmails(),
     () => bookingHistoryCandidateIds.length > 0 ? prisma.bookingStatusHistory.findMany({ where: { id: { in: bookingHistoryCandidateIds } }, include: { booking: { select: { id: true, clientNameSnapshot: true, serviceNameSnapshot: true } }, actorUser: { select: { name: true } } } }) : Promise.resolve([]),
     () => bookingActive ? prisma.bookingRescheduleLog.findMany({ where: rescheduleWhere, ...(candidateTake ? { take: candidateTake } : {}), orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { booking: { select: { id: true, clientNameSnapshot: true, serviceNameSnapshot: true } }, changedByUser: { select: { name: true } } } }) : Promise.resolve([]),
@@ -445,8 +462,30 @@ export async function getAdminLogsData(input: {
     () => settingsActive ? prisma.siteSettingsChangeLog.findMany({ where: siteSettingsChangeWhere, ...(candidateTake ? { take: candidateTake } : {}), orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { actorUser: { select: { name: true } } } }) : Promise.resolve([]),
     () => availabilityActive ? prisma.availabilityAuditEvent.findMany({ where: availabilityWhere, ...(candidateTake ? { take: candidateTake } : {}), orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { actorUser: { select: { name: true } } } }) : Promise.resolve([]),
     () => adminAuditActive ? prisma.adminUserAuditEvent.findMany({ where: adminUserAuditWhere, ...(simpleCandidateTake ? { take: simpleCandidateTake } : {}), orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { targetUser: { select: { name: true } }, actorUser: { select: { name: true } } } }) : Promise.resolve([]),
-    () => submissionActive ? prisma.bookingSubmissionLog.findMany({ where: submissionWhere, ...(submissionCandidateTake ? { take: submissionCandidateTake } : {}), orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { booking: { select: { id: true, clientNameSnapshot: true, serviceNameSnapshot: true } }, client: { select: { fullName: true } } } }) : Promise.resolve([]),
+    () => submissionActive ? prisma.bookingSubmissionLog.findMany({
+      where: submissionWhere,
+      ...(submissionCandidateTake ? { take: submissionCandidateTake } : {}),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        createdAt: true,
+        outcome: true,
+        failureCode: true,
+        failureReason: true,
+        metadata: true,
+        ipAddress: isOwner && safeView === "system",
+        emailAddress: isOwner && safeView === "system",
+        booking: { select: { id: true, clientNameSnapshot: true, serviceNameSnapshot: true } },
+        client: { select: { fullName: true } },
+      },
+    }) : Promise.resolve([]),
+    () => securityActive ? prisma.adminSecurityEvent.findMany({ where: securityWhere, ...(simpleCandidateTake ? { take: simpleCandidateTake } : {}), orderBy: [{ createdAt: "desc" }, { id: "desc" }] }) : Promise.resolve([]),
   ]);
+  const securityActorIds = securityEvents.flatMap((entry) => entry.actorAdminUserId ? [entry.actorAdminUserId] : []);
+  const securityActors = securityActorIds.length > 0
+    ? await prisma.adminUser.findMany({ where: { id: { in: securityActorIds } }, select: { id: true, name: true } })
+    : [];
+  const securityActorNameById = new Map(securityActors.map((actor) => [actor.id, actor.name]));
   const categoryIds = serviceChanges.flatMap((entry) => [entry.before, entry.after]
     .map((value) => {
       if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -533,8 +572,48 @@ export async function getAdminLogsData(input: {
         : entry.outcome === BookingSubmissionOutcome.BLOCKED
           ? { label: "Zablokováno", severity: "warning" }
           : { label: "Neúspěšné", severity: presentation.needsAttention ? "error" : "warning" };
-      return { id: `submission:${entry.id}`, occurredAt: entry.createdAt.toISOString(), category: "system" as const, severity: presentation.severity, title: presentation.title, description, actorLabel: voucherCheck && entry.failureCode?.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_PAGE_`) ? getVoucherVerificationActorLabel(entry.metadata) : safeView === "system" ? null : "Systém", entityLabel: entry.booking ? `${entry.booking.clientNameSnapshot} • ${entry.booking.serviceNameSnapshot}` : entry.client?.fullName ?? context, entityHref: entry.booking ? bookingHref(entry.booking.id) : null, sourceType: "submission" as const, sourceId: entry.id, primaryAction: entry.booking ? "open" as const : null, systemResult, technicalCode: getVoucherVerificationTechnicalCode(entry.failureCode, entry.metadata) };
+      return {
+        id: `submission:${entry.id}`,
+        occurredAt: entry.createdAt.toISOString(),
+        category: "system" as const,
+        severity: presentation.severity,
+        title: presentation.title,
+        description,
+        actorLabel: voucherCheck && entry.failureCode?.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_PAGE_`)
+          ? getVoucherVerificationActorLabel(entry.metadata)
+          : safeView === "system" ? null : "Systém",
+        entityLabel: entry.booking ? `${entry.booking.clientNameSnapshot} • ${entry.booking.serviceNameSnapshot}` : entry.client?.fullName ?? context,
+        entityHref: entry.booking ? bookingHref(entry.booking.id) : null,
+        sourceType: "submission" as const,
+        sourceId: entry.id,
+        primaryAction: entry.booking ? "open" as const : null,
+        ipAddress: isOwner && safeView === "system" ? entry.ipAddress : undefined,
+        emailAddress: isOwner && safeView === "system" ? entry.emailAddress : undefined,
+        systemResult,
+        technicalCode: getVoucherVerificationTechnicalCode(entry.failureCode, entry.metadata),
+      };
     }),
+    ...securityEvents.map((entry) => ({
+      id: `security:${entry.id}`,
+      occurredAt: entry.createdAt.toISOString(),
+      category: "system" as const,
+      severity: securityResultPresentation[entry.result].severity,
+      title: entry.eventType === AdminSecurityEventType.ADMIN_LOGIN
+        ? "Přihlášení administrátora"
+        : entry.eventType === AdminSecurityEventType.ADMIN_INVITE_ACTIVATION
+          ? "Aktivace přístupu"
+          : "Obnova administrátora",
+      description: entry.reasonCode,
+      actorLabel: entry.actorAdminUserId ? securityActorNameById.get(entry.actorAdminUserId) ?? "Správce" : null,
+      entityLabel: "Administrace",
+      entityHref: null,
+      sourceType: "security" as const,
+      sourceId: entry.id,
+      ipAddress: entry.ipAddress,
+      emailAddress: entry.emailAddress,
+      primaryAction: null,
+      systemResult: securityResultPresentation[entry.result],
+    })),
   ];
   const visible = items.filter((item) => {
     if (safeView === "attention" && item.severity !== "error" && !(item.sourceType === "email" && item.severity === "warning")) return false;

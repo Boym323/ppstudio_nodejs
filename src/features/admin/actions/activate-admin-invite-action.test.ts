@@ -20,7 +20,7 @@ test("aktivace pozvánky se odmítne a audituje, pokud chybí důvěryhodná IP"
   });
   mock.module("@/features/admin/lib/admin-invite-activation-rate-limit", {
     namedExports: {
-      getAdminInviteActivationAttemptMetadata: () => ({ ipHash: undefined, userAgent: "synthetic-agent" }),
+      getAdminInviteActivationAttemptMetadata: () => ({ ipAddress: undefined, userAgent: "synthetic-agent" }),
       consumeAdminInviteActivationRateLimit: async () => ({ allowed: false, attempts: 0, failure: "fingerprint-unavailable" }),
       writeAdminInviteActivationAttemptLog: async ({ auditOutcome }: { auditOutcome: string }) => { auditOutcomes.push(auditOutcome); },
     },

@@ -1,3 +1,4 @@
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { connection } from "next/server";
 
 import { buildContactItems } from "@/content/public-site";
@@ -16,8 +17,8 @@ export async function ContactPage() {
   await connection();
   const [salonProfile, heroPhoto] = await Promise.all([
     getPublicSalonProfile(),
-    getPrimaryPublicContactPhoto().catch((error) => {
-      console.error("Failed to load contact photo", error);
+    getPrimaryPublicContactPhoto().catch(async (error) => {
+      await logSafeServerError("Failed to load contact photo", error);
       return null;
     }),
   ]);

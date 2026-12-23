@@ -1,6 +1,6 @@
 import "server-only";
 
-import { AdminRole, Prisma } from "@/generated/prisma/client";
+import { AdminRole, AdminSecurityEventResult, AdminSecurityEventType, Prisma } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 
@@ -203,6 +203,11 @@ export async function consumeAdminInviteToken(data: {
   tokenHash: string;
   passwordHash: string;
   now: Date;
+  securityAudit: {
+    ipAddress?: string;
+    requestId?: string;
+    userAgent?: string;
+  };
 }): Promise<ConsumeAdminInviteTokenResult> {
   return prisma.$transaction(async (tx) => {
     const tokenReferences = await tx.$queryRaw<Array<{ id: string; userId: string }>>(Prisma.sql`
@@ -294,6 +299,20 @@ export async function consumeAdminInviteToken(data: {
         AND "usedAt" IS NULL
         AND "revokedAt" IS NULL
     `);
+
+    await tx.adminSecurityEvent.create({
+      data: {
+        eventType: AdminSecurityEventType.ADMIN_INVITE_ACTIVATION,
+        result: AdminSecurityEventResult.SUCCESS,
+        reasonCode: "ADMIN_INVITE_ACTIVATION_SUCCESS",
+        actorAdminUserId: token.userId,
+        requestId: data.securityAudit.requestId,
+        requestPath: "/admin/pozvanka/[token]",
+        requestMethod: "POST",
+        ipAddress: data.securityAudit.ipAddress,
+        userAgent: data.securityAudit.userAgent,
+      },
+    });
 
     return "activated";
   });

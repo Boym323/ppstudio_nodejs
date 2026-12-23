@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { getAdminHomeHref } from "@/config/navigation";
 import {
   authenticateAdmin,
@@ -8,16 +9,20 @@ import {
   getSessionCookie,
 } from "@/lib/auth/session";
 import {
+  adminLoginEmailSchema,
+  AdminLoginAuditWriteError,
   getAdminLoginAttemptMetadata,
   consumeAdminLoginRateLimit,
   normalizeAdminLoginEmail,
   releaseAdminLoginEmailReservation,
+  reportAdminLoginAuditFailure,
   writeAdminLoginAttemptLog,
 } from "@/lib/auth/admin-login-rate-limit";
 import { buildAbsoluteUrl, isSameOriginAdminRequest } from "@/lib/http/request-origin";
+import { getOrCreateRequestId } from "@/lib/http/request-id";
 
 const loginSchema = z.object({
-  email: z.email(),
+  email: adminLoginEmailSchema,
   password: z.string().min(8),
   next: z.string().optional(),
 });
@@ -30,7 +35,8 @@ type AdminLoginRouteDependencies = {
   consumeAdminLoginRateLimit: typeof consumeAdminLoginRateLimit;
   releaseAdminLoginEmailReservation: typeof releaseAdminLoginEmailReservation;
   normalizeAdminLoginEmail: typeof normalizeAdminLoginEmail;
-  writeAdminLoginAttemptLog: typeof writeAdminLoginAttemptLog;
+  writeAdminLoginAttemptLog: (input: Parameters<typeof writeAdminLoginAttemptLog>[0], tx?: Prisma.TransactionClient) => Promise<boolean | void>;
+  reportAdminLoginAuditFailure?: typeof reportAdminLoginAuditFailure;
   buildAbsoluteUrl: typeof buildAbsoluteUrl;
   isSameOriginAdminRequest: typeof isSameOriginAdminRequest;
 };
@@ -44,6 +50,7 @@ const defaultAdminLoginRouteDependencies: AdminLoginRouteDependencies = {
   releaseAdminLoginEmailReservation,
   normalizeAdminLoginEmail,
   writeAdminLoginAttemptLog,
+  reportAdminLoginAuditFailure,
   buildAbsoluteUrl,
   isSameOriginAdminRequest,
 };
@@ -79,11 +86,22 @@ export function createAdminLoginRouteApi(
 ) {
   return {
     async POST(request: Request) {
+      const requestId = getOrCreateRequestId(request.headers);
+      const redirectTo = (path: string) => {
+        const response = NextResponse.redirect(dependencies.buildAbsoluteUrl(request, path), 303);
+        response.headers.set("x-request-id", requestId);
+        return response;
+      };
+
       if (!dependencies.isSameOriginAdminRequest(request)) {
-        return NextResponse.redirect(
-          dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=origin_check_failed"),
-          303,
-        );
+        const loginAttemptMetadata = dependencies.getAdminLoginAttemptMetadata(request.headers);
+        await dependencies.writeAdminLoginAttemptLog({
+          loginOutcome: "ORIGIN_REJECTED",
+          ipAddress: loginAttemptMetadata.ipAddress,
+          userAgent: loginAttemptMetadata.userAgent,
+          requestId,
+        });
+        return redirectTo("/admin/prihlaseni?error=origin_check_failed");
       }
 
       const formData = await request.formData();
@@ -94,8 +112,8 @@ export function createAdminLoginRouteApi(
       );
 
       const rateLimit = await dependencies.consumeAdminLoginRateLimit({
-        ipHash: loginAttemptMetadata.ipHash,
-        emailHash: loginAttemptMetadata.emailHash,
+        ipAddress: loginAttemptMetadata.ipAddress,
+        emailAddress: loginAttemptMetadata.emailAddress,
       });
       const { ipAttempts, emailFailures } = rateLimit;
 
@@ -103,30 +121,26 @@ export function createAdminLoginRouteApi(
         if (rateLimit.failure === "fingerprint-unavailable") {
           await dependencies.writeAdminLoginAttemptLog({
             loginOutcome: "FINGERPRINT_UNAVAILABLE",
-            ipHash: loginAttemptMetadata.ipHash,
-            emailHash: loginAttemptMetadata.emailHash,
+            ipAddress: loginAttemptMetadata.ipAddress,
+            emailAddress: loginAttemptMetadata.emailAddress,
             userAgent: loginAttemptMetadata.userAgent,
+            requestId,
           });
-          return NextResponse.redirect(
-            dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=rate_limit_unavailable"),
-            303,
-          );
+          return redirectTo("/admin/prihlaseni?error=rate_limit_unavailable");
         }
         await dependencies.writeAdminLoginAttemptLog({
           loginOutcome: "RATE_LIMITED",
-          ipHash: loginAttemptMetadata.ipHash,
-          emailHash: loginAttemptMetadata.emailHash,
+          ipAddress: loginAttemptMetadata.ipAddress,
+          emailAddress: loginAttemptMetadata.emailAddress,
           userAgent: loginAttemptMetadata.userAgent,
+          requestId,
           metadata: {
             ipAttempts,
             emailFailures,
           },
         });
 
-        return NextResponse.redirect(
-          dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=rate_limited"),
-          303,
-        );
+        return redirectTo("/admin/prihlaseni?error=rate_limited");
       }
 
       const result = loginSchema.safeParse({
@@ -138,15 +152,13 @@ export function createAdminLoginRouteApi(
       if (!result.success) {
         await dependencies.writeAdminLoginAttemptLog({
           loginOutcome: "INVALID_PAYLOAD",
-          ipHash: loginAttemptMetadata.ipHash,
-          emailHash: loginAttemptMetadata.emailHash,
+          ipAddress: loginAttemptMetadata.ipAddress,
+          emailAddress: loginAttemptMetadata.emailAddress,
           userAgent: loginAttemptMetadata.userAgent,
+          requestId,
         });
 
-        return NextResponse.redirect(
-          dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=invalid_payload"),
-          303,
-        );
+        return redirectTo("/admin/prihlaseni?error=invalid_payload");
       }
 
       const authenticatedUser = await dependencies.authenticateAdmin(
@@ -157,54 +169,54 @@ export function createAdminLoginRouteApi(
       if (!authenticatedUser) {
         await dependencies.writeAdminLoginAttemptLog({
           loginOutcome: "INVALID_CREDENTIALS",
-          ipHash: loginAttemptMetadata.ipHash,
-          emailHash: loginAttemptMetadata.emailHash,
+          ipAddress: loginAttemptMetadata.ipAddress,
+          emailAddress: loginAttemptMetadata.emailAddress,
           userAgent: loginAttemptMetadata.userAgent,
+          requestId,
         });
 
-        return NextResponse.redirect(
-          dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=invalid_credentials"),
-          303,
-        );
+        return redirectTo("/admin/prihlaseni?error=invalid_credentials");
       }
 
       await dependencies.releaseAdminLoginEmailReservation(rateLimit.emailReservationId);
 
-      const token = await dependencies.createSessionToken({
-        sub: authenticatedUser.id,
-        email: authenticatedUser.email,
-        name: authenticatedUser.name,
-        role: authenticatedUser.role,
-        authVersion: authenticatedUser.authVersion,
-      });
+      let token: string | null;
+      try {
+        token = await dependencies.createSessionToken({
+          sub: authenticatedUser.id,
+          email: authenticatedUser.email,
+          name: authenticatedUser.name,
+          role: authenticatedUser.role,
+          authVersion: authenticatedUser.authVersion,
+        }, async (tx) => {
+          const securityEventWritten = await dependencies.writeAdminLoginAttemptLog({
+            loginOutcome: "SUCCESS",
+            ipAddress: loginAttemptMetadata.ipAddress,
+            emailAddress: loginAttemptMetadata.emailAddress,
+            userAgent: loginAttemptMetadata.userAgent,
+            actorAdminUserId: authenticatedUser.id,
+            requestId,
+          }, tx);
+          if (securityEventWritten === false) throw new AdminLoginAuditWriteError();
+        });
+      } catch (error) {
+        if (!(error instanceof AdminLoginAuditWriteError)) throw error;
+        await dependencies.reportAdminLoginAuditFailure?.(error.cause ?? error);
+        return redirectTo("/admin/prihlaseni?error=temporarily_unavailable");
+      }
 
       if (!token) {
         await dependencies.writeAdminLoginAttemptLog({
           loginOutcome: "INVALID_CREDENTIALS",
-          ipHash: loginAttemptMetadata.ipHash,
-          emailHash: loginAttemptMetadata.emailHash,
+          ipAddress: loginAttemptMetadata.ipAddress,
+          emailAddress: loginAttemptMetadata.emailAddress,
           userAgent: loginAttemptMetadata.userAgent,
+          requestId,
         });
-        return NextResponse.redirect(
-          dependencies.buildAbsoluteUrl(request, "/admin/prihlaseni?error=invalid_credentials"),
-          303,
-        );
+        return redirectTo("/admin/prihlaseni?error=invalid_credentials");
       }
 
-      await dependencies.writeAdminLoginAttemptLog({
-        loginOutcome: "SUCCESS",
-        ipHash: loginAttemptMetadata.ipHash,
-        emailHash: loginAttemptMetadata.emailHash,
-        userAgent: loginAttemptMetadata.userAgent,
-      });
-
-      const response = NextResponse.redirect(
-        dependencies.buildAbsoluteUrl(
-          request,
-          result.data.next ?? getAdminHomeHref(authenticatedUser.role),
-        ),
-        303,
-      );
+      const response = redirectTo(result.data.next ?? getAdminHomeHref(authenticatedUser.role));
 
       const sessionCookie = dependencies.getSessionCookie();
       response.cookies.set(sessionCookie.name, token, {

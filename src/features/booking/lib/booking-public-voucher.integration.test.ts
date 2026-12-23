@@ -1,6 +1,6 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import test, { describe } from "node:test";
 
 import {
@@ -354,7 +354,7 @@ describe("public booking intended voucher", () => {
       const { prisma } = await loadModules();
       const slot = await createSlot(seed);
       const input = buildBookingInput(seed, slot);
-      const emailHash = createHash("sha256").update(`${process.env.ADMIN_SESSION_SECRET}:${input.email}`).digest("hex");
+      const emailAddress = input.email.trim().toLowerCase();
       const form = new FormData();
       for (const [key, value] of Object.entries(input)) {
         if (typeof value === "string") form.set(key, value);
@@ -369,10 +369,10 @@ describe("public booking intended voucher", () => {
         assert.equal(result.confirmation?.bookingId, bookings[0]?.id);
         assert.equal(releaseCalls, 1);
         assert.ok(errorLog.mock.calls.some((call) => call.arguments[1] === failure));
-        const logs = await prisma.bookingSubmissionLog.findMany({ where: { emailHash } });
+        const logs = await prisma.bookingSubmissionLog.findMany({ where: { emailAddress } });
         assert.deepEqual(logs.map((log) => log.outcome), ["SUCCESS"]);
         assert.equal(await prisma.emailLog.count({ where: { bookingId: bookings[0]!.id, type: EmailLogType.BOOKING_RECEIVED } }), 1);
-        const reservation = await prisma.rateLimitReservation.findFirstOrThrow({ where: { fingerprint: emailHash } });
+        const reservation = await prisma.rateLimitReservation.findFirstOrThrow({ where: { sourceKey: emailAddress } });
         assert.ok(reservation.expiresAt.getTime() > Date.now());
         assert.ok(reservation.expiresAt.getTime() <= Date.now() + 10 * 60 * 1000);
 
@@ -383,8 +383,8 @@ describe("public booking intended voucher", () => {
         errorLog.mock.restore();
         const bookings = await prisma.booking.findMany({ where: { serviceId: seed.serviceId }, select: { id: true } });
         seed.createdBookingIds.push(...bookings.map((booking) => booking.id));
-        await prisma.bookingSubmissionLog.deleteMany({ where: { emailHash } });
-        await prisma.rateLimitReservation.deleteMany({ where: { fingerprint: emailHash } });
+        await prisma.bookingSubmissionLog.deleteMany({ where: { emailAddress } });
+        await prisma.rateLimitReservation.deleteMany({ where: { sourceKey: emailAddress } });
       }
     });
   });

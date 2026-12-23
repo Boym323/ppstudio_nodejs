@@ -10,6 +10,7 @@ import {
 } from "@/features/vouchers/lib/voucher-format";
 import { getVoucherPragueDateBoundary } from "@/features/vouchers/lib/voucher-validity-date";
 import { prisma } from "@/lib/prisma";
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 
 export type VoucherListFilters = {
   query?: string;
@@ -269,10 +270,7 @@ async function loadVoucherEmailHistory(voucherId: string) {
       errorMessage: summarizeEmailError(log.errorMessage),
     }));
   } catch (error) {
-    console.error("Failed to load voucher email history", {
-      voucherId,
-      error,
-    });
+    console.error("Failed to load voucher email history", { voucherId, ...getSafeErrorLogFields(error) });
 
     return [];
   }

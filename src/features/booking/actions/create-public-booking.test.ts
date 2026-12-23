@@ -13,7 +13,7 @@ process.env.EMAIL_DELIVERY_MODE = "log";
 process.env.PUSHOVER_ENABLED = "false";
 
 test("chyba uvolnění limitu po vytvoření rezervace nezmění úspěch", async (t) => {
-  const logs: Array<{ outcome: string; bookingId?: string; failureCode?: string }> = [];
+  const logs: Array<{ outcome: string; bookingId?: string; failureCode?: string; emailAddress?: string }> = [];
   let fingerprintMissing = false;
   let bookingCreateCount = 0;
   const failure = new Error("syntetická chyba úklidu");
@@ -46,7 +46,10 @@ test("chyba uvolnění limitu po vytvoření rezervace nezmění úspěch", asyn
   assert.equal(result.status, "success");
   assert.deepEqual(result.confirmation, confirmation);
   assert.deepEqual(logs.map(({ outcome, bookingId }) => ({ outcome, bookingId })), [{ outcome: "SUCCESS", bookingId: "booking-test" }]);
-  assert.ok(errorLog.mock.calls.some((call) => call.arguments[1] === failure));
+  assert.equal(logs[0]?.emailAddress, "test@example.com");
+  assert.ok(errorLog.mock.calls.some((call) =>
+    call.arguments[0] === "Failed to release public booking email rate limit reservation after booking creation"
+    && (call.arguments[1] as { errorType?: string }).errorType === "Error"));
   fingerprintMissing = true;
   const rejected = await createPublicBookingAction({ status: "idle" }, form);
   assert.equal(rejected.status, "error");

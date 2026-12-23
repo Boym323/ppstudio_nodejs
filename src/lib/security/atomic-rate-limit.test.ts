@@ -15,13 +15,13 @@ test("rate limit odmítne citlivou operaci bez důvěryhodného fingerprintu", a
     scope: "synthetic-required-fingerprint",
     limit: 3,
     windowMs: 60_000,
-    requireFingerprint: true,
+    requireSourceKey: true,
   });
 
   assert.deepEqual(result, { allowed: false, attempts: 0, failure: "fingerprint-unavailable" });
   assert.equal(diagnostics.length, 1);
   assert.deepEqual(diagnostics[0], [
-    "Rate limit requires a trusted client fingerprint.",
+    "Rate limit requires a trusted source key.",
     { scope: "synthetic-required-fingerprint" },
   ]);
 });

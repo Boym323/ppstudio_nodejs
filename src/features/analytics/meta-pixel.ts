@@ -1,5 +1,6 @@
 "use client";
 
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import { isSafeAnalyticsContext } from "./tracking-boundary";
 
 declare global {
@@ -162,7 +163,7 @@ function trackMetaPixel(
     window.fbq(method, eventName);
   } catch (error) {
     if (process.env.NODE_ENV === "development") {
-      console.warn(`Meta Pixel ${method} event failed.`, error);
+      console.warn(`Meta Pixel ${method} event failed.`, getSafeErrorLogFields(error));
     }
   }
 }

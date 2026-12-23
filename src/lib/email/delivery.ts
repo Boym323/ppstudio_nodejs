@@ -924,7 +924,7 @@ export async function deliverEmailLog(
 
     console.error("Email delivery failed", {
       emailLogId,
-      error,
+      errorName: error instanceof Error ? error.name : "UnknownError",
     });
 
     return {

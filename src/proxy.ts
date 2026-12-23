@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { buildAbsoluteUrl } from "@/lib/http/request-origin";
 import {
@@ -27,20 +28,37 @@ async function resolveSessionClaims(request: NextRequest) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const requestId = randomUUID();
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-request-id", requestId);
+  const next = () => {
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set("x-request-id", requestId);
+    return response;
+  };
+  const redirect = (url: URL) => {
+    const response = NextResponse.redirect(url);
+    response.headers.set("x-request-id", requestId);
+    return response;
+  };
+
+  if (!pathname.startsWith("/admin")) {
+    return next();
+  }
 
   if (pathname === ADMIN_LOGIN_PATH) {
-    return NextResponse.next();
+    return next();
   }
 
   if (pathname.startsWith(ADMIN_INVITE_PATH_PREFIX)) {
-    return NextResponse.next();
+    return next();
   }
 
   const sessionClaims = await resolveSessionClaims(request);
 
   if (!sessionClaims) {
     const loginPath = `${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(pathname)}`;
-    const response = NextResponse.redirect(buildAbsoluteUrl(request, loginPath));
+    const response = redirect(buildAbsoluteUrl(request, loginPath));
     if (request.cookies.has(SESSION_COOKIE)) {
       response.cookies.delete(SESSION_COOKIE);
     }
@@ -50,7 +68,7 @@ export async function proxy(request: NextRequest) {
   const nowEpochSeconds = Math.floor(Date.now() / 1000);
   if (shouldRejectSessionForAbsoluteAge(sessionClaims, nowEpochSeconds)) {
     const loginPath = `${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(pathname)}`;
-    const response = NextResponse.redirect(buildAbsoluteUrl(request, loginPath));
+    const response = redirect(buildAbsoluteUrl(request, loginPath));
     response.cookies.delete(SESSION_COOKIE);
     return response;
   }
@@ -61,12 +79,12 @@ export async function proxy(request: NextRequest) {
     !Number.isInteger(sessionClaims.authVersion)
   ) {
     const loginPath = `${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(pathname)}`;
-    const response = NextResponse.redirect(buildAbsoluteUrl(request, loginPath));
+    const response = redirect(buildAbsoluteUrl(request, loginPath));
     response.cookies.delete(SESSION_COOKIE);
     return response;
   }
 
-  const response = NextResponse.next();
+  const response = next();
 
   if (!shouldRefreshSessionToken(sessionClaims, nowEpochSeconds)) {
     return response;
@@ -80,7 +98,7 @@ export async function proxy(request: NextRequest) {
     typeof sessionClaims.role !== "string"
   ) {
     const loginPath = `${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(pathname)}`;
-    const redirectResponse = NextResponse.redirect(buildAbsoluteUrl(request, loginPath));
+    const redirectResponse = redirect(buildAbsoluteUrl(request, loginPath));
     redirectResponse.cookies.delete(SESSION_COOKIE);
     return redirectResponse;
   }
@@ -93,7 +111,7 @@ export async function proxy(request: NextRequest) {
   }
   if (!refreshedToken) {
     const loginPath = `${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(pathname)}`;
-    const redirectResponse = NextResponse.redirect(buildAbsoluteUrl(request, loginPath));
+    const redirectResponse = redirect(buildAbsoluteUrl(request, loginPath));
     redirectResponse.cookies.delete(SESSION_COOKIE);
     return redirectResponse;
   }
@@ -105,5 +123,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.[^/]+$).*)"],
 };

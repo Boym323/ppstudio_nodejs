@@ -3,8 +3,10 @@ import { AdminRole, BookingStatus } from "@/generated/prisma/browser";
 import { env } from "@/config/env";
 import { formatBookingCalendarDate, formatBookingTimeRange } from "@/features/booking/lib/booking-format";
 import { prisma } from "@/lib/prisma";
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import {
   claimPushoverNotificationCooldown,
+  getBookingEmailCooldownKey,
   PUBLIC_BOOKING_RATE_LIMIT_COOLDOWN_MS,
   PUBLIC_BOOKING_RATE_LIMIT_NOTIFICATION_TYPE,
 } from "@/lib/notifications/pushover-cooldown";
@@ -210,7 +212,7 @@ export async function sendOwnerPushover(input: OwnerPushoverInput): Promise<void
       },
     }).catch(async (error: unknown) => {
       if (input.type === "SYSTEM_ERROR" && env.PUSHOVER_EMERGENCY_USER_KEY?.trim()) {
-        console.error("Pushover recipient lookup failed; using emergency recipient", { error });
+        console.error("Pushover recipient lookup failed; using emergency recipient", getSafeErrorLogFields(error));
         await dispatchOnce("emergency", env.PUSHOVER_EMERGENCY_USER_KEY.trim(), input);
         return [];
       }
@@ -233,7 +235,7 @@ export async function sendOwnerPushover(input: OwnerPushoverInput): Promise<void
           console.error("Owner Pushover notification failed", {
             type: input.type,
             context: input.context,
-            error: result.reason,
+            ...getSafeErrorLogFields(result.reason),
           });
         }
       });
@@ -241,8 +243,8 @@ export async function sendOwnerPushover(input: OwnerPushoverInput): Promise<void
   } catch (error) {
     console.error("Owner Pushover notification flow failed", {
       type: input.type,
-      context: input.context,
-      error,
+      ...input.context,
+      ...getSafeErrorLogFields(error),
     });
   }
 }
@@ -295,12 +297,12 @@ export async function sendDirectOwnerPushover(
     console.error("Direct owner Pushover notification failed", {
       userId,
       type: input.type,
-      error,
+      ...getSafeErrorLogFields(error),
     });
 
     return {
       status: "failed",
-      message: error instanceof Error ? error.message : "Pushover test selhal.",
+      message: "Odeslání Pushover testu se nepodařilo.",
     };
   }
 }
@@ -311,7 +313,7 @@ function buildAdminBookingUrl(bookingId: string) {
 
 export async function sendOwnerSystemErrorPushover(input: OwnerSystemErrorPushoverInput) {
   if (input.error !== undefined) {
-    console.error("Owner system error diagnostic", { context: input.context, error: input.error });
+    console.error("Owner system error diagnostic", { context: input.context, ...getSafeErrorLogFields(input.error) });
   }
   await sendOwnerPushover({
     type: "SYSTEM_ERROR",
@@ -324,7 +326,7 @@ export async function sendOwnerSystemErrorPushover(input: OwnerSystemErrorPushov
 }
 
 export function buildOwnerPublicBookingRateLimitPushover(input: {
-  sourceHash: string;
+  sourceKey: string;
   sourceKind: "ip" | "email";
   ipAttempts?: number;
   emailFailures?: number;
@@ -339,15 +341,13 @@ export function buildOwnerPublicBookingRateLimitPushover(input: {
     title: "PP Studio – rate limit rezervací",
     message: [
       "Veřejný rezervační formulář zablokoval zvýšený počet požadavků z jednoho zdroje.",
-      `Zdroj: ${input.sourceHash.slice(0, 12)}`,
+      input.sourceKind === "ip" ? "Zdroj: IP limit" : "Zdroj: e-mailový limit",
       `Ochrana: ${input.sourceKind === "ip" ? "IP rate limit" : "e-mail rate limit"}`,
       ...diagnostics,
       "Další stejné upozornění bude potlačeno 10 minut.",
     ].join("\n"),
     priority: 0,
     context: {
-      contextId: input.sourceHash,
-      sourceHash: input.sourceHash,
       sourceKind: input.sourceKind,
       ipAttempts: input.ipAttempts ?? null,
       emailFailures: input.emailFailures ?? null,
@@ -363,7 +363,7 @@ export type PublicBookingRateLimitPushoverDependencies = {
 
 export async function sendOwnerPublicBookingRateLimitPushover(
   input: {
-    sourceHash: string;
+    sourceKey: string;
     sourceKind: "ip" | "email";
     ipAttempts?: number;
     emailFailures?: number;
@@ -381,7 +381,7 @@ export async function sendOwnerPublicBookingRateLimitPushover(
     const claimCooldown = dependencies.claimCooldown ?? claimPushoverNotificationCooldown;
     const claimed = await claimCooldown({
       eventType: PUBLIC_BOOKING_RATE_LIMIT_NOTIFICATION_TYPE,
-      sourceHash: input.sourceHash,
+      sourceKey: input.sourceKind === "ip" ? "ip-rate-limit" : getBookingEmailCooldownKey(input.sourceKey),
       cooldownMs: PUBLIC_BOOKING_RATE_LIMIT_COOLDOWN_MS,
       now: input.now,
     });
@@ -393,10 +393,7 @@ export async function sendOwnerPublicBookingRateLimitPushover(
     const sendPushover = dependencies.sendPushover ?? sendOwnerPushover;
     await sendPushover(buildOwnerPublicBookingRateLimitPushover(input));
   } catch (error) {
-    console.error("Owner public booking rate-limit Pushover notification failed", {
-      sourceHash: input.sourceHash,
-      error,
-    });
+    console.error("Owner public booking rate-limit Pushover notification failed", getSafeErrorLogFields(error));
   }
 }
 
@@ -492,7 +489,7 @@ export async function sendOwnerBookingPushover(input: {
     console.error("Owner booking Pushover notification failed", {
       bookingId: input.bookingId,
       type: input.type,
-      error,
+      ...getSafeErrorLogFields(error),
     });
   }
 }

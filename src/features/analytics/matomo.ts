@@ -1,5 +1,6 @@
 "use client";
 
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import { isSafeAnalyticsContext } from "./tracking-boundary";
 
 export type MatomoEventValue = number | undefined;
@@ -262,7 +263,7 @@ export function ensureMatomoTrackingPath(path: string, options?: { trackPageView
     }
   } catch (error) {
     if (process.env.NODE_ENV === "development") {
-      console.warn("Matomo path bootstrap failed.", error);
+      console.warn("Matomo path bootstrap failed.", getSafeErrorLogFields(error));
     }
   }
 }
@@ -298,7 +299,7 @@ export function trackMatomoEvent(
     window._paq.push(eventPayload);
   } catch (error) {
     if (process.env.NODE_ENV === "development") {
-      console.warn("Matomo event failed.", error);
+      console.warn("Matomo event failed.", getSafeErrorLogFields(error));
     }
   }
 }

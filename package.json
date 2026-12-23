@@ -55,6 +55,7 @@
     "db:merge-duplicate-client": "node --conditions=react-server --import tsx scripts/merge-duplicate-client.ts",
     "db:backfill-media-library-v2": "tsx scripts/media-library-v2-backfill.ts",
     "db:cleanup-rate-limits": "tsx scripts/cleanup-rate-limit-reservations.ts",
+    "logs:retention:report": "tsx scripts/log-retention-report.ts",
     "admin:recover-owner": "tsx scripts/recover-admin-owner.ts",
     "db:clear-booking-data": "node scripts/clear-booking-data.mjs",
     "media:audit": "tsx scripts/media-audit.ts",

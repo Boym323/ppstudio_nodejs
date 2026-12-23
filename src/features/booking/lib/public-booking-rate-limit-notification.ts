@@ -1,16 +1,16 @@
 export function selectPublicBookingRateLimitNotificationSource({
   ipRateLimitAllowed,
-  ipHash,
-  emailHash,
+  ipAddress,
+  emailAddress,
 }: {
   ipRateLimitAllowed: boolean;
-  ipHash?: string;
-  emailHash?: string;
+  ipAddress?: string;
+  emailAddress?: string;
 }) {
   const limitedByIp = !ipRateLimitAllowed;
 
   return {
-    sourceHash: limitedByIp ? ipHash : emailHash,
+    sourceKey: limitedByIp ? ipAddress : emailAddress,
     sourceKind: limitedByIp ? ("ip" as const) : ("email" as const),
   };
 }

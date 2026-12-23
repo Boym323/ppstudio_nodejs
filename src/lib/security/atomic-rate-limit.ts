@@ -9,54 +9,53 @@ export type AtomicRateLimitResult = {
   failure?: "fingerprint-unavailable";
 };
 
-const fingerprintDiagnosticAt = new Map<string, number>();
-const FINGERPRINT_DIAGNOSTIC_INTERVAL_MS = 60_000;
+const sourceKeyDiagnosticAt = new Map<string, number>();
+const SOURCE_KEY_DIAGNOSTIC_INTERVAL_MS = 60_000;
 
-function logMissingFingerprint(scope: string, now: Date) {
-  const lastLoggedAt = fingerprintDiagnosticAt.get(scope) ?? 0;
-  if (now.getTime() - lastLoggedAt < FINGERPRINT_DIAGNOSTIC_INTERVAL_MS) return;
-  fingerprintDiagnosticAt.set(scope, now.getTime());
-  console.error("Rate limit requires a trusted client fingerprint.", { scope });
+function logMissingSourceKey(scope: string, now: Date) {
+  const lastLoggedAt = sourceKeyDiagnosticAt.get(scope) ?? 0;
+  if (now.getTime() - lastLoggedAt < SOURCE_KEY_DIAGNOSTIC_INTERVAL_MS) return;
+  sourceKeyDiagnosticAt.set(scope, now.getTime());
+  console.error("Rate limit requires a trusted source key.", { scope });
 }
 
 /**
- * Sliding-window gate. The advisory transaction lock serializes only one
- * `(scope, fingerprint)` bucket; count and reservation insert therefore form
- * one atomic operation even across Node processes.
+ * Sliding-window gate. The advisory transaction lock serializes one
+ * (scope, sourceKey) bucket across processes.
  */
 export async function consumeAtomicRateLimit({
   scope,
-  fingerprint,
+  sourceKey,
   limit,
   windowMs,
   now = new Date(),
-  requireFingerprint = false,
+  requireSourceKey = false,
 }: {
   scope: string;
-  fingerprint?: string;
+  sourceKey?: string;
   limit: number;
   windowMs: number;
   now?: Date;
-  requireFingerprint?: boolean;
+  requireSourceKey?: boolean;
 }): Promise<AtomicRateLimitResult> {
-  if (!fingerprint) {
-    if (requireFingerprint) {
-      logMissingFingerprint(scope, now);
+  if (!sourceKey) {
+    if (requireSourceKey) {
+      logMissingSourceKey(scope, now);
       return { allowed: false, attempts: 0, failure: "fingerprint-unavailable" };
     }
     return { allowed: true, attempts: 0 };
   }
 
   const expiresAt = new Date(now.getTime() + windowMs);
-  const lockKey = `${scope}:${fingerprint}`;
+  const lockKey = `${scope}:${sourceKey}`;
 
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
     await tx.rateLimitReservation.deleteMany({
-      where: { scope, fingerprint, expiresAt: { lte: now } },
+      where: { scope, sourceKey, expiresAt: { lte: now } },
     });
     const attempts = await tx.rateLimitReservation.count({
-      where: { scope, fingerprint, expiresAt: { gt: now } },
+      where: { scope, sourceKey, expiresAt: { gt: now } },
     });
 
     if (attempts >= limit) {
@@ -65,7 +64,7 @@ export async function consumeAtomicRateLimit({
 
     const reservationId = randomUUID();
     await tx.rateLimitReservation.create({
-      data: { id: reservationId, scope, fingerprint, expiresAt },
+      data: { id: reservationId, scope, sourceKey, expiresAt },
     });
     return { allowed: true, attempts: attempts + 1, reservationId };
   }, { maxWait: 10_000, timeout: 10_000 });

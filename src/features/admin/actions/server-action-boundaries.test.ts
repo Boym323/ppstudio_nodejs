@@ -154,7 +154,10 @@ test("Voucher Stock action boundary runtime převádí domain i neočekávané c
   assert.deepEqual(state, { status: "error", formError: "Položku se teď nepodařilo znehodnotit. Zkuste to prosím znovu." });
   assert.doesNotMatch(JSON.stringify(state), /secret database detail/);
   assert.equal(loggedErrors.length, 1);
-  assert.equal((loggedErrors[0] as [string, { error?: unknown }])[1].error, unexpectedError);
+  const loggedDetails = (loggedErrors[0] as [string, Record<string, unknown>])[1];
+  assert.equal(loggedDetails.errorType, "Error");
+  assert.equal("error" in loggedDetails, false);
+  assert.doesNotMatch(JSON.stringify(loggedDetails), /secret database detail/);
 
   session = { sub: "admin-test", role: "OWNER" };
   receiveImplementation = async () => {

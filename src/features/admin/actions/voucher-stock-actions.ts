@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { type AdminArea } from "@/config/navigation";
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import {
   getAdminVoucherActivationHref,
   getAdminVoucherStockBatchHref,
@@ -75,13 +76,7 @@ function domainErrorMessage(error: unknown) {
 }
 
 function logUnexpectedVoucherStockActionError(operation: string, formData: FormData, error: unknown) {
-  console.error("Voucher Stock admin action failed", {
-    operation,
-    batchId: readFormString(formData, "batchId") || undefined,
-    stockItemId: readFormString(formData, "stockItemId") || undefined,
-    area: readFormString(formData, "area") || undefined,
-    error,
-  });
+  console.error("Voucher Stock admin action failed", { operation, ...getSafeErrorLogFields(error) });
 }
 
 function voucherStockMutationErrorState(

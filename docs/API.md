@@ -113,7 +113,7 @@ Vstup:
 
 Odpověď:
 - validuje payload
-- aplikuje server-side rate limit nad hashovanou IP a hashovaným e-mailem
+- aplikuje server-side rate limit přímo nad IP adresou a normalizovaným e-mailem
 - po úspěchu nastaví admin session cookie
 - odpověď není JSON, ale redirect
 - redirecty:

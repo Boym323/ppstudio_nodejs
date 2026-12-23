@@ -22,7 +22,6 @@ import {
   formatDateKey,
   resolveWeekStart,
 } from "../../../src/features/admin/lib/admin-slots/time";
-import { getAdminLoginAttemptMetadata } from "../../../src/lib/auth/admin-login-rate-limit";
 import { hashPassword } from "../../../src/lib/auth/password";
 import { prisma } from "../../../src/lib/prisma";
 import { assertE2eDatabaseIdentity } from "./database-safety";
@@ -567,11 +566,15 @@ export async function createManagedBookingFixture(
   };
 }
 
+function buildAdminFixtureEmail(runId: string, role: AdminRole) {
+  return `${runId}-${role.toLowerCase()}@example.test`;
+}
+
 export async function createAdminFixture(runId: string, role: AdminRole = AdminRole.OWNER) {
   await assertE2eDatabaseIdentity();
 
   const password = `E2E-password-${runId}`;
-  const email = `${runId}-${role.toLowerCase()}@example.test`;
+  const email = buildAdminFixtureEmail(runId, role);
 
   await prisma.adminUser.create({
     data: {
@@ -960,23 +963,32 @@ export async function cleanupE2eData(runId: string) {
     });
   }
 
-  const adminEmailHashes = [AdminRole.OWNER, AdminRole.SALON]
-    .map((role) => getAdminLoginAttemptMetadata(
-      new Headers(),
-      `${runId}-${role.toLowerCase()}@example.test`,
-    ).emailHash)
-    .filter((hash): hash is string => Boolean(hash));
-  if (adminEmailHashes.length > 0) {
-    await prisma.bookingSubmissionLog.deleteMany({
-      where: { emailHash: { in: adminEmailHashes } },
-    });
-    await prisma.rateLimitReservation.deleteMany({
-      where: {
-        scope: "admin-login-email-failure",
-        fingerprint: { in: adminEmailHashes },
-      },
-    });
-  }
+  const adminUsers = await prisma.adminUser.findMany({
+    where: { email: { contains: runId } },
+    select: { id: true, email: true },
+  });
+  const adminEmailAddresses = [
+    buildAdminFixtureEmail(runId, AdminRole.OWNER),
+    buildAdminFixtureEmail(runId, AdminRole.SALON),
+    ...adminUsers.map((user) => user.email),
+  ].map((email) => email.toLowerCase());
+  await prisma.adminSecurityEvent.deleteMany({
+    where: {
+      OR: [
+        { emailAddress: { in: adminEmailAddresses } },
+        { actorAdminUserId: { in: adminUsers.map((user) => user.id) } },
+      ],
+    },
+  });
+  await prisma.bookingSubmissionLog.deleteMany({
+    where: { emailAddress: { in: adminEmailAddresses } },
+  });
+  await prisma.rateLimitReservation.deleteMany({
+    where: {
+      scope: "admin-login-email-failure",
+      sourceKey: { in: adminEmailAddresses },
+    },
+  });
 
   await prisma.booking.deleteMany({ where: { id: { in: bookingIds } } });
   const slotServiceCleanupFilters = [

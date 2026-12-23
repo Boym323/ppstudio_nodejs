@@ -1,7 +1,5 @@
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
-import { createHash } from "node:crypto";
-
-import { env } from "@/config/env";
 import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit, releaseAtomicRateLimitReservation } from "@/lib/security/atomic-rate-limit";
@@ -74,10 +72,6 @@ const validationReasonDescriptions: Record<VoucherValidationReasonCode, string> 
   STOCK_VOID: "Předtištěný voucher byl zneplatněn.",
 };
 
-function hashVoucherVerificationFingerprint(value: string) {
-  return createHash("sha256").update(`${env.ADMIN_SESSION_SECRET}:${value}`).digest("hex");
-}
-
 function extractClientIp(requestHeaders: Headers) {
   return getTrustedClientIp(requestHeaders);
 }
@@ -87,7 +81,7 @@ export function getVoucherPublicVerificationMetadata(requestHeaders: Headers) {
   const userAgent = requestHeaders.get("user-agent")?.slice(0, 256) ?? undefined;
 
   return {
-    ipHash: clientIp ? hashVoucherVerificationFingerprint(clientIp) : undefined,
+    ipAddress: clientIp,
     userAgent,
   };
 }
@@ -104,16 +98,16 @@ export function isVoucherPublicVerificationGuessingAttempt(auditOutcome: PublicV
 }
 
 export function getVoucherPublicVerificationAttemptWhere({
-  ipHash,
+  ipAddress,
   source,
   windowStart,
 }: {
-  ipHash: string;
+  ipAddress: string;
   source: PublicVoucherVerificationSource;
   windowStart: Date;
 }): Prisma.BookingSubmissionLogWhereInput {
   return {
-    ipHash,
+    ipAddress,
     createdAt: {
       gte: windowStart,
     },
@@ -127,8 +121,8 @@ export function isVoucherPublicVerificationRateLimited(ipAttempts: number) {
   return ipAttempts >= VOUCHER_VERIFICATION_MAX_ATTEMPTS_PER_IP;
 }
 
-export function consumeVoucherPublicVerificationRateLimit({ ipHash, source }: { ipHash?: string; source: PublicVoucherVerificationSource }) {
-  return consumeAtomicRateLimit({ scope: `public-voucher-verification-${source}`, fingerprint: ipHash, limit: VOUCHER_VERIFICATION_MAX_ATTEMPTS_PER_IP, windowMs: VOUCHER_VERIFICATION_ATTEMPT_WINDOW_MS, requireFingerprint: shouldRequireTrustedClientIp() });
+export function consumeVoucherPublicVerificationRateLimit({ ipAddress, source }: { ipAddress?: string; source: PublicVoucherVerificationSource }) {
+  return consumeAtomicRateLimit({ scope: `public-voucher-verification-${source}`, sourceKey: ipAddress, limit: VOUCHER_VERIFICATION_MAX_ATTEMPTS_PER_IP, windowMs: VOUCHER_VERIFICATION_ATTEMPT_WINDOW_MS, requireSourceKey: shouldRequireTrustedClientIp() });
 }
 
 export const releaseVoucherPublicVerificationReservation = releaseAtomicRateLimitReservation;
@@ -136,14 +130,14 @@ export const releaseVoucherPublicVerificationReservation = releaseAtomicRateLimi
 export async function writeVoucherPublicVerificationAttemptLog({
   auditOutcome,
   source,
-  ipHash,
+  ipAddress,
   userAgent,
   metadata,
   validationReason,
 }: {
   auditOutcome: PublicVoucherVerificationAuditOutcome;
   source: PublicVoucherVerificationSource;
-  ipHash?: string;
+  ipAddress?: string;
   userAgent?: string;
   metadata?: Prisma.InputJsonValue;
   validationReason?: VoucherValidationReasonCode;
@@ -158,7 +152,7 @@ export async function writeVoucherPublicVerificationAttemptLog({
         failureReason: auditOutcome === "NOT_FOUND_OR_INVALID" && validationReason
           ? validationReasonDescriptions[validationReason]
           : mapping.failureReason,
-        ipHash,
+        ipAddress,
         userAgent,
         metadata: auditOutcome === "NOT_FOUND_OR_INVALID" && validationReason
           ? { ...(metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : {}), validationReason }
@@ -166,6 +160,6 @@ export async function writeVoucherPublicVerificationAttemptLog({
       },
     });
   } catch (error) {
-    console.error("Failed to write public voucher verification audit log", error);
+    await logSafeServerError("Failed to write public voucher verification audit log", error);
   }
 }

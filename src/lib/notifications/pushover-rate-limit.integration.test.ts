@@ -12,16 +12,17 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5432/ppst
 const dbTest = process.env.RUN_DB_INTEGRATION_TESTS === "1" ? test : test.skip;
 
 dbTest("veřejný booking rate-limit posílá nejvýše jednu Pushover zprávu za zdroj a 10 minut", async () => {
-  const [{ prisma }, { sendOwnerPublicBookingRateLimitPushover }, { PUBLIC_BOOKING_RATE_LIMIT_NOTIFICATION_TYPE }] = await Promise.all([
+  const [{ prisma }, { sendOwnerPublicBookingRateLimitPushover }, { PUBLIC_BOOKING_RATE_LIMIT_NOTIFICATION_TYPE, getBookingEmailCooldownKey }] = await Promise.all([
     import("@/lib/prisma"),
     import("@/lib/notifications/pushover-core"),
     import("@/lib/notifications/pushover-cooldown"),
   ]);
   const runId = randomUUID();
-  const sourceHash = `test-ip-${runId}`;
-  const otherSourceHash = `test-ip-other-${runId}`;
-  const concurrentSourceHash = `test-ip-concurrent-${runId}`;
-  const emailSourceHash = `test-email-${runId}`;
+  const sourceKey = `test-ip-${runId}`;
+  const otherSourceKey = `test-ip-other-${runId}`;
+  const concurrentSourceKey = `test-ip-concurrent-${runId}`;
+  const emailSourceAddress = `test-${runId}@example.test`;
+  const emailCooldownKey = getBookingEmailCooldownKey(emailSourceAddress);
   const firstAt = new Date("2026-08-16T12:00:00.000Z");
   const sentInputs: Array<{ title: string; message: string; context?: Record<string, string | number | boolean | null> }> = [];
   const dependencies = {
@@ -35,7 +36,7 @@ dbTest("veřejný booking rate-limit posílá nejvýše jednu Pushover zprávu z
   async function blockedRequest(source: string, now: Date) {
     const log = await prisma.bookingSubmissionLog.create({
       data: {
-        ipHash: source,
+        ipAddress: source,
         outcome: BookingSubmissionOutcome.BLOCKED,
         failureCode: "RATE_LIMITED",
         failureReason: "Příliš mnoho pokusů v krátkém čase.",
@@ -46,7 +47,7 @@ dbTest("veřejný booking rate-limit posílá nejvýše jednu Pushover zprávu z
     logIds.push(log.id);
 
     await sendOwnerPublicBookingRateLimitPushover({
-      sourceHash: source,
+      sourceKey: source,
       sourceKind: "ip",
       ipAttempts: 8,
       emailFailures: 0,
@@ -56,59 +57,70 @@ dbTest("veřejný booking rate-limit posílá nejvýše jednu Pushover zprávu z
 
   try {
     // A: první blokace předá zprávu do Pushover dispatchu.
-    await blockedRequest(sourceHash, firstAt);
+    await blockedRequest(sourceKey, firstAt);
     assert.equal(sentInputs.length, 1);
-    assert.match(sentInputs[0].message, /Zdroj: test-ip-/);
+    assert.match(sentInputs[0].message, /Zdroj: IP limit/);
+    assert.doesNotMatch(JSON.stringify(sentInputs[0]), /test-ip-/);
 
     // B + F: opakování po 30 s se potlačí, ale auditní řádek vznikne.
-    await blockedRequest(sourceHash, new Date(firstAt.getTime() + 30_000));
+    await blockedRequest(sourceKey, new Date(firstAt.getTime() + 30_000));
     assert.equal(sentInputs.length, 1);
     assert.equal(await prisma.bookingSubmissionLog.count({ where: { id: { in: logIds } } }), 2);
 
-    // C: jiný hash má vlastní cooldown.
-    await blockedRequest(otherSourceHash, new Date(firstAt.getTime() + 30_000));
-    assert.equal(sentInputs.length, 2);
+    // C: IP alert cooldown does not persist or send the source address.
+    await blockedRequest(otherSourceKey, new Date(firstAt.getTime() + 30_000));
+    assert.equal(sentInputs.length, 1);
 
     // D: po uplynutí celých 10 minut lze zprávu poslat znovu.
-    await blockedRequest(sourceHash, new Date(firstAt.getTime() + 10 * 60_000 + 1));
-    assert.equal(sentInputs.length, 3);
+    await blockedRequest(sourceKey, new Date(firstAt.getTime() + 10 * 60_000 + 1));
+    assert.equal(sentInputs.length, 2);
 
     // E: advisory lock zajistí jediný claim i při souběžných requestech.
-    await Promise.all(Array.from({ length: 20 }, () => blockedRequest(concurrentSourceHash, firstAt)));
-    assert.equal(sentInputs.length, 4);
+    await Promise.all(Array.from({ length: 20 }, () => blockedRequest(concurrentSourceKey, firstAt)));
+    assert.equal(sentInputs.length, 2);
     assert.equal(
-      await prisma.bookingSubmissionLog.count({ where: { ipHash: concurrentSourceHash, failureCode: "RATE_LIMITED" } }),
+      await prisma.bookingSubmissionLog.count({ where: { ipAddress: concurrentSourceKey, failureCode: "RATE_LIMITED" } }),
       20,
     );
 
     // E: stejný e-mail z různých IP používá stejný e-mailový cooldown.
     const emailFromFirstIp = selectPublicBookingRateLimitNotificationSource({
       ipRateLimitAllowed: true,
-      ipHash: `test-ip-email-one-${runId}`,
-      emailHash: emailSourceHash,
+      ipAddress: `test-ip-email-one-${runId}`,
+      emailAddress: emailSourceAddress,
     });
     const emailFromSecondIp = selectPublicBookingRateLimitNotificationSource({
       ipRateLimitAllowed: true,
-      ipHash: `test-ip-email-two-${runId}`,
-      emailHash: emailSourceHash,
+      ipAddress: `test-ip-email-two-${runId}`,
+      emailAddress: emailSourceAddress,
     });
     await sendOwnerPublicBookingRateLimitPushover({
-      sourceHash: emailFromFirstIp.sourceHash!,
+      sourceKey: emailFromFirstIp.sourceKey!,
       sourceKind: emailFromFirstIp.sourceKind,
       now: firstAt,
     }, dependencies);
     await sendOwnerPublicBookingRateLimitPushover({
-      sourceHash: emailFromSecondIp.sourceHash!,
+      sourceKey: emailFromSecondIp.sourceKey!,
       sourceKind: emailFromSecondIp.sourceKind,
       now: new Date(firstAt.getTime() + 30_000),
     }, dependencies);
-    assert.equal(sentInputs.length, 5);
+    assert.equal(sentInputs.length, 3);
+    assert.match(emailCooldownKey, /^[a-f0-9]{64}$/);
+    const emailCooldowns = await prisma.pushoverNotificationCooldown.findMany({
+      where: {
+        eventType: PUBLIC_BOOKING_RATE_LIMIT_NOTIFICATION_TYPE,
+        sourceKey: { in: [emailCooldownKey, emailSourceAddress] },
+      },
+      select: { sourceKey: true },
+    });
+    assert.deepEqual(emailCooldowns, [{ sourceKey: emailCooldownKey }]);
+    assert.doesNotMatch(JSON.stringify(sentInputs.at(-1)), /@example\.test/);
   } finally {
     await prisma.bookingSubmissionLog.deleteMany({ where: { id: { in: logIds } } });
     await prisma.pushoverNotificationCooldown.deleteMany({
       where: {
         eventType: PUBLIC_BOOKING_RATE_LIMIT_NOTIFICATION_TYPE,
-        sourceHash: { in: [sourceHash, otherSourceHash, concurrentSourceHash, emailSourceHash] },
+        sourceKey: { in: ["ip-rate-limit", emailCooldownKey, emailSourceAddress] },
       },
     });
   }

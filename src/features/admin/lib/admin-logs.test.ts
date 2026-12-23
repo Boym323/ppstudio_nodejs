@@ -311,7 +311,7 @@ test("read-model používá bounded kandidáty a databázovou voucher deduplikac
   const source = await readFile(new URL("./data/email-logs.ts", import.meta.url), "utf8");
   for (const whereName of ["emailWhere", "bookingHistoryWhere", "rescheduleWhere", "voucherWhere", "voucherChangeWhere", "serviceChangeWhere", "servicePriceChangeWhere", "siteSettingsChangeWhere", "availabilityWhere", "adminUserAuditWhere", "submissionWhere"]) {
     if (whereName === "bookingHistoryWhere") continue;
-    assert.ok(source.includes(`findMany({ where: ${whereName}`));
+    assert.match(source, new RegExp(`findMany\\(\\{\\s*where:\\s*${whereName}\\b`));
   }
   assert.ok(source.includes("findMany({ where: redemptionWhere"));
   assert.ok(source.includes("countDeduplicatedBookingHistory({ query, dateFrom, dateTo, severity })"));

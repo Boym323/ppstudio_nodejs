@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { BookingSource, BookingStatus, } from "@/generated/prisma/client";
 
 import { z } from "zod";
@@ -222,7 +223,7 @@ export async function createManualBookingAction(
       });
       revalidateManualBookingPaths(result.bookingId, booking?.clientId);
     } catch (error) {
-      console.error("Failed to refresh manual booking after commit", error);
+      await logSafeServerError("Failed to refresh manual booking after commit", error);
     }
 
     return {
@@ -272,7 +273,7 @@ export async function createManualBookingAction(
       };
     }
 
-    console.error("Failed to create manual booking", error);
+    await logSafeServerError("Failed to create manual booking", error);
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",

@@ -28,6 +28,7 @@ const sourceLabels: Record<AdminLogItem["sourceType"], string> = {
   email: "E-mail",
   admin: "Přístupy",
   submission: "Systém",
+  security: "Bezpečnost",
 };
 const severityClasses = {
   info: "border-sky-300/25 bg-sky-400/10 text-sky-100",
@@ -87,10 +88,10 @@ function Action({ item }: { item: AdminLogItem }) {
 function FilterFields({ data, dates = true }: { data: AdminLogsData; dates?: boolean }) {
   const controlClass = "min-h-11 rounded-xl border border-white/10 bg-black/25 px-3 text-sm text-white";
   return <>
-    <select name="severity" aria-label="Závažnost" defaultValue={data.filters.severity} className={controlClass}><option value="all">{data.view === "system" ? "Běžný přehled" : "Všechny stavy"}</option><option value="info">Informace</option><option value="success">{data.view === "system" ? "Úspěšné rezervace" : "V pořádku"}</option><option value="warning">Varování</option><option value="error">Chyba</option></select>
+    <select name="severity" aria-label="Závažnost" defaultValue={data.filters.severity} className={controlClass}><option value="all">{data.view === "system" ? "Běžný přehled" : "Všechny stavy"}</option><option value="info">Informace</option><option value="success">{data.view === "system" ? "Úspěšné" : "V pořádku"}</option><option value="warning">Varování</option><option value="error">Chyba</option></select>
     {data.view === "attention" ? <input type="hidden" name="source" value={data.filters.source} /> : null}
     {data.view === "events" ? <select name="source" aria-label="Zdroj" defaultValue={data.filters.source} className={controlClass}><option value="all">Všechny zdroje</option><option value="booking">Rezervace</option><option value="voucher">Voucher</option><option value="service">Služby</option>{data.area === "owner" ? <option value="settings">Nastavení</option> : null}<option value="availability">Dostupnost</option></select> : null}
-    {data.view === "system" ? <select name="source" aria-label="Zdroj" defaultValue={data.filters.source} className={controlClass}><option value="all">Všechny zdroje</option><option value="admin">Admin účty</option><option value="submission">Systémové zápisy</option></select> : null}
+    {data.view === "system" ? <select name="source" aria-label="Zdroj" defaultValue={data.filters.source} className={controlClass}><option value="all">Všechny zdroje</option><option value="admin">Admin účty</option><option value="security">Bezpečnostní události</option><option value="submission">Systémové zápisy</option></select> : null}
     {data.view === "emails" ? <select name="emailType" aria-label="Typ e-mailu" defaultValue={data.filters.emailType} className={controlClass}><option value="all">Všechny typy</option><option value="BOOKING_CREATED">Notifikace nové rezervace</option><option value="BOOKING_RECEIVED">Přijetí rezervace</option><option value="BOOKING_CONFIRMED">Potvrzení rezervace</option><option value="BOOKING_CANCELLED">Zrušení rezervace</option><option value="BOOKING_RESCHEDULED">Přesun rezervace</option><option value="BOOKING_REMINDER">Připomínka termínu</option><option value="VOUCHER_SENT">Voucher</option><option value="GENERIC">Ostatní</option></select> : null}
     {dates ? <><input type="date" name="dateFrom" defaultValue={data.filters.dateFrom} aria-label="Od" className={`${controlClass} [color-scheme:dark]`} />
     <input type="date" name="dateTo" defaultValue={data.filters.dateTo} aria-label="Do" className={`${controlClass} [color-scheme:dark]`} /></> : null}
@@ -232,6 +233,8 @@ function TechnicalLogDetails({ item }: { item: AdminLogItem }) {
     <LogDescription item={item} view="system" />
     {item.actorLabel ? <p className="mt-1 break-words text-xs text-white/60">Provedl: {item.actorLabel}</p> : null}
     {item.technicalCode ? <p className="mt-2 text-xs leading-5 text-white/50">Kód události: <code className="[overflow-wrap:anywhere] text-white/65">{item.technicalCode}</code></p> : null}
+    {item.ipAddress ? <p className="mt-2 text-xs text-white/55">IP adresa: <code className="text-white/70">{item.ipAddress}</code></p> : null}
+    {item.emailAddress ? <p className="mt-2 break-all text-xs text-white/55">E-mail: <code className="text-white/70">{item.emailAddress}</code></p> : null}
   </>;
 }
 
@@ -365,7 +368,7 @@ export function AdminLogsPage({ data }: { data: AdminLogsData }) {
       <LogsToolbar key={`${data.view}:${buildAdminLogsSearchParams(data.view, data.filters)}`} data={data} />
       <section aria-label={currentView.label} className="min-w-0 space-y-3">
         <p className="text-xs tabular-nums text-white/60">{formatLogRecordCount(data.total)} · od nejnovějších{filtered ? " · filtrováno" : ""}</p>
-        {data.view === "system" && data.filters.severity === "all" ? <p className="text-xs leading-5 text-white/60">Úspěšná zpracování rezervačního formuláře jsou skrytá. <Link href={hrefWith(data, { severity: "success", source: data.filters.source === "admin" ? undefined : data.filters.source, page: undefined })} className="text-[var(--color-accent-soft)] underline underline-offset-4">Zobrazit úspěšné rezervace</Link></p> : null}
+        {data.view === "system" && data.filters.severity === "all" && (data.filters.source === "all" || data.filters.source === "submission") ? <p className="text-xs leading-5 text-white/60">Úspěšná zpracování rezervačního formuláře jsou skrytá. <Link href={hrefWith(data, { severity: "success", source: "submission", page: undefined })} className="text-[var(--color-accent-soft)] underline underline-offset-4">Zobrazit úspěšné rezervace</Link></p> : null}
         {data.items.length ? data.view === "attention" ? <div className="overflow-hidden rounded-xl border border-white/8">{data.items.map((item) => <LogCard key={item.id} item={item} view={data.view} />)}</div> : data.view === "events" ? <HistoryList items={data.items} /> : <LogTable data={data} /> : <div className={`rounded-xl px-4 py-7 text-sm ${data.view === "attention" && !filtered ? "bg-emerald-400/[.04] text-emerald-100" : "bg-white/[.025] text-white/75"}`}><p>{empty}</p>{filtered ? <Link href={`?view=${data.view}`} className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4">Vymazat filtry</Link> : null}</div>}
       </section>
       {data.pageCount > 1 ? (

@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
 import { isSameOriginAdminRequest } from "@/lib/http/request-origin";
 import { sendOwnerSystemErrorPushover } from "@/lib/notifications/pushover";
+import { logSafeServerError } from "@/lib/logging/server-error";
 
 const resendInviteSchema = z.object({
   userId: z.string().trim().min(1).max(64),
@@ -89,11 +90,7 @@ export async function POST(request: Request) {
       message: "Pozvanka byla znovu odeslana. Zkontrolujte i slozku spam nebo hromadne.",
     });
   } catch (error) {
-    console.error("Admin invite resend API failed", {
-      userId: user.id,
-      email: user.email,
-      error,
-    });
+    await logSafeServerError("Admin invite resend API failed", error, { adminUserId: user.id });
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",

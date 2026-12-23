@@ -3,7 +3,7 @@ import type { EmailLogType } from "@/generated/prisma/client";
 
 export type AdminLogView = "attention" | "events" | "emails" | "system";
 export type AdminLogSeverity = "info" | "success" | "warning" | "error";
-export type AdminLogSource = "all" | "email" | "booking" | "voucher" | "service" | "settings" | "availability" | "admin" | "submission";
+export type AdminLogSource = "all" | "email" | "booking" | "voucher" | "service" | "settings" | "availability" | "admin" | "submission" | "security";
 
 export type AdminLogItem = {
   id: string;
@@ -15,7 +15,7 @@ export type AdminLogItem = {
   actorLabel: string | null;
   entityLabel: string | null;
   entityHref: string | null;
-  sourceType: "email" | "booking" | "voucher" | "service" | "settings" | "availability" | "admin" | "submission";
+  sourceType: "email" | "booking" | "voucher" | "service" | "settings" | "availability" | "admin" | "submission" | "security";
   sourceId: string;
   primaryAction: "retry" | "release" | "detail" | "open" | null;
   emailLogId?: string;
@@ -23,6 +23,8 @@ export type AdminLogItem = {
   trackingState?: string;
   emailBadge?: { label: string; severity: AdminLogSeverity; detail: string | null };
   systemResult?: { label: string; severity: AdminLogSeverity };
+  ipAddress?: string | null;
+  emailAddress?: string | null;
   technicalCode?: string | null;
 };
 

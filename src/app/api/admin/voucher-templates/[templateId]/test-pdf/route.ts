@@ -9,6 +9,7 @@ import { VOUCHER_TEMPLATE_PUBLISH_SERVICE_NAMES, VOUCHER_TEMPLATE_TEST_DATA } fr
 import { requireVoucherTemplateById, resolveVoucherTemplate } from "@/features/vouchers/lib/voucher-template-repository";
 import { VOUCHER_VALUE_MAX_CZK } from "@/features/vouchers/lib/voucher-value-limits";
 import { getSession } from "@/lib/auth/session";
+import { logSafeServerError } from "@/lib/logging/server-error";
 
 export async function POST(
   request: Request,
@@ -87,7 +88,7 @@ export async function POST(
       },
     });
   } catch (error) {
-    console.error("Voucher template test PDF generation failed", { templateId: (await params).templateId, error });
+    await logSafeServerError("Voucher template test PDF generation failed", error);
     if (error instanceof VoucherTemplateError) {
       const safeMessages = {
         unknown_template: "Vzhled voucheru není dostupný.",

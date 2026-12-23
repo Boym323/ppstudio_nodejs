@@ -1,5 +1,6 @@
 "use server";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
@@ -163,7 +164,7 @@ export async function managePublicBookingAction(
       };
     }
 
-    console.error("Failed to reschedule booking via self-service flow", error);
+    await logSafeServerError("Failed to reschedule booking via self-service flow", error);
 
     await sendOwnerSystemErrorPushover({
       title: "PP Studio - systemova chyba",

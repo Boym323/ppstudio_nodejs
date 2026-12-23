@@ -205,7 +205,7 @@ export async function sendEmail(message: EmailDeliveryMessage): Promise<EmailDel
   const envelope = message.from ? null : await resolveEmailEnvelope();
   if (envelope?.senderEmailOverridden) {
     console.warn("Sender email overridden by SMTP safety policy", {
-      from: envelope.from,
+      event: "smtp_sender_overridden_by_safety_policy",
     });
   }
 

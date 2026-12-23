@@ -12,7 +12,7 @@ Pro cílový návrh členění logů, politiku IP adres, retenci a postup implem
 
 Sekce používá skutečná doménová data, ne syntetický centrální log. Pro současný objem PP Studio je tento přístup přiměřený. Před auditem ale `BookingSubmissionLog` nerozlišoval booking od security a voucher událostí, běžná selhání zvyšovala závažnost a `Pozornost` pokrývala jen e-mailovou frontu. Tyto jednoznačné chyby i navazující P1 mezery jsou opravené. Nové změny účtů, voucherů, služeb a nastavení používají čtyři malé doménové immutable logy; nevznikl univerzální `AuditLog` ani event sourcing.
 
-OWNER a SALON jsou odděleni na routách i při normalizaci view. SALON nemůže otevřít `system`; dotaz pro SALON nenačítá `BookingSubmissionLog` a technická pole `ipHash`, `emailHash`, `userAgent` ani `metadata` se do žádného UI read modelu nevybírají. SALON nadále vidí adresáta a stručnou chybu e-mailu, protože jde o provozní informaci potřebnou k identifikaci nedoručené komunikace; detail, retry/release a technický systémový pohled jsou owner-only.
+OWNER a SALON jsou odděleni na routách i při normalizaci view. SALON nemůže otevřít `system`; dotaz pro SALON nenačítá `BookingSubmissionLog` a technická pole `ipAddress`, `emailAddress`, `userAgent` ani `metadata` se do žádného UI read modelu nevybírají. SALON nadále vidí adresáta a stručnou chybu e-mailu, protože jde o provozní informaci potřebnou k identifikaci nedoručené komunikace; detail, retry/release a technický systémový pohled jsou owner-only.
 
 ## Zdroje a zápisy
 
@@ -28,7 +28,7 @@ OWNER a SALON jsou odděleni na routách i při normalizaci view. SALON nemůže
 | `ServiceChangeLog` | rezervovatelnost, aktivitu, délku, kategorii, veřejný název/SEO titul a typy změněného veřejného obsahu | `service-actions.ts`, `service-change-operations.ts` | Události: Služba upravena | bez automatického mazání; FK `Restrict` | bez klientského PII | OWNER i SALON |
 | `SiteSettingsChangeLog` | salonní údaje, booking policy a e-mailová nastavení s before/after | `settings-actions.ts`, `site-settings-audit.ts` | Události: změna nastavení | bez automatického mazání; FK `Restrict` | owner-only provozní kontakty; obsah e-mailové patičky se nekopíruje | pouze OWNER |
 | `AdminUserAuditEvent` | vytvoření a profil účtu, role, aktivaci/deaktivaci a znovuvydání pozvánky | `admin-user-actions.ts`, owner protection a invite helper | OWNER Systém: změny admin účtů | bez automatického mazání; FK `Restrict` | admin jméno/e-mail jen u owner-only profilového auditu; nikdy heslo, hash ani token | pouze OWNER, serverově |
-| `BookingSubmissionLog` | veřejný booking submit i security/rate-limit události | public booking action, admin login, aktivace pozvánky, public voucher verification, offline owner recovery | OWNER Systém; posledních 24 h závažných serverových chyb také OWNER Pozornost | bez automatického mazání | ano: hash IP/e-mailu, user-agent, metadata; tato pole UI nenačítá | pouze OWNER |
+| `BookingSubmissionLog` | veřejné pokusy o rezervaci a ověření voucheru; také historické admin login, invite a recovery události | public booking action, public voucher verification; historicky také auth zapisovače | OWNER Systém; posledních 24 h závažných serverových chyb také OWNER Pozornost | bez automatického mazání | ano: přímá IP/e-mailová adresa, user-agent, metadata; technická pole vidí OWNER v Systému | pouze OWNER |
 
 Skutečné prefixy `BookingSubmissionLog` jsou:
 
@@ -94,7 +94,7 @@ Panel byl přejmenován z „Technický stav služeb“ na „E-mailová fronta�
 
 ## Search a indexy
 
-Search se aplikuje před `take`, je omezen na 120 znaků a pole odpovídají konkrétnímu zdroji. Nápověda je nyní specifická pro view. Rozdíly jsou záměrné: e-mailový hash nelze hledat zadáním e-mailu a security fingerprinty nejsou UI search pole; voucher umí hledat purchaser e-mail, ale tento e-mail nezobrazuje v log listu.
+Search se aplikuje před `take`, je omezen na 120 znaků a pole odpovídají konkrétnímu zdroji. V OWNER systémovém přehledu lze vyhledat bezpečnostní a rezervační auditní záznamy podle e-mailové adresy; SALON tento přehled ani adresy nedostává. Voucher umí hledat purchaser e-mail, ale tento e-mail nezobrazuje v log listu.
 
 Všechny textové podmínky používají case-insensitive `contains`, tedy typicky `%dotaz%`. B-tree indexy jim nepomohou a relační OR může být při velkém objemu drahý. Při současném objemu není důvod zavádět fulltext ani trigram indexy. Pokud p95 hledání překročí přibližně 300 ms, první krok má být vyžadovat užší datum/zdroj; až potom posoudit `pg_trgm` jen pro nejpoužívanější pole.
 

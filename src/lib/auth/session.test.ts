@@ -1,6 +1,5 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
@@ -159,10 +158,10 @@ dbTest("offline recovery creates a usable owner session", async () => {
     assert.equal(session?.sub, recovered.id);
     assert.equal(session?.role, AdminRole.OWNER);
   } finally {
-    await prisma.bookingSubmissionLog.deleteMany({
+    await prisma.adminSecurityEvent.deleteMany({
       where: {
-        failureCode: "ADMIN_RECOVERY_OWNER_RESTORED",
-        emailHash: createHash("sha256").update(email).digest("hex"),
+        reasonCode: "ADMIN_RECOVERY_OWNER_RESTORED",
+        emailAddress: email,
       },
     });
     await prisma.adminUser.deleteMany({ where: { email } });

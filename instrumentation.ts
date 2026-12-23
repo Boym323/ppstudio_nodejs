@@ -1,4 +1,5 @@
 import type { Instrumentation } from "next";
+import { getTrustedRequestId } from "./src/lib/http/request-id";
 
 const SERVER_ACTION_LOOKUP_ERROR = "Failed to find Server Action";
 
@@ -14,6 +15,7 @@ const OBSERVED_REQUEST_HEADERS = [
   "x-forwarded-host",
   "x-forwarded-proto",
   "x-forwarded-port",
+  "x-request-id",
   "x-deployment-id",
   "x-nextjs-data",
 ] as const;
@@ -122,7 +124,7 @@ function sanitizeUrlLikeValue(value: string) {
   }
 }
 
-function normalizeSingleHeaderValue(value: string, headerName: string): Exclude<NormalizedHeaderValue, undefined> {
+function normalizeSingleHeaderValue(value: string, headerName: string): NormalizedHeaderValue {
   const normalizedHeaderName = headerName.toLowerCase();
 
   if (normalizedHeaderName === "referer" || normalizedHeaderName === "origin") {
@@ -133,12 +135,12 @@ function normalizeSingleHeaderValue(value: string, headerName: string): Exclude<
     return truncate(value, 256);
   }
 
-  if (normalizedHeaderName === "x-forwarded-for") {
-    return value
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .slice(0, 2);
+  if (normalizedHeaderName === "x-request-id") {
+    return getTrustedRequestId(new Headers({ "x-request-id": value }));
+  }
+
+  if (normalizedHeaderName === "x-forwarded-for" || normalizedHeaderName === "x-real-ip") {
+    return value.trim() ? "[redacted]" : undefined;
   }
 
   return truncate(value, 256);
@@ -155,6 +157,7 @@ function normalizeHeaderValue(
   if (Array.isArray(value)) {
     const normalizedValues = value.flatMap((entry) => {
       const normalizedEntry = normalizeSingleHeaderValue(entry, headerName);
+      if (normalizedEntry === undefined) return [];
 
       return Array.isArray(normalizedEntry) ? normalizedEntry : [normalizedEntry];
     });
@@ -171,6 +174,13 @@ function normalizeHeaderValue(
 
 function getHeader(headers: HeaderMap, name: string) {
   return headers[name] ?? headers[name.toLowerCase()] ?? headers[name.toUpperCase()];
+}
+
+function getRequestId(headers: HeaderMap) {
+  const value = getHeader(headers, "x-request-id");
+  return typeof value === "string"
+    ? getTrustedRequestId(new Headers({ "x-request-id": value }))
+    : undefined;
 }
 
 function pickObservedHeaders(headers: HeaderMap) {
@@ -273,16 +283,18 @@ function getErrorDetails(error: unknown) {
     const errorWithDigest = error as Error & { digest?: string };
 
     return {
-      name: error.name,
-      message: sanitizeDiagnosticText(error.message),
+      name: truncate(sanitizeDiagnosticText(error.name), 120),
+      message: "Interní chyba požadavku.",
       digest: errorWithDigest.digest,
-      stack: error.stack ? truncate(sanitizeDiagnosticText(error.stack), 4000) : undefined,
+      stack: error.stack
+        ? truncate(error.stack.split("\n").slice(1).filter((line) => /^\s+at\s/.test(line)).map(sanitizeDiagnosticText).join("\n"), 4000)
+        : undefined,
     };
   }
 
   return {
     name: "UnknownError",
-    message: typeof error === "string" ? sanitizeDiagnosticText(error) : "Unknown request error",
+    message: "Interní chyba požadavku.",
     digest: undefined,
     stack: undefined,
   };
@@ -305,7 +317,7 @@ export const onRequestError: Instrumentation.onRequestError = async (error, requ
   const clientDeploymentId = getHeader(request.headers, "x-deployment-id");
   const nextActionHeaderSummary = summarizeNextActionHeader(request.headers);
   const errorDetails = getErrorDetails(error);
-  const isServerActionLookupError = errorDetails.message.includes(SERVER_ACTION_LOOKUP_ERROR);
+  const isServerActionLookupError = error instanceof Error && error.message.includes(SERVER_ACTION_LOOKUP_ERROR);
   const suspectedCause = inferServerActionErrorCause({
     isServerActionLookupError,
     clientDeploymentId: typeof clientDeploymentId === "string" ? clientDeploymentId : undefined,
@@ -324,6 +336,7 @@ export const onRequestError: Instrumentation.onRequestError = async (error, requ
       hint: getServerActionHint(suspectedCause),
       runtime,
       request: {
+        requestId: getRequestId(request.headers),
         method: request.method,
         path: sanitizeTokenPath(request.path),
         headers: observedHeaders,

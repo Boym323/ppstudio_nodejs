@@ -1,5 +1,6 @@
 "use client";
 
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
 import { useEffect } from "react";
 
 export function AdminPwaRegistrar() {
@@ -10,7 +11,7 @@ export function AdminPwaRegistrar() {
       scope: "/admin/",
       updateViaCache: "none",
     }).catch((error: unknown) => {
-      console.error("Registrace admin PWA selhala:", error);
+      console.error("Registrace admin PWA selhala:", getSafeErrorLogFields(error));
     });
   }, []);
 

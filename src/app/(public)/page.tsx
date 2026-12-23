@@ -1,3 +1,4 @@
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { SeoJsonLd, buildHomePageJsonLd } from "@/features/public/components/seo-json-ld";
 import { PublicHomePage, buildPageMetadata } from '@/features/public/components/public-site';
 import { getHomepageFeaturedServices, getPublicServiceDurationRange } from '@/features/public/lib/public-services';
@@ -13,12 +14,12 @@ export const metadata = buildPageMetadata({
 export default async function Page() {
   await connection();
   const [featuredServices, serviceDurationRange] = await Promise.all([
-    getHomepageFeaturedServices().catch((error) => {
-      console.error("Failed to load homepage services", error);
+    getHomepageFeaturedServices().catch(async (error) => {
+      await logSafeServerError("Failed to load homepage services", error);
       return null;
     }),
-    getPublicServiceDurationRange().catch((error) => {
-      console.error("Failed to load homepage service duration range", error);
+    getPublicServiceDurationRange().catch(async (error) => {
+      await logSafeServerError("Failed to load homepage service duration range", error);
       return null;
     }),
   ]);

@@ -8,7 +8,16 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Změněno
 
+- Přihlášení administrátora, aktivace pozvánek a offline obnova OWNERa se zapisují do samostatné bezpečnostní historie s filtrem výsledku dostupné pouze OWNERovi. Nová relace a aktivace přístupu se ukládají atomicky s auditem. Historické systémové záznamy zůstávají čitelné.
+- Přibyl read-only retenční přehled počtů kandidátů a velikosti auditních tabulek, který před DB dotazy vyžaduje potvrzení cílové databáze. Běžné záznamy rezervačního formuláře, serverové chyby a historické obnovy administrátorů počítá odděleně.
+- OWNER vidí konkrétní IP z důvěryhodné proxy u bezpečnostních událostí i nových pokusů o veřejnou rezervaci a ověření voucheru. Pushover upozorňuje na rychlý růst tabulek a selhání bezpečnostního auditu s omezením duplicitních upozornění. Auditní záznamy se automaticky nemažou.
 - Kontrola historie migrací rozlišuje vyřešené rollbacky od nevyřešených a prochází úplnou historii bez omezení počtu záznamů.
+
+### Zabezpečení
+
+- IP limity loginu, aktivace pozvánek, veřejných rezervací a ověření voucherů používají přímo adresu z důvěryhodné proxy. E-mailové limity a OWNER systémový přehled ukládají přímo normalizovanou e-mailovou adresu; adresy jsou dostupné pouze OWNERovi a neposílají se v Pushover upozorněních. Pro potlačení duplicitních upozornění se ukládá pouze HMAC e-mailu a worker průběžně odstraňuje pomocné záznamy starší 24 hodin. Migrace zachová historická data a původní sloupce pro návrat ke starší verzi. Pokusy s původními hashovanými klíči se do nových limitů nezapočítají. Dynamické požadavky lze propojit přes `requestId` v odpovědi, auth historii a diagnostice Next.js.
+- Neplatný e-mail při přihlášení či veřejné rezervaci zůstává validační chybou a neukládá se do limitů ani auditu. Audit odmítnutého původu přihlášení má samostatný společný limit zápisů.
+- Zachycené serverové chyby logují korelační ID a redigovaný typ/stack bez raw výjimek, IP adres nebo e-mailů.
 
 ## [3.49.1] - 2026-12-21
 

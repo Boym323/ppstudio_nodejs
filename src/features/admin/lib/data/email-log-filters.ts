@@ -327,6 +327,7 @@ export function buildBookingSubmissionWhere(query: string, dateWhere?: Prisma.Da
   return { ...(dateWhere ? { createdAt: dateWhere } : {}), ...(query ? { OR: [
     ...(outcome ? [{ outcome: { equals: outcome } }] : []),
     { failureCode: containsQuery(query) }, { failureReason: containsQuery(query) },
+    { emailAddress: containsQuery(query) },
     { booking: { is: { OR: [{ id: containsQuery(query) }, { clientNameSnapshot: containsQuery(query) }, { serviceNameSnapshot: containsQuery(query) }] } } },
     { client: { is: { fullName: containsQuery(query) } } },
   ] } : {}) };

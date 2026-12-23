@@ -18,6 +18,7 @@ const errorMap: Record<string, string> = {
   origin_check_failed: "Přihlášení musí být odeslané přímo z administrace PP Studio.",
   rate_limited: "Příliš mnoho pokusů o přihlášení. Zkuste to prosím za chvíli znovu.",
   rate_limit_unavailable: "Přihlášení teď není dostupné. Zkuste to prosím později.",
+  temporarily_unavailable: "Přihlášení teď není dostupné. Zkuste to prosím později.",
 };
 
 const infoMap: Record<string, string> = {

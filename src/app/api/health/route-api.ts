@@ -1,3 +1,5 @@
+import { getSafeErrorLogFields } from "@/lib/logging/safe-error";
+
 import { EmailLogStatus } from "@/generated/prisma/browser";
 import packageJson from "../../../../package.json";
 
@@ -169,7 +171,7 @@ export function createHealthDiagnosticsRouteApi(
     getEmailHealthData,
     notifySystemError: sendOwnerSystemErrorPushover,
     logEmailHealthError: (error) => {
-      console.error("Health email status check failed", { error });
+      console.error("Health email status check failed", getSafeErrorLogFields(error));
     },
     now: () => new Date(),
     claimDbFailureAlert,

@@ -2,6 +2,7 @@ import { MediaAssetVisibility, MediaStorageProvider } from '@/generated/prisma/b
 import type { Prisma } from '@/generated/prisma/client';
 
 import { buildMediaPublicUrl } from '@/lib/media/media-config';
+import { getSafeErrorLogFields } from '@/lib/logging/safe-error';
 import { getMediaStorageAdapter } from '@/lib/media/media-storage';
 import { prisma } from '@/lib/prisma';
 import {
@@ -196,7 +197,7 @@ export async function deleteMedia(id: string) {
   } catch (error) {
     console.error('Media asset filesystem cleanup failed after database deletion', {
       assetId: asset.id,
-      error,
+      ...getSafeErrorLogFields(error),
     });
   }
 }

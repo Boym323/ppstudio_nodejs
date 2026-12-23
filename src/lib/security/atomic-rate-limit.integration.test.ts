@@ -19,16 +19,16 @@ dbTest("atomická sliding-window brána nepustí paralelní burst nad limit", as
   try {
     const results = await Promise.all(Array.from({ length: 50 }, () => consumeAtomicRateLimit({
       scope,
-      fingerprint: "same-fingerprint",
+      sourceKey: "same-fingerprint",
       limit: 10,
       windowMs: 10 * 60 * 1000,
       now,
     })));
     assert.equal(results.filter((result) => result.allowed).length, 10);
     assert.equal(results.filter((result) => !result.allowed).length, 40);
-    assert.equal((await consumeAtomicRateLimit({ scope, fingerprint: "second", limit: 10, windowMs: 600000, now })).allowed, true);
-    assert.equal((await consumeAtomicRateLimit({ scope: `${scope}-other`, fingerprint: "same-fingerprint", limit: 10, windowMs: 600000, now })).allowed, true);
-    assert.equal((await consumeAtomicRateLimit({ scope, fingerprint: "same-fingerprint", limit: 10, windowMs: 600000, now: new Date(now.getTime() + 600001) })).allowed, true);
+    assert.equal((await consumeAtomicRateLimit({ scope, sourceKey: "second", limit: 10, windowMs: 600000, now })).allowed, true);
+    assert.equal((await consumeAtomicRateLimit({ scope: `${scope}-other`, sourceKey: "same-fingerprint", limit: 10, windowMs: 600000, now })).allowed, true);
+    assert.equal((await consumeAtomicRateLimit({ scope, sourceKey: "same-fingerprint", limit: 10, windowMs: 600000, now: new Date(now.getTime() + 600001) })).allowed, true);
   } finally {
     await prisma.rateLimitReservation.deleteMany({ where: { scope: { startsWith: scope } } });
   }
@@ -46,7 +46,7 @@ dbTest("úspěšné veřejné rezervace neuplatní e-mailový failure limit", as
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const result = await consumeAtomicRateLimit({
         scope,
-        fingerprint: "email-hash",
+        sourceKey: "synthetic.test",
         limit: 3,
         windowMs: 10 * 60 * 1000,
         now,
@@ -57,7 +57,7 @@ dbTest("úspěšné veřejné rezervace neuplatní e-mailový failure limit", as
 
     assert.equal((await consumeAtomicRateLimit({
       scope,
-      fingerprint: "email-hash",
+      sourceKey: "synthetic.test",
       limit: 3,
       windowMs: 10 * 60 * 1000,
       now,
@@ -79,7 +79,7 @@ dbTest("validační chyby veřejné rezervace vyčerpají e-mailový failure lim
     for (let attempt = 0; attempt < 3; attempt += 1) {
       assert.equal((await consumeAtomicRateLimit({
         scope,
-        fingerprint: "email-hash",
+        sourceKey: "synthetic.test",
         limit: 3,
         windowMs: 10 * 60 * 1000,
         now,
@@ -88,7 +88,7 @@ dbTest("validační chyby veřejné rezervace vyčerpají e-mailový failure lim
 
     assert.equal((await consumeAtomicRateLimit({
       scope,
-      fingerprint: "email-hash",
+      sourceKey: "synthetic.test",
       limit: 3,
       windowMs: 10 * 60 * 1000,
       now,
@@ -110,7 +110,7 @@ dbTest("konflikty veřejné rezervace neuplatní e-mailový failure limit", asyn
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const result = await consumeAtomicRateLimit({
         scope,
-        fingerprint: "email-hash",
+        sourceKey: "synthetic.test",
         limit: 3,
         windowMs: 10 * 60 * 1000,
         now,
@@ -121,7 +121,7 @@ dbTest("konflikty veřejné rezervace neuplatní e-mailový failure limit", asyn
 
     assert.equal((await consumeAtomicRateLimit({
       scope,
-      fingerprint: "email-hash",
+      sourceKey: "synthetic.test",
       limit: 3,
       windowMs: 10 * 60 * 1000,
       now,

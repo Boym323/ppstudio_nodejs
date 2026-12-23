@@ -1,3 +1,4 @@
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { NextResponse } from "next/server";
 
 import { VoucherTemplateError } from "@/features/vouchers/lib/voucher-template-error";
@@ -23,24 +24,23 @@ function safePdfErrorResponse(message: string, status: number) {
   });
 }
 
-export function handleVoucherPdfError(error: unknown, context: VoucherPdfErrorContext) {
+export async function handleVoucherPdfError(error: unknown, context: VoucherPdfErrorContext) {
   if (error instanceof VoucherTemplateError) {
-    console.error("Voucher PDF template configuration failed", {
+    await logSafeServerError("Voucher PDF template configuration failed", error, {
       ...context,
       templateKey: error.templateKey ?? context.templateKey,
-      error,
     });
 
     return safePdfErrorResponse("Vzhled voucheru není dostupný. PDF voucheru nyní nelze vygenerovat.", 409);
   }
 
   if (isMissingAssetError(error)) {
-    console.error("Voucher PDF master asset is missing", { ...context, error });
+    await logSafeServerError("Voucher PDF master asset is missing", error, context);
 
     return safePdfErrorResponse("PDF voucheru nyní nelze vygenerovat.", 503);
   }
 
-  console.error("Voucher PDF render failed", { ...context, error });
+  await logSafeServerError("Voucher PDF render failed", error, context);
 
   return safePdfErrorResponse("PDF voucheru nyní nelze vygenerovat.", 500);
 }

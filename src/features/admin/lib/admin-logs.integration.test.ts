@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-import { AdminRole, BookingActorType, BookingStatus, BookingSubmissionOutcome, EmailLogStatus, EmailLogType, ServiceChangeOperation, VoucherChangeOperation, VoucherType } from "@/generated/prisma/browser";
+import { AdminRole, AdminSecurityEventResult, AdminSecurityEventType, BookingActorType, BookingStatus, BookingSubmissionOutcome, EmailLogStatus, EmailLogType, ServiceChangeOperation, VoucherChangeOperation, VoucherType } from "@/generated/prisma/browser";
 import { Prisma } from "@/generated/prisma/client";
 
 import { formatServicePrice } from "./admin-service-format";
@@ -12,6 +12,105 @@ import { formatServicePrice } from "./admin-service-format";
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5432/ppstudio?schema=public";
 
 const dbTest = process.env.RUN_DB_INTEGRATION_TESTS === "1" ? test : test.skip;
+
+dbTest("OWNER vidí bezpečnostní událost a raw IP, SALON ji nedostane", async () => {
+  const [{ prisma }, { getAdminLogsData }] = await Promise.all([
+    import("@/lib/prisma"),
+    import("./admin-data"),
+  ]);
+  const suffix = randomUUID();
+  const ipAddress = "198.51.100.77";
+  const emailAddress = `synthetic-${suffix}@example.test`;
+  const event = await prisma.adminSecurityEvent.create({
+    data: {
+      eventType: AdminSecurityEventType.ADMIN_LOGIN,
+      result: AdminSecurityEventResult.FAILURE,
+      reasonCode: `ADMIN_LOGIN_TEST_${suffix}`,
+      ipAddress,
+      emailAddress,
+            requestId: randomUUID(),
+      requestPath: "/api/auth/login",
+      requestMethod: "POST",
+    },
+  });
+
+  try {
+    const [owner, salon] = await Promise.all([
+      getAdminLogsData({ area: "owner", view: "system", source: "security", query: suffix }),
+      getAdminLogsData({ area: "salon", view: "system", source: "security", query: suffix }),
+    ]);
+    assert.equal(owner.items.length, 1);
+    assert.equal(owner.items[0]?.ipAddress, ipAddress);
+    assert.equal(owner.items[0]?.emailAddress, emailAddress);
+    assert.equal(owner.items[0]?.description, `ADMIN_LOGIN_TEST_${suffix}`);
+    assert.equal(salon.items.length, 0);
+  } finally {
+    await prisma.adminSecurityEvent.delete({ where: { id: event.id } });
+  }
+});
+
+dbTest("souběžná aktivace pozvánky zapíše právě jeden atomický bezpečnostní audit", async () => {
+  const { prisma } = await import("@/lib/prisma");
+  const { consumeAdminInviteToken } = await import("./admin-invite-token-db");
+  const suffix = randomUUID();
+  const now = new Date();
+  const requestId = randomUUID();
+  const sessionId = randomUUID();
+  const firstPasswordHash = `synthetic-hash-first-${suffix}`;
+  const secondPasswordHash = `synthetic-hash-second-${suffix}`;
+  const user = await prisma.adminUser.create({
+    data: {
+      email: `admin-security-${suffix}@example.test`,
+      name: `Audit souběhu ${suffix}`,
+      role: AdminRole.SALON,
+      invitedAt: now,
+    },
+  });
+  const tokenHash = `synthetic-invite-hash-${suffix}`;
+  await prisma.adminUserInviteToken.create({
+    data: { userId: user.id, tokenHash, expiresAt: new Date(now.getTime() + 60_000) },
+  });
+  await prisma.adminSession.create({
+    data: { id: sessionId, userId: user.id, authVersion: 0, absoluteExpiresAt: new Date(now.getTime() + 60_000) },
+  });
+
+  try {
+    const results = await Promise.all([
+      consumeAdminInviteToken({
+        tokenHash,
+        passwordHash: firstPasswordHash,
+        now,
+        securityAudit: { ipAddress: "198.51.100.91", requestId, userAgent: "integration-test" },
+      }),
+      consumeAdminInviteToken({
+        tokenHash,
+        passwordHash: secondPasswordHash,
+        now,
+        securityAudit: { ipAddress: "198.51.100.91", requestId, userAgent: "integration-test" },
+      }),
+    ]);
+    assert.deepEqual([...results].sort(), ["activated", "already-used"]);
+
+    const [updatedUser, token, session, events] = await Promise.all([
+      prisma.adminUser.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true, authVersion: true } }),
+      prisma.adminUserInviteToken.findUniqueOrThrow({ where: { tokenHash } }),
+      prisma.adminSession.findUniqueOrThrow({ where: { id: sessionId } }),
+      prisma.adminSecurityEvent.findMany({ where: { requestId } }),
+    ]);
+    assert.ok([firstPasswordHash, secondPasswordHash].includes(updatedUser.passwordHash ?? ""));
+    assert.equal(updatedUser.authVersion, 1);
+    assert.ok(token.usedAt);
+    assert.ok(session.revokedAt);
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.eventType, AdminSecurityEventType.ADMIN_INVITE_ACTIVATION);
+    assert.equal(events[0]?.result, AdminSecurityEventResult.SUCCESS);
+    assert.equal(events[0]?.actorAdminUserId, user.id);
+    assert.equal(events[0]?.ipAddress, "198.51.100.91");
+  } finally {
+    await prisma.adminSecurityEvent.deleteMany({ where: { requestId } });
+    await prisma.adminUser.delete({ where: { id: user.id } });
+  }
+});
 
 dbTest("admin datumové filtry používají pražský den pro Události, E-maily, Systém i Pozornost", async () => {
   const [{ prisma }, { getAdminLogsData }] = await Promise.all([

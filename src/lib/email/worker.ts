@@ -10,6 +10,9 @@ import { getEmailWorkerStaleBefore } from "@/lib/email/booking-delivery-fence";
 import { prisma } from "@/lib/prisma";
 import { cleanupExpiredRateLimitReservations } from "@/lib/security/rate-limit-reservation-cleanup";
 import { reconcileUnmatchedResendWebhookEvents } from "@/lib/email/resend-webhooks";
+import { runLogStorageGrowthCheck } from "@/lib/logging/log-storage-monitor";
+import { cleanupExpiredPushoverCooldowns } from "@/lib/notifications/pushover-cooldown";
+import { alertLogSinkFailure } from "@/lib/logging/logging-alerts";
 
 const WORKER_BATCH_SIZE = 10;
 const WORKER_IDLE_DELAY_MS = 5_000;
@@ -20,6 +23,8 @@ const UNMATCHED_WEBHOOK_MIN_AGE_MS = 5 * 60 * 1_000;
 const UNMATCHED_WEBHOOK_BATCH_SIZE = 50;
 const EMAIL_WORKER_HEARTBEAT_ID = "email-delivery";
 const EMAIL_WORKER_HEARTBEAT_INTERVAL_MS = 30 * 1_000;
+const LOG_STORAGE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1_000;
+const LOG_STORAGE_CHECK_RETRY_MS = 60 * 60 * 1_000;
 
 export type EmailWorkerConfig = {
   once?: boolean;
@@ -213,6 +218,7 @@ export async function startEmailDeliveryWorker() {
   let nextReminderScanAt = 0;
   let nextRateLimitCleanupAt = 0;
   let nextUnmatchedWebhookScanAt = 0;
+  let nextLogStorageCheckAt = 0;
 
   while (true) {
     const now = Date.now();
@@ -254,9 +260,37 @@ export async function startEmailDeliveryWorker() {
       try {
         await runRateLimitReservationCleanupOnce(new Date(now));
       } catch (error) {
-        console.error("Rate-limit reservation cleanup failed", error);
+        console.error("Rate-limit reservation cleanup failed", {
+          operation: "cleanup-expired-rate-limit-reservations",
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+      }
+      try {
+        await cleanupExpiredPushoverCooldowns(new Date(now));
+      } catch (error) {
+        console.error("Pushover cooldown cleanup failed", {
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
       }
       nextRateLimitCleanupAt = now + RATE_LIMIT_CLEANUP_INTERVAL_MS;
+    }
+
+    if (now >= nextLogStorageCheckAt) {
+      try {
+        const result = await runLogStorageGrowthCheck(new Date(now));
+        nextLogStorageCheckAt = now - (now % LOG_STORAGE_CHECK_INTERVAL_MS) + LOG_STORAGE_CHECK_INTERVAL_MS;
+        console.info("Log table size check finished", {
+          at: new Date(now).toISOString(),
+          baselineReady: result.baselineReady,
+          alerts: result.alerts.length,
+        });
+      } catch (error) {
+        nextLogStorageCheckAt = now + LOG_STORAGE_CHECK_RETRY_MS;
+        console.error("Log table size check failed", {
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+        await alertLogSinkFailure("LOG_MONITOR");
+      }
     }
 
     // One send per iteration lets reminder and reconciliation schedules run

@@ -3,29 +3,29 @@ import test from "node:test";
 
 import { selectPublicBookingRateLimitNotificationSource } from "./public-booking-rate-limit-notification";
 
-test("e-mailový limiter dostane přednost před dostupným ipHash", () => {
+test("e-mailový limiter dostane přednost před dostupným ipAddress", () => {
   assert.deepEqual(
     selectPublicBookingRateLimitNotificationSource({
       ipRateLimitAllowed: true,
-      ipHash: "ip-hash",
-      emailHash: "email-hash",
+      ipAddress: "198.51.100.10",
+      emailAddress: "synthetic@example.test",
     }),
     {
-      sourceHash: "email-hash",
+      sourceKey: "synthetic@example.test",
       sourceKind: "email",
     },
   );
 });
 
-test("při překročení IP limitu zůstává prioritou ipHash", () => {
+test("při překročení IP limitu zůstává prioritou ipAddress", () => {
   assert.deepEqual(
     selectPublicBookingRateLimitNotificationSource({
       ipRateLimitAllowed: false,
-      ipHash: "ip-hash",
-      emailHash: "email-hash",
+      ipAddress: "198.51.100.10",
+      emailAddress: "synthetic@example.test",
     }),
     {
-      sourceHash: "ip-hash",
+      sourceKey: "198.51.100.10",
       sourceKind: "ip",
     },
   );

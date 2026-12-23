@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { env } from "@/config/env";
+import { logSafeServerError } from "@/lib/logging/server-error";
 import { applyResendWebhookEvent, verifyResendWebhookPayload } from "@/lib/email/resend-webhooks";
 
 export const RESEND_WEBHOOK_MAX_BODY_BYTES = 256 * 1024;
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: "too_large" }, { status: 413 });
     }
 
-    console.error("Resend webhook body read failed", { error });
+    await logSafeServerError("Resend webhook body read failed", error);
     return NextResponse.json({ status: "invalid" }, { status: 400 });
   }
 
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
       webhookSecret: env.RESEND_WEBHOOK_SECRET,
     });
   } catch (error) {
-    console.error("Resend webhook verification failed", { error });
+    await logSafeServerError("Resend webhook verification failed", error);
 
     return NextResponse.json({ status: "invalid" }, { status: 400 });
   }
@@ -124,12 +125,7 @@ export async function POST(request: Request) {
       ignored: result.ignored,
     });
   } catch (error) {
-    console.error("Resend webhook processing failed", {
-      eventType: event.type,
-      providerEventId: headers.id,
-      providerMessageId: event.data?.email_id?.trim() || null,
-      error,
-    });
+    await logSafeServerError("Resend webhook processing failed", error, { eventType: event.type });
 
     return NextResponse.json({ status: "error" }, { status: 500 });
   }
