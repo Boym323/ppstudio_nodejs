@@ -1,5 +1,7 @@
 import "server-only";
 
+import { logSafeServerError } from "@/lib/logging/server-error";
+
 export type BookingManagementEvent = {
   category: "Rezervace" | "Správa rezervace";
   action:
@@ -15,7 +17,31 @@ export type BookingManagementEvent = {
 };
 
 const MATOMO_TIMEOUT_MS = 350;
+const MATOMO_LOG_INTERVAL_MS = 60_000;
 const STATIC_ACTION_URL = "https://ppstudio.cz/_analytics/booking-management";
+
+type MatomoFailure = "http" | "timeout" | "network";
+const failureLogState: Partial<Record<MatomoFailure, { lastLoggedAt: number; suppressed: number }>> = {};
+
+async function logMatomoFailure(failure: MatomoFailure, status?: number) {
+  const now = Date.now();
+  const previous = failureLogState[failure];
+  if (previous && now - previous.lastLoggedAt < MATOMO_LOG_INTERVAL_MS) {
+    previous.suppressed += 1;
+    return;
+  }
+
+  failureLogState[failure] = { lastLoggedAt: now, suppressed: 0 };
+  try {
+    await logSafeServerError("Matomo booking management transport failed", new Error("Matomo transport failure"), {
+      failure,
+      ...(status === undefined ? {} : { status }),
+      suppressed: previous?.suppressed ?? 0,
+    });
+  } catch {
+    // Ani selhání diagnostiky nesmí ovlivnit správu rezervace.
+  }
+}
 
 function isSafeBookingEventName(event: BookingManagementEvent) {
   if (event.action === "Datum vybráno") return /^\d{4}-\d{2}-\d{2}$/.test(event.name);
@@ -69,16 +95,19 @@ export async function sendBookingManagementEvent(
   if (!enabled || !matomoUrl || !siteId || !isSafeBookingEventName(event)) return;
 
   const endpoint = `${matomoUrl.replace(/\/+$/, "")}/matomo.php`;
+  const signal = AbortSignal.timeout(MATOMO_TIMEOUT_MS);
 
   try {
-    await fetchImpl(endpoint, {
+    const response = await fetchImpl(endpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
       body: buildBookingManagementTrackingBody(event, siteId),
-      signal: AbortSignal.timeout(MATOMO_TIMEOUT_MS),
+      signal,
       cache: "no-store",
     });
+    // HTTP úspěch potvrzuje pouze transport, nikoli uložení události v Matomo.
+    if (!response.ok) await logMatomoFailure("http", response.status);
   } catch {
-    // Analytika nesmí zasahovat do rezervace; nezapisujeme URL ani event payload do logu.
+    await logMatomoFailure(signal.aborted ? "timeout" : "network");
   }
 }
