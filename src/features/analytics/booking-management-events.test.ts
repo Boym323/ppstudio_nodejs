@@ -90,4 +90,86 @@ test("timeout Matomo požadavku skončí bez chyby a bez retry", async () => {
   assert.equal(calls, 1);
 });
 
+test("diagnostika rozlišuje transport a omezuje opakované bezpečné záznamy", async (t) => {
+  let now = Date.now() + 1_000_000;
+  t.mock.method(Date, "now", () => now);
+  const logs: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+  const event = { category: "Rezervace", action: "Storno dokončeno", name: "22.12.2026 10:30" } as const;
+  const options = { enabled: true, matomoUrl: "https://matomo.example.test/private-token", siteId: "999" };
+  let calls = 0;
+  const sendStatus = (status: number) => sendBookingManagementEvent(event, {
+    ...options,
+    fetchImpl: async () => { calls += 1; return new Response(null, { status }); },
+  });
+
+  await sendStatus(204);
+  assert.equal(logs.length, 0);
+  for (const status of [400, 403, 429, 500]) {
+    now += 60_001;
+    await sendStatus(status);
+    assert.equal((logs.at(-1)?.[1] as { failure: string; status: number }).failure, "http");
+    assert.equal((logs.at(-1)?.[1] as { status: number }).status, status);
+  }
+  await sendStatus(500);
+  await sendStatus(500);
+  assert.equal(logs.length, 4);
+  now += 60_001;
+  await sendStatus(500);
+  assert.equal((logs.at(-1)?.[1] as { suppressed: number }).suppressed, 2);
+
+  await sendBookingManagementEvent(event, {
+    ...options,
+    fetchImpl: async () => { calls += 1; throw new Error("synthetic@example.test private-token"); },
+  });
+  assert.equal((logs.at(-1)?.[1] as { failure: string }).failure, "network");
+  await sendBookingManagementEvent(event, {
+    ...options,
+    fetchImpl: (_url, init) => new Promise<Response>((_resolve, reject) => {
+      calls += 1;
+      init?.signal?.addEventListener("abort", () => reject(new Error("synthetic timeout")), { once: true });
+    }),
+  });
+  assert.equal((logs.at(-1)?.[1] as { failure: string }).failure, "timeout");
+  assert.equal(calls, 10);
+  const serialized = JSON.stringify(logs);
+  assert.doesNotMatch(serialized, /synthetic@example\.test|private-token|22\.12\.2026|matomo\.example/);
+});
+
+test("vypnuté Matomo ani neúplná konfigurace nevolají síť", async () => {
+  let calls = 0;
+  const fetchImpl: typeof fetch = async () => { calls += 1; return new Response(null, { status: 204 }); };
+  const event = { category: "Rezervace", action: "Storno dokončeno", name: "22.12.2026 10:30" } as const;
+  await sendBookingManagementEvent(event, { enabled: false, matomoUrl: "https://example.test", siteId: "999", fetchImpl });
+  await sendBookingManagementEvent(event, { enabled: true, matomoUrl: "", siteId: "999", fetchImpl });
+  await sendBookingManagementEvent(event, { enabled: true, matomoUrl: "https://example.test", siteId: "", fetchImpl });
+  assert.equal(calls, 0);
+});
+
+test("všechny existující události správy se odešlou právě jednou se zachovaným názvem", async () => {
+  const events = [
+    { category: "Rezervace", action: "Storno otevřeno", name: "22.12.2026 10:30" },
+    { category: "Rezervace", action: "Storno odesláno", name: "22.12.2026 10:30" },
+    { category: "Rezervace", action: "Storno dokončeno", name: "22.12.2026 10:30" },
+    { category: "Správa rezervace", action: "Změna termínu otevřena", name: "22.12.2026 10:30" },
+    { category: "Správa rezervace", action: "Změna termínu odeslána", name: "22.12.2026 10:30" },
+    { category: "Správa rezervace", action: "Změna termínu dokončena", name: "22.12.2026 10:30" },
+    { category: "Správa rezervace", action: "Datum vybráno", name: "2026-12-22" },
+    { category: "Správa rezervace", action: "Čas vybrán", name: "10:30 – 11:30" },
+  ] as const;
+  const bodies: URLSearchParams[] = [];
+  for (const event of events) {
+    await sendBookingManagementEvent(event, {
+      enabled: true, matomoUrl: "https://matomo.example.test", siteId: "999",
+      fetchImpl: async (_url, init) => { bodies.push(new URLSearchParams(String(init?.body))); return new Response(null, { status: 204 }); },
+    });
+  }
+  assert.equal(bodies.length, events.length);
+  for (let index = 0; index < events.length; index += 1) {
+    assert.equal(bodies[index].get("e_c"), events[index].category);
+    assert.equal(bodies[index].get("e_a"), events[index].action);
+    assert.equal(bodies[index].get("e_n"), events[index].name);
+  }
+});
+
 

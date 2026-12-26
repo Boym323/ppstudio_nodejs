@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- Selhání přenosu analytických událostí storna a přesunu se nově omezeně a bez citlivých údajů zaznamenávají; výpadek Matomo nadále nebrání správě rezervace.
+
 ## [3.50.0] - 2026-12-23
 
 ### Zabezpečení
