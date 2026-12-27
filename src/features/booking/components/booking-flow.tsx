@@ -157,6 +157,7 @@ export function BookingFlow({
   const contactStepSectionRef = useRef<HTMLDivElement | null>(null);
   const firstContactInputRef = useRef<HTMLInputElement | null>(null);
   const contactStepHighlightTimeoutRef = useRef<number | null>(null);
+  const submissionAlertRef = useRef<HTMLDivElement>(null);
   const contactStepFocusTimeoutRef = useRef<number | null>(null);
   const confirmedBookingIdsRef = useRef<Set<string>>(new Set());
   const bookingStartedTrackedRef = useRef(false);
@@ -411,7 +412,7 @@ export function BookingFlow({
         rect.top >= topSafeArea && rect.bottom <= window.innerHeight - bottomSafeArea;
 
       const focusFirstInput = () => {
-        firstInputElement.focus({ preventScroll: true });
+        if (!submissionAlertRef.current) firstInputElement.focus({ preventScroll: true });
       };
 
       if (isComfortablyVisible) {
@@ -886,9 +887,10 @@ export function BookingFlow({
   const requiresNewRequest = serverState.status === "replayed" || serverState.errorCode === "IDEMPOTENCY_CONFLICT";
   const submitDisabled = !canGoToStep4 || isRestoringDraft || isSubmitting || isRefreshingCatalog || requiresNewRequest;
 
-  const submissionAlertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (requiresNewRequest) submissionAlertRef.current?.focus();
+    if (!requiresNewRequest) return;
+    const frameId = window.requestAnimationFrame(() => submissionAlertRef.current?.focus());
+    return () => window.cancelAnimationFrame(frameId);
   }, [requiresNewRequest]);
 
   const getDisplayedFieldError = (field: ContactFieldKey) => {

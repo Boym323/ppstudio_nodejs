@@ -373,6 +373,10 @@ export async function createPublicBookingAction(
         await releaseAcceptedBookingLimit();
         return { status: "replayed", formError: error.message, errorCode: error.code };
       }
+      // A concurrent submit can commit after the initial operation lookup.
+      if (error.code === publicBookingErrorCodes.idempotencyConflict) {
+        await releaseAcceptedBookingLimit();
+      }
       const publicFormError = getPublicFacingBookingErrorMessage(error);
 
       await writeSubmissionLog(submissionMetadata, {
