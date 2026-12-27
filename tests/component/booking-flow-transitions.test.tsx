@@ -674,6 +674,41 @@ test("draft obnoví kontakt a ověřený slot přes izolovaný refresh katalogu"
   }
 });
 
+test("doporučení se při obnově konceptu měří až pro obnovenou službu", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    deferRefresh: true,
+    draft: {
+      entryServiceSlug: "lash-lifting",
+      serviceId: "service-brows",
+      timeOptionKey: "",
+      fullName: "Testovací Klientka",
+      email: "klientka@example.test",
+      phone: "",
+    },
+  });
+  try {
+    await page.waitForFunction(() => window.__bookingTest.refreshCalls === 1);
+    await page.waitForTimeout(100);
+    const beforeRestore = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Doporučené termíny zobrazeny",
+    ));
+    assert.deepEqual(beforeRestore, []);
+
+    await page.evaluate(() => window.__bookingTest.releaseRefresh?.());
+    await page.getByText(/Rozpracované údaje jsme obnovili/).waitFor();
+    await page.waitForFunction(() => window.__bookingTest.events.some(
+      (event) => event[0] === "booking" && event[1] === "Doporučené termíny zobrazeny",
+    ));
+    const impressions = await page.evaluate(() => window.__bookingTest.events.filter(
+      (event) => event[0] === "booking" && event[1] === "Doporučené termíny zobrazeny",
+    ));
+    assert.deepEqual(impressions, [["booking", "Doporučené termíny zobrazeny", "tvarovani-oboci"]]);
+  } finally {
+    await page.close();
+  }
+});
+
 test("konfliktový refresh nepřepíše slot, který uživatel vybral po odeslání", async () => {
   const page = await openBookingFlow({
     initialSelectedServiceSlug: "lash-lifting",

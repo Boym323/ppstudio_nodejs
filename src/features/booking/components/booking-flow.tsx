@@ -743,7 +743,10 @@ export function BookingFlow({
   }, []);
 
   useEffect(() => {
-    if (!selectedService || visibleSuggestedSlots.length === 0) {
+    // Draft restoration refreshes the catalog asynchronously. Do not count the
+    // pre-restore service's suggestions as an impression; only the final list
+    // that the restored booking actually offers is meaningful.
+    if (!selectedService || visibleSuggestedSlots.length === 0 || isRestoringDraft || isRefreshingCatalog) {
       return;
     }
 
@@ -754,7 +757,7 @@ export function BookingFlow({
 
     lastTrackedSuggestedSlotsDisplayKeyRef.current = displayKey;
     trackBookingEvent("Doporučené termíny zobrazeny", formatSuggestedSlotsDisplayedMatomoName(selectedService.slug));
-  }, [selectedService, visibleSuggestedSlots]);
+  }, [isRefreshingCatalog, isRestoringDraft, selectedService, visibleSuggestedSlots]);
 
   const availableSlotsByDate = useMemo(() => {
     const grouped = new Map<string, TimeSlotOption[]>();
