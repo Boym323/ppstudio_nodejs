@@ -39,6 +39,11 @@ test("SMTP secure mode still respects explicit overrides", async () => {
 test("SMTP klasifikace opakuje jen prokázané dočasné odmítnutí před přijetím", async () => {
   const { getSmtpFailureDisposition } = await loadProvider();
   assert.equal(getSmtpFailureDisposition({ command: "CONN", code: "ECONNREFUSED" }), "retryable");
+  assert.equal(getSmtpFailureDisposition({ command: "CONN", code: "ETIMEDOUT", timeoutType: "CONNECT_TIMEOUT" }), "retryable");
+  assert.equal(getSmtpFailureDisposition({ command: "CONN", code: "ETIMEDOUT", timeoutType: "GREETING_TIMEOUT" }), "uncertain");
+  assert.equal(getSmtpFailureDisposition({ command: "CONN", code: "ETIMEDOUT", timeoutType: "SOCKET_TIMEOUT" }), "uncertain");
+  assert.equal(getSmtpFailureDisposition({ command: "CONN", code: "ETIMEDOUT" }), "uncertain");
+  assert.equal(getSmtpFailureDisposition({ command: "CONN", code: "ECONNECTION" }), "uncertain");
   assert.equal(getSmtpFailureDisposition({ command: "RCPT TO", responseCode: 450 }), "retryable");
   assert.equal(getSmtpFailureDisposition({ command: "RCPT TO", responseCode: 550 }), "rejected");
   assert.equal(getSmtpFailureDisposition({ command: "DATA", code: "ECONNECTION" }), "uncertain");

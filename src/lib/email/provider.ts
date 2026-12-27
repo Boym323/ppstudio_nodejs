@@ -35,7 +35,12 @@ export type SmtpFailureDisposition = "retryable" | "rejected" | "uncertain";
 
 function readSmtpFailureDetails(error: unknown) {
   if (!error || typeof error !== "object") return null;
-  const details = error as { responseCode?: unknown; command?: unknown; code?: unknown };
+  const details = error as {
+    responseCode?: unknown;
+    command?: unknown;
+    code?: unknown;
+    timeoutType?: unknown;
+  };
   return details;
 }
 
@@ -52,7 +57,17 @@ export function getSmtpFailureDisposition(error: unknown): SmtpFailureDispositio
 
   if (
     details.command === "CONN"
-    && (details.code === "ECONNECTION" || details.code === "ECONNREFUSED" || details.code === "ETIMEDOUT")
+    && details.code === "ECONNREFUSED"
+  ) {
+    return "retryable";
+  }
+
+  // Nodemailer also reports socket/greeting timeouts as CONN failures after
+  // a connection was established, so only a TCP connection timeout is safe.
+  if (
+    details.command === "CONN"
+    && details.code === "ETIMEDOUT"
+    && details.timeoutType === "CONNECT_TIMEOUT"
   ) {
     return "retryable";
   }
