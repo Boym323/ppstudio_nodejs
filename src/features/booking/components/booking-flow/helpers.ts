@@ -253,6 +253,10 @@ export function shouldTrackPrefilledServiceSelectionEvent(
 function validateFullName(value: string) {
   const trimmed = value.trim();
 
+  if (trimmed.length > 120) {
+    return "Jméno je příliš dlouhé.";
+  }
+
   if (trimmed.length === 0) {
     return "Vyplňte prosím jméno a příjmení.";
   }
@@ -298,6 +302,10 @@ export function getContactFieldErrorReason(
 function validateEmail(value: string) {
   const trimmed = value.trim();
 
+  if (value.length > 254) {
+    return "E-mail je příliš dlouhý.";
+  }
+
   if (trimmed.length === 0) {
     return "Vyplňte prosím e-mail.";
   }
@@ -311,6 +319,10 @@ function validateEmail(value: string) {
 
 function validatePhone(value: string) {
   const trimmed = value.trim();
+
+  if (trimmed.length > 32) {
+    return "Telefon je příliš dlouhý.";
+  }
 
   if (!trimmed) {
     return undefined;

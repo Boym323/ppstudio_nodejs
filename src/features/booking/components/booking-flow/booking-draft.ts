@@ -79,7 +79,7 @@ export function readBookingDraft(now = Date.now()): BookingDraft | null {
 
 export function saveBookingDraft(draft: BookingDraft, now = Date.now()) {
   try {
-    if (!draft.serviceId && !draft.fullName && !draft.email && !draft.phone) {
+    if (!draft.submissionPending && !draft.serviceId && !draft.fullName && !draft.email && !draft.phone) {
       clearBookingDraft();
       return;
     }
@@ -90,7 +90,10 @@ export function saveBookingDraft(draft: BookingDraft, now = Date.now()) {
       submissionPending: draft.submissionPending,
       entryServiceSlug: draft.entryServiceSlug,
       serviceId: draft.serviceId, timeOptionKey: draft.timeOptionKey,
-      fullName: draft.fullName, email: draft.email, phone: draft.phone,
+      // Příliš dlouhý kontakt nesmí při obnově zahodit i klíč odeslání.
+      fullName: draft.fullName.trim().length <= 120 ? draft.fullName.trim() : "",
+      email: draft.email.length <= 254 ? draft.email : "",
+      phone: draft.phone.trim().length <= 32 ? draft.phone.trim() : "",
     }));
   } catch {
     // Ukládání konceptu je nepovinné, formulář musí fungovat i bez něj.

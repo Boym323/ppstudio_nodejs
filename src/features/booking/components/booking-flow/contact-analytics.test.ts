@@ -6,7 +6,7 @@ import {
   shouldTrackContactFieldInput,
   shouldTrackFirstContactFieldEvent,
 } from "./contact-analytics";
-import { getContactFieldErrorReason } from "./helpers";
+import { buildContactFieldErrors, getContactFieldErrorReason } from "./helpers";
 import type { ContactAnalyticsField, ContactFieldKey } from "./types";
 
 test("shouldTrackFirstContactFieldEvent tracks each field only once", () => {
@@ -44,4 +44,15 @@ test("getContactFieldErrorReason returns stable, non-personal validation reasons
   assert.equal(getContactFieldErrorReason("fullName", "Jana Nováková"), undefined);
   assert.equal(getContactFieldErrorReason("email", "jana@"), "neplatný formát");
   assert.equal(getContactFieldErrorReason("phone", ""), undefined);
+});
+
+test("kontakt překračující serverové limity není platný pro souhrn ani analytiku", () => {
+  const errors = buildContactFieldErrors({
+    fullName: "A".repeat(121),
+    email: "a".repeat(242) + "@example.test",
+    phone: "777" + " ".repeat(24) + "123456",
+  });
+  assert.equal(errors.fullName, "Jméno je příliš dlouhé.");
+  assert.equal(errors.email, "E-mail je příliš dlouhý.");
+  assert.equal(errors.phone, "Telefon je příliš dlouhý.");
 });

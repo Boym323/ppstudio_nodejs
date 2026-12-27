@@ -720,6 +720,31 @@ test("opakované odeslání během čekající serverové akce nevytvoří druh�
   }
 });
 
+test("validační chyba po obnově neuzavře dřívější odeslání s neznámým výsledkem", async () => {
+  const operationKey = "4b4d5317-6a71-47bc-a7db-d12409d4ef63";
+  const page = await openBookingFlow({
+    draft: {
+      operationKey, submissionPending: true, entryServiceSlug: "", serviceId: "service-lashes",
+      timeOptionKey: "", fullName: "Testovací Klientka", email: "klientka@example.test", phone: "",
+    },
+    submitResult: { status: "error", errorCode: "VALIDATION_ERROR", suggestedStep: 4, formError: "Neplatné údaje." },
+  });
+  try {
+    await page.getByText(/Výsledek předchozího odeslání/).waitFor();
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    await page.getByText("Neplatné údaje.").first().waitFor();
+    await page.getByLabel("Jméno a příjmení").fill("A".repeat(121));
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("ppstudio:booking-draft:v1") ?? "{}").fullName === "");
+    const draft = await page.evaluate(() => JSON.parse(sessionStorage.getItem("ppstudio:booking-draft:v1") ?? "{}"));
+    assert.equal(draft.submissionPending, true);
+    assert.equal(draft.operationKey, operationKey);
+  } finally {
+    await page.close();
+  }
+});
+
 test("draft obnoví kontakt a ověřený slot přes izolovaný refresh katalogu", async () => {
   const key = buildSlotTimeOptions(catalog.slots[0]!, 60, 0, [])[0]?.key;
   assert.ok(key);

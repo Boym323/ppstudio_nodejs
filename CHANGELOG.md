@@ -10,7 +10,7 @@ Formát je inspirovaný Keep a Changelog.
 
 - SMTP odmítnutí TCP spojení hlášené Nodemailerem jako `ESOCKET` s `originalCode: ECONNREFUSED` se správně považuje za bezpečně opakovatelnou chybu.
 
-- Veřejné rezervace používají stabilní idempotentní klíč, takže retry po ztracené odpovědi nevytvoří další rezervaci, tokeny ani e-mailové úlohy. Po rozpoznání přijaté rezervace formulář zablokuje další odeslání až do výslovného zahájení nového požadavku a znovu nezobrazí akční odkazy. Opakovaná chyba validace už po obnovení stránky nevyvolá falešné varování o neznámém výsledku.
+- Veřejné rezervace používají stabilní idempotentní klíč, takže retry po ztracené odpovědi nevytvoří další rezervaci, tokeny ani e-mailové úlohy. Po rozpoznání přijaté rezervace formulář zablokuje další odeslání až do výslovného zahájení nového požadavku a znovu nezobrazí akční odkazy. Po obnovení stránky zůstane varování o neznámém výsledku dřívějšího odeslání zachované i po další validační chybě nebo zadání příliš dlouhého kontaktu. Samotná validační chyba varování nevyvolá. Formulář navíc kontroluje délku kontaktních údajů před přechodem na souhrn i před zaznamenáním platného kontaktu v Matomu.
 
 - Odložení e-mailu kvůli aktivnímu lease už nespotřebuje retry pokus. SMTP worker i při opakovaném zpracování uložené zprávy povolí další pokus jen po prokázaném dočasném odmítnutí před přijetím včetně timeoutu navazování TCP spojení; nejednoznačné výpadky spojení a timeouty po navázání spojení ponechá bez automatického opakování. ICS feed navíc zakazuje odeslání tokenové URL v referreru a administrace při nahrávání i nahrazování veřejných médií odmítne požadavek na soukromé uložení.
 

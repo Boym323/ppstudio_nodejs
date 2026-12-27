@@ -187,7 +187,10 @@ export function BookingFlow({
   const [isRestoringDraft, setIsRestoringDraft] = useState(true);
   const [draftMessage, setDraftMessage] = useState("");
   const [operationKey, setOperationKey] = useState("");
-  const [submissionPending, setSubmissionPending] = useState(false);
+  const [earlierSubmissionPending, setEarlierSubmissionPending] = useState(false);
+  // Validace nového pokusu nemůže vyloučit přijetí dřívějšího požadavku.
+  const submissionPending = earlierSubmissionPending || isSubmitting
+    || shouldKeepBookingSubmissionPending(serverState.status !== "idle", serverState.status, serverState.errorCode);
   const draftEntryRef = useRef({ catalog, initialSelectedServiceSlug });
 
   useEffect(() => {
@@ -211,7 +214,7 @@ export function BookingFlow({
           : item.id === draft.serviceId);
         setCurrentCatalog(freshCatalog);
         setOperationKey(draft.operationKey);
-        setSubmissionPending(draft.submissionPending);
+        setEarlierSubmissionPending(draft.submissionPending);
         setFullName(draft.fullName);
         setEmail(draft.email);
         setPhone(draft.phone);
@@ -644,14 +647,13 @@ export function BookingFlow({
     if (isRestoringDraft) return;
     saveBookingDraft({
       operationKey,
-      // Při novém pokusu ještě useActionState vrací výsledek předchozího odeslání.
-      submissionPending: isSubmitting || shouldKeepBookingSubmissionPending(submissionPending, serverState.status, serverState.errorCode),
+      submissionPending,
       entryServiceSlug: initialSelectedServiceSlug ?? "",
       serviceId: selectedServiceId,
       timeOptionKey: selectedTimeOption?.key ?? "",
       fullName, email, phone,
     });
-  }, [isRestoringDraft, isSubmitting, operationKey, submissionPending, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState]);
+  }, [isRestoringDraft, operationKey, submissionPending, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState]);
 
   const selectableTimeOptions = useMemo(
     () => availableTimeOptions.filter((option) => !option.isDisabled),
@@ -1264,7 +1266,7 @@ export function BookingFlow({
 
           trackContactFilled();
           lastFailedBookingKeyRef.current = null;
-          setSubmissionPending(true);
+          setEarlierSubmissionPending(submissionPending);
           saveBookingDraft({
             operationKey,
             submissionPending: true,
@@ -1289,7 +1291,7 @@ export function BookingFlow({
           <p>{serverState.formError}</p>
           <button type="button" className="mt-3 font-semibold underline underline-offset-4" onClick={() => {
             setOperationKey(createIdempotencyKey());
-            setSubmissionPending(false);
+            setEarlierSubmissionPending(false);
             setDismissedResponse(actionState);
             setDraftMessage("");
           }}>
