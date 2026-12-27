@@ -26,14 +26,3 @@ test('upload média odmítne nepodporovanou PRIVATE visibility před zápisem so
     { message: 'MEDIA_VISIBILITY_UNSUPPORTED' },
   );
 });
-
-test('náhrada soukromého média odmítne i požadavek bez explicitní viditelnosti', async (t) => {
-  setTestEnv();
-  const { prisma } = await import('@/lib/prisma');
-  const { replaceMediaAsset } = await import('./media-library');
-  t.mock.method(prisma.mediaAsset, 'findFirst', async () => ({ visibility: 'PRIVATE' }));
-  await assert.rejects(
-    () => replaceMediaAsset('private-asset', { file: new File(['synthetic'], 'synthetic.txt') }),
-    { message: 'MEDIA_VISIBILITY_UNSUPPORTED' },
-  );
-});

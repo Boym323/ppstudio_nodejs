@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.51.0] - 2026-12-27
+
 ### Opraveno
 
 - SMTP odmítnutí TCP spojení hlášené Nodemailerem jako `ESOCKET` s `originalCode: ECONNREFUSED` se správně považuje za bezpečně opakovatelnou chybu.
