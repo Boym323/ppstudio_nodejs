@@ -168,7 +168,7 @@ export async function createPublicBookingAction(
     fullName: readFormString(formData, "fullName"),
     email: rawEmail,
     phone: readFormString(formData, "phone"),
-    clientNote: readFormString(formData, "clientNote"),
+    clientNote: readFormString(formData, "clientNote").replace(/\r\n?/g, "\n"),
     voucherCode: readFormString(formData, "voucherCode"),
   });
   const parsedEmail = publicBookingSchema.shape.email.safeParse(rawEmail);

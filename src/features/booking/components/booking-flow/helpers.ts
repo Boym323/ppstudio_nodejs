@@ -1,3 +1,4 @@
+import { regexes } from "zod/v4/core";
 import type { PublicBookingCatalog } from "@/features/booking/lib/booking-public";
 import {
   CLIENT_PHONE_FORMAT_MESSAGE,
@@ -289,7 +290,7 @@ export function getContactFieldErrorReason(
   }
 
   if (field === "email") {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? undefined : "neplatný formát";
+    return validateEmail(value) === undefined ? undefined : "neplatný formát";
   }
 
   if (field === "phone") {
@@ -310,7 +311,7 @@ function validateEmail(value: string) {
     return "Vyplňte prosím e-mail.";
   }
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+  if (!regexes.email.test(value)) {
     return "Zadejte platný e-mail.";
   }
 

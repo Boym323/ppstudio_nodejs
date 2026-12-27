@@ -872,7 +872,8 @@ export function BookingFlow({
   } satisfies Record<ContactFieldKey, string>;
   const clientFieldErrors = buildContactFieldErrors(contactValues);
   const hasClientContactErrors = Object.values(clientFieldErrors).some(Boolean);
-  const hasValidContact = !hasClientContactErrors && Boolean(fullName.trim() && email.trim());
+  const clientNoteError = clientNote.trim().length > 600 ? "Poznámka je příliš dlouhá. Použijte nejvýše 600 znaků." : undefined;
+  const hasValidContact = !hasClientContactErrors && !clientNoteError && Boolean(fullName.trim() && email.trim());
   const canGoToStep2 = Boolean(selectedService);
   const canGoToStep3 = canGoToStep2 && Boolean(selectedTimeOption && !selectedTimeOption.isDisabled);
   const isVoucherValidationPending = voucherApplication.status === "checking";
@@ -884,6 +885,11 @@ export function BookingFlow({
 
   const requiresNewRequest = serverState.status === "replayed" || serverState.errorCode === "IDEMPOTENCY_CONFLICT";
   const submitDisabled = !canGoToStep4 || isRestoringDraft || isSubmitting || isRefreshingCatalog || requiresNewRequest;
+
+  const submissionAlertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (requiresNewRequest) submissionAlertRef.current?.focus();
+  }, [requiresNewRequest]);
 
   const getDisplayedFieldError = (field: ContactFieldKey) => {
     if (touchedFields[field] && clientFieldErrors[field]) {
@@ -1287,7 +1293,12 @@ export function BookingFlow({
       <input type="hidden" name="startsAt" value={selectedTimeOption?.startsAt ?? ""} />
       <input type="hidden" name="voucherCode" value={appliedVoucherCode} />
       {requiresNewRequest ? (
-        <div className="rounded-2xl border border-[var(--color-accent)]/30 bg-[var(--color-surface)] px-4 py-3 text-sm lg:col-span-2" role="alert">
+        <div
+          ref={submissionAlertRef}
+          tabIndex={-1}
+          role="alert"
+          className="scroll-mt-24 rounded-2xl border border-[var(--color-accent)]/30 bg-[var(--color-surface)] px-4 py-3 text-sm lg:col-span-2"
+        >
           <p>{serverState.formError}</p>
           <button type="button" className="mt-3 font-semibold underline underline-offset-4" onClick={() => {
             setOperationKey(createIdempotencyKey());
@@ -1459,7 +1470,7 @@ export function BookingFlow({
               email={email}
               phone={phone}
               clientNote={clientNote}
-              clientNoteError={serverState.fieldErrors?.clientNote}
+              clientNoteError={clientNoteError ?? serverState.fieldErrors?.clientNote}
               voucherCode={voucherCode}
               voucherApplication={voucherApplication}
               voucherCodeError={serverState.fieldErrors?.voucherCode}

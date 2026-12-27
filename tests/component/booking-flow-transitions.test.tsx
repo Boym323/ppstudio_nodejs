@@ -474,6 +474,9 @@ test("Matomo odliší skutečný vstup, neplatný kontakt, jeho opravu a přím�
     await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
     await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka Dvě");
     await page.getByLabel("E-mail").fill("neplatny");
+    await page.getByLabel("E-mail").fill("klientka..test@example.test");
+    await page.getByLabel("E-mail").blur();
+    await page.getByText("Zadejte platný e-mail.", { exact: true }).waitFor();
     await page.getByLabel("Telefon").fill("12");
     await page.getByLabel("Poznámka k rezervaci").fill("Syntetický komentář");
 
@@ -489,7 +492,14 @@ test("Matomo odliší skutečný vstup, neplatný kontakt, jeho opravu a přím�
 
     await page.getByLabel("E-mail").fill("klientka@example.test");
     assert.deepEqual(await contactEvents(page), started);
+    const note = page.getByLabel("Poznámka k rezervaci");
+    await note.fill("A".repeat(601));
     await page.getByLabel("Telefon").fill("");
+    await page.getByText("Poznámka je příliš dlouhá.", { exact: false }).waitFor();
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await assertCurrentStep(page, 3);
+    assert.deepEqual(await contactEvents(page), started);
+    await note.fill("A".repeat(600));
     await page.waitForFunction(() => window.__bookingTest.events.some((event) => event[1] === "Kontaktní údaje platné"));
     await page.getByLabel("E-mail").fill("neplatny");
     await page.getByLabel("E-mail").fill("klientka@example.test");
@@ -683,6 +693,7 @@ test("opakovaná validační chyba uzavře každý pokus a přijatý požadavek 
     await submit.click();
     const restart = page.getByRole("button", { name: "Po kontrole e-mailu pokračovat s novým požadavkem" });
     await restart.waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "alert");
     assert.ok(await submit.isDisabled());
     await page.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
     assert.equal(await page.evaluate(() => window.__bookingTest.submitCalls), 3);
