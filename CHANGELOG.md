@@ -4,7 +4,7 @@ Všechny důležité změny v tomto projektu se zapisují do tohoto souboru.
 
 Formát je inspirovaný Keep a Changelog.
 
-## [Unreleased]
+## [3.52.0] - 2026-12-27
 
 ### Přidáno
 
@@ -19,6 +19,8 @@ Formát je inspirovaný Keep a Changelog.
 
 - Graf storen a nedostavení se v KPI používá stejné publikované termíny jako karty s jejich mírou.
 - Při selhání migrace pro ochranu veřejných rezervací před duplicitním odesláním PostgreSQL vrátí všechny změny této migrace.
+
+## [Unreleased]
 
 ## [3.51.0] - 2026-12-27
 
