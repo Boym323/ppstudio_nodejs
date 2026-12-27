@@ -18,9 +18,7 @@ PP Studio potřebuje měřit návštěvnost veřejného webu, rezervační funne
 - Sanitizace zahazuje citlivé query parametry a rediguje tokenové self-service booking route na bezpečné placeholder path.
 - Navigační guard při již načteném SDK sledujícím History API provede citlivý přechod jako full document navigation před změnou URL. E2E ověřuje tuto hranici nezávislým lokálním SDK mockem; pozorované URL se ukládají do `sessionStorage`, aby se kontrola zachovala přes navigaci dokumentu.
 - Admin, API a Next internals Matomo vůbec neinicializují. Tokenové self-service booking route neinicializují analytická SDK; storno a správu rezervace měří pouze bezpečné serverové eventy přes Matomo Tracking API.
-- První krok booking funnelu je samotný Matomo pageview `/rezervace`; klientské funnel eventy se volají až pro navazující kroky veřejného flow: `Rezervace / Služba vybrána`, `Rezervace / Čas vybrán`, `Rezervace / Kontakt zahájen`, `Rezervace / Odeslána rezervace` a `Rezervace / Vytvořena`.
-- `Rezervace / Formulář chyba` je agregovaný diagnostický event pro klientskou blokaci kontaktního kroku nebo serverový submit error; detailní field-level signály zůstávají odděleně jako `Kontakt pole fokus`, `Kontakt pole vyplnění začátek`, `Kontakt pole chyba`.
-- Self-service změna termínu posílá pouze `Rezervace / Datum vybráno` s denním klíčem a `Rezervace / Čas vybrán` s rozsahem času; neposílá token, URL, klientku ani kontakt.
+- Pageview `/rezervace` měří návštěvu stránky. Aktivní rezervaci, kontaktní milníky a jejich interpretaci popisuje [konverzní přehled](../CONVERSION_OPTIMIZATION.md). [Rezervační formulář](../BOOKING_FORM.md) popisuje měření filtru.
 
 ## Self-service storno a změna termínu (2026-12)
 

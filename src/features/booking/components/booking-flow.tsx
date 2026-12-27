@@ -157,7 +157,7 @@ export function BookingFlow({
   const contactStepFocusTimeoutRef = useRef<number | null>(null);
   const confirmedBookingIdsRef = useRef<Set<string>>(new Set());
   const bookingStartedTrackedRef = useRef(false);
-  const serviceSelectedTrackedRef = useRef(false);
+  const lastManuallySelectedServiceRef = useRef<string | null>(null);
   const bookingReviewedTrackedRef = useRef(false);
   const successViewportResetRef = useRef(false);
   const metaContactStartedTrackedRef = useRef(false);
@@ -172,6 +172,7 @@ export function BookingFlow({
   const availabilityVisibilityContextRef = useRef("");
   const lastTrackedAvailableTimesKeyRef = useRef<string | null>(null);
   const lastTrackedTimeOptionKeyRef = useRef<string | null>(null);
+  const lastSuggestedSelectionRef = useRef<string | null>(null);
   const lastTrackedSuggestedSlotsDisplayKeyRef = useRef<string | null>(null);
   const lastUnavailableServiceIdRef = useRef<string | null>(null);
   const observedUnavailableServiceIdRef = useRef(selectedServiceId);
@@ -743,7 +744,8 @@ export function BookingFlow({
   }, []);
 
   useEffect(() => {
-    if (!selectedService || visibleSuggestedSlots.length === 0) {
+    // Při obnově konceptu může být předvybraná služba jen přechodná.
+    if (!selectedService || visibleSuggestedSlots.length === 0 || isRestoringDraft || isRefreshingCatalog) {
       return;
     }
 
@@ -754,7 +756,7 @@ export function BookingFlow({
 
     lastTrackedSuggestedSlotsDisplayKeyRef.current = displayKey;
     trackBookingEvent("Doporučené termíny zobrazeny", formatSuggestedSlotsDisplayedMatomoName(selectedService.slug));
-  }, [selectedService, visibleSuggestedSlots]);
+  }, [isRefreshingCatalog, isRestoringDraft, selectedService, visibleSuggestedSlots]);
 
   const availableSlotsByDate = useMemo(() => {
     const grouped = new Map<string, TimeSlotOption[]>();
@@ -1010,9 +1012,11 @@ export function BookingFlow({
       );
       trackSelectedTimeMetaEvent(slotOption);
     }
-    if (selectedService && source === "suggested") {
+    if (selectedService && source === "suggested"
+      && (slotOption.key !== selectedTimeOptionKey || lastSuggestedSelectionRef.current !== slotOption.key)) {
       const suggestedSlotPosition = getSuggestedSlotPosition(slotOption, visibleSuggestedSlots);
       if (suggestedSlotPosition !== null) {
+        lastSuggestedSelectionRef.current = slotOption.key;
         trackBookingEvent(
           "Doporučený termín vybrán",
           formatSuggestedSlotSelectionMatomoName(
@@ -1299,11 +1303,13 @@ export function BookingFlow({
                 setCurrentStep(2);
                 if (service) {
                   trackBookingStarted();
-                  trackBookingEvent(
-                    serviceSelectedTrackedRef.current ? "Služba změněna" : "Služba vybrána",
-                    service.slug,
-                  );
-                  serviceSelectedTrackedRef.current = true;
+                  if (lastManuallySelectedServiceRef.current !== serviceId) {
+                    trackBookingEvent(
+                      lastManuallySelectedServiceRef.current ? "Služba změněna" : "Služba vybrána",
+                      service.slug,
+                    );
+                    lastManuallySelectedServiceRef.current = serviceId;
+                  }
                 }
                 trackSelectedServiceMetaEvent(service);
                 focusTermStepSection();

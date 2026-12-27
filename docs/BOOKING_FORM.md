@@ -65,7 +65,7 @@ V Matomu v reportu **Chování → Události** použijte kategorii **Rezervace �
 
 | Akce | Co měří |
 | --- | --- |
-| Filtr zobrazen | Alespoň polovinu filtru ve viditelné části stránky, jednou za otevření formuláře. Aktivace filtru také potvrzuje zobrazení. |
+| Filtr zobrazen | Alespoň polovinu filtru ve viditelné části stránky, jednou za otevření formuláře včetně výchozího `Kdykoliv`; jde o expozici, ne o použití. Aktivace filtru také potvrzuje zobrazení. |
 | Část dne změněna | Skutečnou změnu volby. Hodnota události je počet dostupných začátků pro vybranou službu napříč dny. |
 | Bez výsledků | Změnu filtru, při níž nebyl k dispozici žádný odpovídající čas. |
 | Čas vybrán podle filtru | Volbu času s aktivní částí dne a zdrojem `Doporučení` nebo `Kalendář`. |
