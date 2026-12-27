@@ -121,6 +121,7 @@ export function BookingFlow({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [clientNote, setClientNote] = useState("");
+  const [hasContactInput, setHasContactInput] = useState(false);
   const [voucherCode, setVoucherCode] = useState(initialVoucherCode ?? "");
   const [appliedVoucherCode, setAppliedVoucherCode] = useState("");
   const [voucherApplication, setVoucherApplication] = useState<VoucherApplicationState>({ status: "idle" });
@@ -159,7 +160,10 @@ export function BookingFlow({
   const serviceSelectedTrackedRef = useRef(false);
   const bookingReviewedTrackedRef = useRef(false);
   const successViewportResetRef = useRef(false);
+  const metaContactStartedTrackedRef = useRef(false);
+  const contactDisplayedTrackedRef = useRef(false);
   const contactStartedTrackedRef = useRef(false);
+  const contactFilledTrackedRef = useRef(false);
   const trackedContactInputFieldsRef = useRef<Set<ContactAnalyticsField>>(new Set());
   const prefilledServiceTrackedRef = useRef(false);
   const initiateCheckoutTrackedRef = useRef(false);
@@ -851,15 +855,15 @@ export function BookingFlow({
   } satisfies Record<ContactFieldKey, string>;
   const clientFieldErrors = buildContactFieldErrors(contactValues);
   const hasClientContactErrors = Object.values(clientFieldErrors).some(Boolean);
+  const hasValidContact = !hasClientContactErrors && Boolean(fullName.trim() && email.trim());
   const canGoToStep2 = Boolean(selectedService);
   const canGoToStep3 = canGoToStep2 && Boolean(selectedTimeOption && !selectedTimeOption.isDisabled);
   const isVoucherValidationPending = voucherApplication.status === "checking";
   const hasBlockingVoucherError = voucherApplication.status === "invalid";
   const canGoToStep4 = canGoToStep3
-    && !hasClientContactErrors
+    && hasValidContact
     && !isVoucherValidationPending
-    && !hasBlockingVoucherError
-    && Boolean(fullName.trim() && email.trim());
+    && !hasBlockingVoucherError;
 
   const getDisplayedFieldError = (field: ContactFieldKey) => {
     if (touchedFields[field] && clientFieldErrors[field]) {
@@ -880,7 +884,7 @@ export function BookingFlow({
     setSelectedDateKey(refreshedSelection.selectedDateKey);
     setVisibleMonthKey(refreshedSelection.visibleMonthKey);
     lastTrackedTimeOptionKeyRef.current = null;
-    contactStartedTrackedRef.current = false;
+    metaContactStartedTrackedRef.current = false;
   };
 
   const trackBookingStarted = useCallback(() => {
@@ -912,10 +916,11 @@ export function BookingFlow({
     trackSelectedServiceMetaEvent(trackedService);
   }, [initialSelectedServiceSlug, selectedService]);
 
-  const trackContactStarted = () => {
+  // Historický signál Meta zachovává dosavadní význam (i automatický fokus).
+  const trackMetaContactStarted = () => {
     trackInitiateCheckout();
 
-    if (contactStartedTrackedRef.current) {
+    if (metaContactStartedTrackedRef.current) {
       return;
     }
 
@@ -924,8 +929,7 @@ export function BookingFlow({
     }
 
     trackBookingStarted();
-    contactStartedTrackedRef.current = true;
-    trackBookingEvent("Kontakt zahájen", selectedService.slug);
+    metaContactStartedTrackedRef.current = true;
     trackMetaPixelCustomEvent("BookingContactStarted", {
       content_name: selectedService?.name,
       content_category: selectedService?.categoryName,
@@ -933,21 +937,49 @@ export function BookingFlow({
     });
   };
 
-  const trackContactFieldFocus = () => {
-    trackContactStarted();
-  };
+  const contactServiceLabel = selectedService?.slug ?? "bez-sluzby";
+
+  useEffect(() => {
+    if (currentStep !== 3 || !canGoToStep3 || isRestoringDraft || isRefreshingCatalog
+      || contactDisplayedTrackedRef.current) return;
+
+    contactDisplayedTrackedRef.current = true;
+    trackBookingEvent("Kontakt zobrazen", contactServiceLabel);
+  }, [currentStep, canGoToStep3, isRestoringDraft, isRefreshingCatalog, contactServiceLabel]);
+
+  const trackContactFilled = useCallback(() => {
+    if (!hasValidContact || isRestoringDraft || contactFilledTrackedRef.current) return;
+
+    contactFilledTrackedRef.current = true;
+    trackBookingEvent("Kontakt vyplněn", contactServiceLabel);
+  }, [hasValidContact, isRestoringDraft, contactServiceLabel]);
+
+  useEffect(() => {
+    // Samotná obnova draftu na kroku 2 není nová interakce.
+    if (hasContactInput
+      || (currentStep === 3 && canGoToStep3 && !isRefreshingCatalog)) {
+      trackContactFilled();
+    }
+  }, [hasContactInput, currentStep, canGoToStep3, isRefreshingCatalog, trackContactFilled]);
 
   const trackContactFieldInput = (field: ContactAnalyticsField, value: string) => {
-    trackContactStarted();
-
+    // Matomo: pouze první neprázdná změna hodnoty, nikoli fokus nebo obnova draftu.
     if (!shouldTrackContactFieldInput(trackedContactInputFieldsRef.current, field, value)) {
       return;
     }
 
+    if (!contactStartedTrackedRef.current) {
+      trackBookingStarted();
+      contactStartedTrackedRef.current = true;
+      setHasContactInput(true);
+      trackBookingEvent("Kontakt zahájen", contactServiceLabel);
+    }
+
     const fieldLabel = {
+      fullName: "jméno",
       email: "e-mail",
       phone: "telefon",
-      clientNote: "poznámka",
+      clientNote: "komentář",
     }[field];
     trackBookingEvent("Kontaktní pole zahájeno", fieldLabel);
   };
@@ -1009,6 +1041,7 @@ export function BookingFlow({
       return;
     }
 
+    trackContactFilled();
     setCurrentStep(4);
     if (!bookingReviewedTrackedRef.current && selectedService) {
       bookingReviewedTrackedRef.current = true;
@@ -1213,6 +1246,7 @@ export function BookingFlow({
             return;
           }
 
+          trackContactFilled();
           lastFailedBookingKeyRef.current = null;
           if (selectedService) trackBookingEvent("Odeslána rezervace", selectedService.slug);
           submittedDayPartRef.current = selectedDayPart;
@@ -1393,17 +1427,21 @@ export function BookingFlow({
               onShowSummary={goToSummary}
               onFullNameChange={(value) => {
                 setFullName(value);
+                trackContactFieldInput("fullName", value);
               }}
               onEmailChange={(value) => {
                 setEmail(value);
+                trackMetaContactStarted();
                 trackContactFieldInput("email", value);
               }}
               onPhoneChange={(value) => {
                 setPhone(value);
+                trackMetaContactStarted();
                 trackContactFieldInput("phone", value);
               }}
               onClientNoteChange={(value) => {
                 setClientNote(value);
+                trackMetaContactStarted();
                 trackContactFieldInput("clientNote", value);
               }}
               onVoucherCodeChange={(value) => {
@@ -1411,7 +1449,7 @@ export function BookingFlow({
                 invalidateVoucherApplication(value);
                 setVoucherCode(value);
               }}
-              onFieldFocus={trackContactFieldFocus}
+              onFieldFocus={trackMetaContactStarted}
               onFieldBlur={(field) => {
                 setTouchedFields((current) => ({ ...current, [field]: true }));
               }}
@@ -1462,7 +1500,7 @@ export function BookingFlow({
           note={`${formatSlotDate(selectedTimeOption.startsAt)} • ${formatSlotTime(selectedTimeOption.startsAt)}`}
           onClick={() => {
             setCurrentStep(3);
-            trackContactStarted();
+            trackMetaContactStarted();
             focusContactStepSection();
           }}
         />

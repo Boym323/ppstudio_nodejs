@@ -214,6 +214,27 @@ test("trackBookingEvent uses the stable Czech taxonomy and service slug", () => 
   ]);
 });
 
+test("Matomo přijímá nové kontaktní milníky a pouze bezpečné názvy polí", () => {
+  setMatomoConfigured();
+  const calls: unknown[][] = [];
+  setMockWindow({ _paq: calls });
+
+  trackBookingEvent("Kontakt zobrazen", "lash-lifting");
+  trackBookingEvent("Kontakt zahájen", "lash-lifting");
+  for (const field of ["jméno", "e-mail", "telefon", "komentář"]) {
+    trackBookingEvent("Kontaktní pole zahájeno", field);
+  }
+  trackBookingEvent("Kontakt vyplněn", "lash-lifting");
+  trackBookingEvent("Kontaktní pole zahájeno", "test@example.test");
+
+  assert.deepEqual(calls, [
+    ["trackEvent", "Rezervace", "Kontakt zobrazen", "lash-lifting"],
+    ["trackEvent", "Rezervace", "Kontakt zahájen", "lash-lifting"],
+    ...["jméno", "e-mail", "telefon", "komentář"].map((field) => ["trackEvent", "Rezervace", "Kontaktní pole zahájeno", field]),
+    ["trackEvent", "Rezervace", "Kontakt vyplněn", "lash-lifting"],
+  ]);
+});
+
 test("trackBookingEvent keeps the booking date action and name for Matomo diagnostics", () => {
   setMatomoConfigured();
 

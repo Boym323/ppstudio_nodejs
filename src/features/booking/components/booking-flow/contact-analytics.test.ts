@@ -20,6 +20,9 @@ test("shouldTrackFirstContactFieldEvent tracks each field only once", () => {
 test("shouldTrackContactFieldInput skips empty values and duplicate tracked field", () => {
   const tracked = new Set<ContactAnalyticsField>();
 
+  assert.equal(shouldTrackContactFieldInput(tracked, "fullName", "   "), false);
+  assert.equal(shouldTrackContactFieldInput(tracked, "fullName", "Testovací Klientka"), true);
+  assert.equal(shouldTrackContactFieldInput(tracked, "fullName", "Jiný test"), false);
   assert.equal(shouldTrackContactFieldInput(tracked, "email", "   "), false);
   assert.equal(shouldTrackContactFieldInput(tracked, "email", "jana@example.com"), true);
   assert.equal(shouldTrackContactFieldInput(tracked, "email", "jana.novakova@example.com"), false);

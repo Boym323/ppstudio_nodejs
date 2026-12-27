@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Úvodní stránka | Hlavní tlačítko otevře rezervaci. Doporučené služby odkazují na detail služby. | Aktivace hlavního tlačítka. |
 | Ceník a detail služby | Při kliknutí u konkrétní služby zákazník naváže výběrem termínu. Ceník sleduje samostatně hlavní tlačítko, řádky a karty. | Aktivace podle umístění a služby, výběr termínu a případy nulové dostupnosti. |
-| Termín a kontakt | Po výběru času zákazník doplní kontakt a zkontroluje souhrn. | Návštěvy s výběrem času, zahájením kontaktu a chybou pole. |
+| Termín a kontakt | Po výběru času zákazník doplní kontakt a zkontroluje souhrn. | Návštěvy s výběrem času, dosažením kroku kontaktu, skutečným zahájením a platným kontaktem. |
 | Souhrn | Po úspěšném odeslání zákazník uvidí přijetí žádosti a informaci o následném finálním potvrzení. | Návštěvy s odesláním a vytvořením rezervace, konverze Matomo cíle 1. |
 
 ## Měření a interpretace
@@ -17,6 +17,8 @@
 
 - `CTA / Rezervace klik` má název ve formátu `stránka | umístění` a u odkazu na konkrétní službu veřejný slug jako třetí část. Jedna aktivace odkazu vyvolá jednu událost. Opakované aktivace uživatele se měří samostatně. Předvýběr služby má vlastní událost.
 - `source=homepage` v rezervačním odkazu určuje interní vstup do rezervace. V Matomu má událost s akcí „Rezervace zahájena“ český název zdroje, například „Úvodní stránka“. Starší záznamy mohou používat anglický identifikátor, například `homepage`. Akvizice pracuje s označením externí kampaně nebo s odkazujícím webem.
+- Kontaktní milníky v kategorii `Rezervace`: `Kontakt zobrazen` = dosažení kroku 3 s platně vybraným termínem, nikoli měření viditelnosti pixelů; `Kontakt zahájen` = první neprázdná změna jména, e-mailu, telefonu nebo poznámky (i před volbou služby/času; bez služby má název `bez-sluzby`); `Kontakt vyplněn` = první klientsky platné jméno a e-mail a případný platný telefon po zadávání, dosažení kroku 3 nebo aktivaci platného souhrnu/odeslání. Nezohledňuje dostupnost ani voucher při vyhodnocování platnosti kontaktu. Všechny tři milníky se zaznamenají nejvýše jednou během života formuláře, s aktuálním slugem služby; návraty, změny termínu a služby je neopakují. `Kontaktní pole zahájeno` posílá jednou za pole výhradně pevný štítek (`jméno`, `e-mail`, `telefon`, `komentář`), bez hodnot. Samotný fokus a automatická obnova draftu nejsou zahájením; obnovený platný kontakt může vést k vyplnění bez nového zahájení. Krok souhrnu je volitelný. Meta Pixel a cíl 1 (akce `Vytvořena`) zůstávají beze změny. Historické `Kontakt zahájen` zahrnovalo i fokus a nelze je přímo porovnat s novou definicí; vyhodnocuj až od nasazení, především počty unikátních návštěv, nikoli součet eventů.
+
 - Po vydání porovnej stejně dlouhá období se stejnými dny v týdnu. Primární metrikou jsou konverze cíle 1 na návštěvu. V Matomo je cíl 1 navázaný na akci obsahující `Vytvořena` a započítává nejvýše jednu konverzi za návštěvu. Pro interpretaci porovnej mobil a desktop, dostupnost termínů, akviziční kanály a počty návštěv v jednotlivých krocích. Nově měřená umístění CTA sbírají srovnatelnou historii od prvního vydání změny.
 
 ## Kampaň `homepage`
