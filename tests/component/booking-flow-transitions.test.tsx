@@ -255,6 +255,38 @@ function slotButton(page: Page, dateKey: string, localTime: string) {
   return page.getByRole("button", { name: new RegExp(`${localTime} \\(${dateKey}\\)$`) }).first();
 }
 
+test("ruční volba služby a doporučení rozlišují opakování a skutečnou změnu", async () => {
+  const page = await openBookingFlow();
+  try {
+    const service = page.getByRole("button", { name: "Lash lifting" });
+    await service.click();
+    await service.click();
+    const first = slotButton(page, "2027-01-11", "10:00");
+    await first.click();
+    await first.click();
+    await slotButton(page, "2027-01-11", "13:00").click();
+    await first.click();
+    await page.getByRole("button", { name: "Obočí" }).click();
+    await page.getByRole("button", { name: "Tvarování obočí" }).click();
+    await page.getByRole("button", { name: "Řasy" }).click();
+    await service.click();
+    const events = await page.evaluate(() => window.__bookingTest.events.filter(
+      ([category]) => category === "booking" || category === "matomo",
+    ));
+    assert.deepEqual(events.filter((event) => event[1]?.toString().startsWith("Služba ")), [
+      ["booking", "Služba vybrána", "lash-lifting"],
+      ["booking", "Služba změněna", "tvarovani-oboci"],
+      ["booking", "Služba změněna", "lash-lifting"],
+    ]);
+    assert.equal(events.filter((event) => event[1] === "Rezervace zahájena").length, 1);
+    assert.equal(events.filter((event) => event[1] === "Čas vybrán").length, 3);
+    assert.equal(events.filter((event) => event[1] === "Doporučený termín vybrán").length, 3);
+    assert.equal(events.filter((event) => event[2] === "Čas vybrán podle filtru").length, 3);
+  } finally {
+    await page.close();
+  }
+});
+
 test("změna kategorie a služby smaže navazující výběry, zneplatní voucher a přesune fokus k termínu", async () => {
   const page = await openBookingFlow({
     initialSelectedServiceSlug: "lash-lifting",
@@ -606,6 +638,13 @@ test("serverový úspěch zobrazí potvrzení a zaznamená stávající Matomo i
       ),
       scrollCalls: window.__bookingTest.scrollCalls,
     }));
+    const events = await page.evaluate(() => window.__bookingTest.events.filter(
+      ([category]) => category === "booking" || category === "matomo",
+    ));
+    assert.doesNotMatch(JSON.stringify(events), /Testovací Klientka|klientka@example|fixture-booking|booking.example/);
+    assert.deepEqual(events.filter((event) => event[2] === "Dokončení rezervace podle filtru"), [
+      ["matomo", "Rezervace – část dne", "Dokončení rezervace podle filtru", "Kdykoliv", undefined],
+    ]);
     assert.equal(effects.created.length, 1);
     assert.equal(effects.created[0]?.[2], "lash-lifting");
     assert.equal(effects.scheduled.length, 1);

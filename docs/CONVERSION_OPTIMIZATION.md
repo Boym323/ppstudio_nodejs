@@ -21,6 +21,10 @@
 
 - Po vydání porovnej stejně dlouhá období se stejnými dny v týdnu. Primární metrikou jsou konverze cíle 1 na návštěvu. V Matomo je cíl 1 navázaný na akci obsahující `Vytvořena` a započítává nejvýše jednu konverzi za návštěvu. Pro interpretaci porovnej mobil a desktop, dostupnost termínů, akviziční kanály a počty návštěv v jednotlivých krocích. Nově měřená umístění CTA sbírají srovnatelnou historii od prvního vydání změny.
 
+### Srovnání po úpravě deduplikace
+
+Od nasazení může klesnout počet změn služby, kliknutí na doporučení a zobrazení doporučení při obnově konceptu. Při srovnání podílu kliknutí na doporučené termíny před a po nasazení zohledni změnu čitatele i jmenovatele. Zobrazení doporučení znamená vykreslení responzivní sady. Viditelnost tlačítek v kalendáři má vlastní měření. Pro hlavní cestu používej počet návštěv s jednotlivými akcemi. Při předvýběru z URL může návštěvnice přejít rovnou k termínu bez ruční volby služby.
+
 ## Kampaň `homepage`
 
 Při kontrole 26. listopadu 2026 vrátil agregovaný report `Referrers.getCampaigns` za posledních 90 dní 166 návštěv kampaně `homepage`. Report vstupních stránek segmentovaný podle `referrerName==homepage` potvrdil jako vstup kořen `/` u všech 166 návštěv. Ve vzorku jednotlivých návštěv byly mezi referrery Google a Seznam i návštěvy bez referreru. Google nebo Seznam v referreru samy o sobě nedokládají placenou reklamu.

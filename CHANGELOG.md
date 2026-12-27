@@ -8,7 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
-- Při obnově rozpracované rezervace se doporučené termíny započítají až po ověření aktuálního katalogu, takže se nezaznamená přechodná nabídka původně předvybrané služby.
+- Matomo potlačuje opakované volby stejné služby a doporučeného času. Při obnově rozpracované rezervace měří doporučení až po dokončení obnovy katalogu.
 
 - Matomo odlišuje dosažení kontaktního kroku, skutečné zadávání a platné kontaktní údaje pod novými jednoznačnými názvy; historickou akci pro jednotlivá pole zachovává a doplňuje jméno a komentář bez předávání hodnot.
 
