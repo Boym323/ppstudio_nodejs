@@ -17,7 +17,7 @@ function renderVoucherSummary(voucherApplication: VoucherApplicationState) {
       voucherCode="PP-2026-TEST"
       voucherApplication={voucherApplication}
       canGoToStep4
-      isRefreshingCatalog={false}
+      submitDisabled={false}
       serverState={initialPublicBookingActionState}
       onEditService={() => {}}
       onEditTerm={() => {}}

@@ -921,6 +921,7 @@ test.describe("rezervační toky", () => {
     await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
     await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
     await expect(page.getByRole("alert").filter({ hasText: "Tento pokus už byl použit s jiným obsahem" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Odeslat rezervaci" }).first()).toBeDisabled();
     expect(await prisma.booking.count({ where: { clientEmailSnapshot: email } })).toBe(1);
     expect(await prisma.bookingActionToken.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(4);
     expect(await prisma.emailLog.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(2);

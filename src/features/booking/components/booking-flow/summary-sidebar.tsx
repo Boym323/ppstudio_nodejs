@@ -53,7 +53,7 @@ type BookingSummarySidebarProps = {
   voucherCode: string;
   voucherApplication: VoucherApplicationState;
   canGoToStep4: boolean;
-  isRefreshingCatalog: boolean;
+  submitDisabled: boolean;
   serverState: PublicBookingActionState;
   onEditService: () => void;
   onEditTerm: () => void;
@@ -86,7 +86,7 @@ export function BookingSummarySidebar({
   voucherCode,
   voucherApplication,
   canGoToStep4,
-  isRefreshingCatalog,
+  submitDisabled,
   serverState,
   onEditService,
   onEditTerm,
@@ -248,7 +248,7 @@ export function BookingSummarySidebar({
         ) : null}
 
         <div className="mt-6 hidden flex-wrap gap-3 lg:flex">
-          <BookingSubmitButton disabled={!canGoToStep4 || isRefreshingCatalog} />
+          <BookingSubmitButton disabled={submitDisabled} />
           {currentStep > 1 ? (
             <button
               type="button"

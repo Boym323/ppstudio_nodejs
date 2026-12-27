@@ -13,8 +13,10 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
   await page.goto("/");
   await page.getByRole("link", { name: /Rezervovat termín/ }).first().click();
   await expect(page).toHaveURL((url) => url.pathname === "/rezervace");
-  const initialAnalyticsCommands = await page.evaluate(() => JSON.stringify((window as Window & { _paq?: unknown[] })._paq ?? []));
-  expect(initialAnalyticsCommands).toContain("trackPageView");
+  const waitForAnalytics = () => expect.poll(() => page.evaluate(() =>
+    JSON.stringify((window as Window & { _paq?: unknown[] })._paq ?? []),
+  )).toContain("trackPageView");
+  await waitForAnalytics();
 
   const installIndependentAnalyticsSdkMock = async () => page.evaluate(() => {
     const windowWithMock = window as Window & { __independentAnalyticsSdkMockLoaded?: boolean };
@@ -41,6 +43,8 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
     }) as History["replaceState"];
     window.addEventListener("popstate", observeCurrentUrl);
   });
+  // Značka SDK přežije změnu historie ve stejném dokumentu, ale ne načtení nového.
+  const hasSdkMock = () => page.evaluate(() => "__independentAnalyticsSdkMockLoaded" in window);
   await installIndependentAnalyticsSdkMock();
   const safeProbeUrl = new URL("/rezervace?source=history-sdk-probe", page.url()).href;
   await page.evaluate(() => history.pushState({}, "", "/rezervace?source=history-sdk-probe"));
@@ -51,20 +55,25 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
   await page.goBack();
   await expect(page).toHaveURL((url) => url.pathname === "/rezervace" && !url.searchParams.has("voucher"));
 
+  expect(await hasSdkMock()).toBe(true);
   await Promise.all([
     page.waitForURL((url) => url.searchParams.get("voucher") === syntheticVoucherCode),
     page.evaluate((code) => history.pushState({}, "", `/rezervace?voucher=${code}&source=voucher`), syntheticVoucherCode),
   ]);
+  expect(await hasSdkMock()).toBe(false);
   await expect(page).toHaveURL((url) => url.searchParams.get("voucher") === syntheticVoucherCode);
 
   await page.goBack();
   await expect(page).toHaveURL((url) => url.pathname === "/rezervace" && !url.searchParams.has("voucher"));
+  await waitForAnalytics();
   await installIndependentAnalyticsSdkMock();
   const syntheticToken = "local-synthetic-token";
+  expect(await hasSdkMock()).toBe(true);
   await Promise.all([
     page.waitForURL((url) => url.searchParams.get("token") === syntheticToken),
     page.evaluate((token) => history.replaceState({}, "", `/rezervace?token=${token}`), syntheticToken),
   ]);
+  expect(await hasSdkMock()).toBe(false);
 
   const analyticsCommands = await page.evaluate(() => JSON.stringify((window as Window & { _paq?: unknown[] })._paq ?? []));
   expect(analyticsCommands).not.toContain(syntheticVoucherCode);

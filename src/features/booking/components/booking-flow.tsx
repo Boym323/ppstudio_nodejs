@@ -644,13 +644,14 @@ export function BookingFlow({
     if (isRestoringDraft) return;
     saveBookingDraft({
       operationKey,
-      submissionPending: shouldKeepBookingSubmissionPending(submissionPending, serverState.status, serverState.errorCode),
+      // Při novém pokusu ještě useActionState vrací výsledek předchozího odeslání.
+      submissionPending: isSubmitting || shouldKeepBookingSubmissionPending(submissionPending, serverState.status, serverState.errorCode),
       entryServiceSlug: initialSelectedServiceSlug ?? "",
       serviceId: selectedServiceId,
       timeOptionKey: selectedTimeOption?.key ?? "",
       fullName, email, phone,
     });
-  }, [isRestoringDraft, operationKey, submissionPending, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState.errorCode, serverState.status]);
+  }, [isRestoringDraft, isSubmitting, operationKey, submissionPending, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState]);
 
   const selectableTimeOptions = useMemo(
     () => availableTimeOptions.filter((option) => !option.isDisabled),
@@ -878,6 +879,9 @@ export function BookingFlow({
     && hasValidContact
     && !isVoucherValidationPending
     && !hasBlockingVoucherError;
+
+  const requiresNewRequest = serverState.status === "replayed" || serverState.errorCode === "IDEMPOTENCY_CONFLICT";
+  const submitDisabled = !canGoToStep4 || isRestoringDraft || isSubmitting || isRefreshingCatalog || requiresNewRequest;
 
   const getDisplayedFieldError = (field: ContactFieldKey) => {
     if (touchedFields[field] && clientFieldErrors[field]) {
@@ -1253,12 +1257,8 @@ export function BookingFlow({
         action={formAction}
         className="grid gap-5 pb-28 sm:gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:pb-0"
         onSubmitCapture={(event) => {
-          if (isRestoringDraft || isSubmitting || isRefreshingCatalog || isVoucherValidationPending) {
+          if (submitDisabled) {
             event.preventDefault();
-            return;
-          }
-
-          if (!canGoToStep4) {
             return;
           }
 
@@ -1284,7 +1284,7 @@ export function BookingFlow({
       <input type="hidden" name="slotId" value={selectedTimeOption?.slotId ?? ""} />
       <input type="hidden" name="startsAt" value={selectedTimeOption?.startsAt ?? ""} />
       <input type="hidden" name="voucherCode" value={appliedVoucherCode} />
-      {(serverState.status === "replayed" || serverState.errorCode === "IDEMPOTENCY_CONFLICT") ? (
+      {requiresNewRequest ? (
         <div className="rounded-2xl border border-[var(--color-accent)]/30 bg-[var(--color-surface)] px-4 py-3 text-sm lg:col-span-2" role="alert">
           <p>{serverState.formError}</p>
           <button type="button" className="mt-3 font-semibold underline underline-offset-4" onClick={() => {
@@ -1511,7 +1511,7 @@ export function BookingFlow({
         voucherCode={voucherCode}
         voucherApplication={voucherApplication}
         canGoToStep4={canGoToStep4}
-        isRefreshingCatalog={isRefreshingCatalog}
+        submitDisabled={submitDisabled}
         serverState={serverState}
         onEditService={() => {
           setCurrentStep(1);
@@ -1552,7 +1552,7 @@ export function BookingFlow({
           type="submit"
           label="Odeslat rezervaci"
           note={`${formatSlotDate(selectedTimeOption.startsAt)} • ${formatSlotTime(selectedTimeOption.startsAt)}`}
-          disabled={!canGoToStep4 || isRefreshingCatalog}
+          disabled={submitDisabled}
         />
       )}
       </form>

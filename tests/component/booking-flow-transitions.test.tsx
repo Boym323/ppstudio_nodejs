@@ -654,6 +654,46 @@ test("serverový úspěch zobrazí potvrzení a zaznamená stávající Matomo i
   }
 });
 
+test("opakovaná validační chyba uzavře každý pokus a přijatý požadavek vyžaduje nový klíč", async () => {
+  const page = await openBookingFlow({
+    initialSelectedServiceSlug: "lash-lifting",
+    deferSubmit: true,
+    submitResult: { status: "error", errorCode: "VALIDATION_ERROR", suggestedStep: 4, formError: "Neplatné údaje." },
+  });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    const submit = page.getByRole("button", { name: "Odeslat rezervaci" }).first();
+    const operationKey = page.locator('input[name="operationKey"]');
+    const originalKey = await operationKey.inputValue();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await submit.click();
+      await page.waitForFunction(() => typeof window.__bookingTest.releaseSubmit === "function");
+      assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem("ppstudio:booking-draft:v1") ?? "{}").submissionPending), true);
+      await page.evaluate(() => window.__bookingTest.releaseSubmit?.());
+      await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("ppstudio:booking-draft:v1") ?? "{}").submissionPending === false);
+    }
+
+    await page.evaluate(() => {
+      window.__bookingTest.deferSubmit = false;
+      window.__bookingTest.submitResult = { status: "replayed", formError: "Požadavek už byl přijat." };
+    });
+    await submit.click();
+    const restart = page.getByRole("button", { name: "Po kontrole e-mailu pokračovat s novým požadavkem" });
+    await restart.waitFor();
+    assert.ok(await submit.isDisabled());
+    await page.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+    assert.equal(await page.evaluate(() => window.__bookingTest.submitCalls), 3);
+    await restart.click();
+    assert.notEqual(await operationKey.inputValue(), originalKey);
+    assert.ok(await submit.isEnabled());
+  } finally {
+    await page.close();
+  }
+});
+
 test("opakované odeslání během čekající serverové akce nevytvoří druhý požadavek", async () => {
   const page = await openBookingFlow({
     initialSelectedServiceSlug: "lash-lifting",
