@@ -215,7 +215,7 @@ export function BookingSummarySidebar({
           Před odesláním si prosím zkontrolujte službu, termín a kontakt. Po odeslání vám e-mailem potvrdím přijetí žádosti. Termín bude závazný až po mém finálním potvrzení.
         </div>
 
-        {serverState.status === "error" && serverState.suggestedStep ? (
+        {serverState.status === "error" && serverState.suggestedStep && serverState.errorCode !== "IDEMPOTENCY_CONFLICT" ? (
           <div role="alert" className="mt-4 rounded-3xl border border-red-200 bg-red-50/80 p-4 sm:p-5">
             <p className="text-sm font-semibold text-red-800">
               {serverState.formError ?? "Rezervaci se teď nepodařilo dokončit."}

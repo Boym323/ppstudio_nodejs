@@ -450,6 +450,23 @@ export async function createBookingWithEngine(
       transactionResult = await prisma.$transaction(
         async (tx) => {
           const now = new Date();
+          if (input.operationKeyHash && input.requestFingerprint) {
+            const existingOperation = await tx.publicBookingOperation.findUnique({
+              where: { operationKeyHash: input.operationKeyHash },
+              select: { fingerprint: true },
+            });
+            if (existingOperation) {
+              throw new PublicBookingError(
+                existingOperation.fingerprint === input.requestFingerprint
+                  ? publicBookingErrorCodes.idempotencyReplay
+                  : publicBookingErrorCodes.idempotencyConflict,
+                existingOperation.fingerprint === input.requestFingerprint
+                  ? "Požadavek už byl přijat. Zkontrolujte potvrzovací e-mail; odkazy z bezpečnostních důvodů znovu nezobrazujeme."
+                  : "Tento pokus už byl použit s jiným obsahem. Ověřte prosím e-mail nebo kontaktujte studio, než odešlete nový požadavek.",
+                4,
+              );
+            }
+          }
           const service = await loadServiceForBooking(tx, input.serviceId);
           const bookingTiming = resolveBookingTimingSnapshot({
             startsAt: requestedStartsAt,
@@ -843,6 +860,16 @@ export async function createBookingWithEngine(
             }, now);
           }
 
+          if (input.operationKeyHash && input.requestFingerprint) {
+            await tx.publicBookingOperation.create({
+              data: {
+                operationKeyHash: input.operationKeyHash,
+                fingerprint: input.requestFingerprint,
+                bookingId: booking.id,
+              },
+            });
+          }
+
           return {
             bookingId: booking.id,
             serviceName: service.name,
@@ -878,6 +905,24 @@ export async function createBookingWithEngine(
     } catch (error) {
       if (error instanceof PublicBookingError) {
         throw error;
+      }
+
+      if (input.operationKeyHash && input.requestFingerprint
+        && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const existingOperation = await prisma.publicBookingOperation.findUnique({
+          where: { operationKeyHash: input.operationKeyHash },
+          select: { fingerprint: true },
+        });
+        if (existingOperation) {
+          const sameContent = existingOperation.fingerprint === input.requestFingerprint;
+          throw new PublicBookingError(
+            sameContent ? publicBookingErrorCodes.idempotencyReplay : publicBookingErrorCodes.idempotencyConflict,
+            sameContent
+              ? "Požadavek už byl přijat. Zkontrolujte potvrzovací e-mail; odkazy z bezpečnostních důvodů znovu nezobrazujeme."
+              : "Tento pokus už byl použit s jiným obsahem. Ověřte prosím e-mail nebo kontaktujte studio, než odešlete nový požadavek.",
+            4,
+          );
+        }
       }
 
       if (isRetryablePrismaError(error) && attempt < MAX_BOOKING_TRANSACTION_RETRIES) {

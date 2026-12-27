@@ -32,6 +32,8 @@ export const publicBookingErrorCodes = {
   voucherInvalid: "VOUCHER_INVALID",
   bookingConflict: "BOOKING_CONFLICT",
   temporaryFailure: "TEMPORARY_FAILURE",
+  idempotencyConflict: "IDEMPOTENCY_CONFLICT",
+  idempotencyReplay: "IDEMPOTENCY_REPLAY",
 } as const;
 
 export const publicBookingConflictMessages = {
@@ -44,6 +46,8 @@ export type PublicBookingErrorCode =
 export type PublicBookingCatalog = BookingAvailabilityCatalog;
 
 export type CreatePublicBookingInput = {
+  operationKeyHash?: string;
+  requestFingerprint?: string;
   serviceId: string;
   slotId: string;
   startsAt: string;
@@ -284,6 +288,8 @@ export type ClientResolutionInput = {
 };
 
 export type SharedCreateBookingInput = {
+  operationKeyHash?: string;
+  requestFingerprint?: string;
   serviceId: string;
   slotId?: string;
   startsAt: string;

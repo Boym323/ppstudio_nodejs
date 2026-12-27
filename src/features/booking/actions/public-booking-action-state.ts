@@ -1,5 +1,5 @@
 export type PublicBookingActionState = {
-  status: "idle" | "error" | "success";
+  status: "idle" | "error" | "success" | "replayed";
   formError?: string;
   errorCode?: string;
   /** Jedinečný identifikátor konkrétní odpovědi o nedostupném termínu. */

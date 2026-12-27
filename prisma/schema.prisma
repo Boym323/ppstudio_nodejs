@@ -666,6 +666,7 @@ model Booking {
   rescheduledFromBooking      Booking?                  @relation("BookingRescheduleChain", fields: [rescheduledFromBookingId], references: [id], onDelete: SetNull)
   rescheduledToBooking        Booking?                  @relation("BookingRescheduleChain")
   intendedVoucher             Voucher?                  @relation("BookingIntendedVoucher", fields: [intendedVoucherId], references: [id], onDelete: SetNull)
+  publicBookingOperation      PublicBookingOperation?
   statusHistory               BookingStatusHistory[]
   rescheduleLogs              BookingRescheduleLog[]
   actionTokens                BookingActionToken[]
@@ -688,6 +689,17 @@ model Booking {
   @@index([intendedVoucherId])
   @@index([clientDeliveryLeaseExpiresAt])
   @@index([rescheduledAt])
+}
+
+/// Idempotency record for one public booking submit. No contact data or raw token is stored.
+model PublicBookingOperation {
+  operationKeyHash String   @id
+  fingerprint      String
+  bookingId        String   @unique
+  createdAt        DateTime @default(now())
+  booking          Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
 }
 
 model BookingPayment {

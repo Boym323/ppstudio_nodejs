@@ -153,6 +153,7 @@ function buildBookingInput(context: SeedContext, slot: { id: string; startsAt: D
   const uniquePhoneSuffix = String(parseInt(unique.slice(0, 6), 16) % 1_000_000).padStart(6, "0");
 
   return {
+    operationKey: randomUUID(),
     serviceId: context.serviceId,
     slotId: slot.id,
     startsAt: slot.startsAt.toISOString(),
@@ -361,12 +362,12 @@ describe("public booking intended voucher", () => {
       }
       const errorLog = t.mock.method(console, "error", () => {});
       try {
-        const result = await createPublicBookingAction({ status: "idle" }, form);
+        const committedResponse = await createPublicBookingAction({ status: "idle" }, form);
         const bookings = await prisma.booking.findMany({ where: { serviceId: seed.serviceId } });
         seed.createdBookingIds.push(...bookings.map((booking) => booking.id));
-        assert.equal(result.status, "success", `${result.errorCode}: ${result.formError}`);
+        assert.equal(committedResponse.status, "success", `${committedResponse.errorCode}: ${committedResponse.formError}`);
         assert.equal(bookings.length, 1);
-        assert.equal(result.confirmation?.bookingId, bookings[0]?.id);
+        assert.equal(committedResponse.confirmation?.bookingId, bookings[0]?.id);
         assert.equal(releaseCalls, 1);
         const releaseErrorLog = errorLog.mock.calls.find((call) => call.arguments[0] === "Failed to release public booking email rate limit reservation after booking creation");
         assert.ok(releaseErrorLog);
@@ -378,9 +379,29 @@ describe("public booking intended voucher", () => {
         const reservation = await prisma.rateLimitReservation.findFirstOrThrow({ where: { sourceKey: emailAddress } });
         assert.ok(reservation.expiresAt.getTime() > Date.now());
         assert.ok(reservation.expiresAt.getTime() <= Date.now() + 10 * 60 * 1000);
+        const tokenCountBeforeRetry = await prisma.bookingActionToken.count({ where: { bookingId: bookings[0]!.id } });
+        const emailCountBeforeRetry = await prisma.emailLog.count({ where: { bookingId: bookings[0]!.id } });
 
+        // The server action completed and committed before the transport drops
+        // its response. The harness intentionally discards the returned state.
+        assert.equal(committedResponse.status, "success");
         const repeated = await createPublicBookingAction({ status: "idle" }, form);
-        assert.equal(repeated.status, "error");
+        assert.equal(repeated.status, "replayed");
+        assert.equal(await prisma.booking.count({ where: { serviceId: seed.serviceId } }), 1);
+        assert.equal(await prisma.bookingActionToken.count({ where: { bookingId: bookings[0]!.id } }), tokenCountBeforeRetry);
+        assert.equal(await prisma.emailLog.count({ where: { bookingId: bookings[0]!.id } }), emailCountBeforeRetry);
+
+        const [parallelRetryA, parallelRetryB] = await Promise.all([
+          createPublicBookingAction({ status: "idle" }, form),
+          createPublicBookingAction({ status: "idle" }, form),
+        ]);
+        assert.deepEqual([parallelRetryA.status, parallelRetryB.status], ["replayed", "replayed"]);
+        const differentSlot = await createSlot(seed, 20);
+        form.set("slotId", differentSlot.id);
+        form.set("startsAt", differentSlot.startsAt.toISOString());
+        const changedRequest = await createPublicBookingAction({ status: "idle" }, form);
+        assert.equal(changedRequest.status, "error");
+        assert.equal(changedRequest.errorCode, "IDEMPOTENCY_CONFLICT");
         assert.equal(await prisma.booking.count({ where: { serviceId: seed.serviceId } }), 1);
       } finally {
         errorLog.mock.restore();
@@ -389,6 +410,35 @@ describe("public booking intended voucher", () => {
         await prisma.bookingSubmissionLog.deleteMany({ where: { emailAddress } });
         await prisma.rateLimitReservation.deleteMany({ where: { sourceKey: emailAddress } });
       }
+    });
+  });
+
+  dbTest("parallel identical operation keys create one booking and replay the other response", async (t) => {
+    t.mock.module("next/headers", { namedExports: {
+      headers: async () => new Headers(),
+      cookies: async () => ({ get: () => undefined }),
+    } });
+    const { createPublicBookingAction } = await import("@/features/booking/actions/create-public-booking");
+    await withSeed(async (seed) => {
+      const { prisma } = await loadModules();
+      const slot = await createSlot(seed);
+      const input = buildBookingInput(seed, slot);
+      const form = new FormData();
+      for (const [key, value] of Object.entries(input)) if (typeof value === "string") form.set(key, value);
+      const results = await Promise.all([
+        createPublicBookingAction({ status: "idle" }, form),
+        createPublicBookingAction({ status: "idle" }, form),
+      ]);
+      const bookings = await prisma.booking.findMany({ where: { serviceId: seed.serviceId } });
+      seed.createdBookingIds.push(...bookings.map(({ id }) => id));
+      assert.equal(bookings.length, 1);
+      assert.equal(results.filter(({ status }) => status === "success").length, 1);
+      assert.equal(results.filter(({ status }) => status === "replayed").length, 1);
+      assert.equal(await prisma.rateLimitReservation.count({
+        where: { sourceKey: input.email.trim().toLowerCase() },
+      }), 0);
+      assert.equal(await prisma.bookingActionToken.count({ where: { bookingId: bookings[0]!.id } }), 4);
+      assert.equal(await prisma.emailLog.count({ where: { bookingId: bookings[0]!.id } }), 2);
     });
   });
 

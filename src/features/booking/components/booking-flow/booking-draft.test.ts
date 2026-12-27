@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BOOKING_DRAFT_RESTORE_TIMEOUT_MS, BOOKING_DRAFT_TTL_MS, restoreBookingDraftCatalog, clearBookingDraft, readBookingDraft, saveBookingDraft } from "./booking-draft";
+import { BOOKING_DRAFT_RESTORE_TIMEOUT_MS, BOOKING_DRAFT_TTL_MS, restoreBookingDraftCatalog, clearBookingDraft, readBookingDraft, saveBookingDraft, shouldKeepBookingSubmissionPending } from "./booking-draft";
 
 test("koncept obnoví pouze povolené údaje, expiruje a lze jej smazat po odeslání", () => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -14,7 +14,7 @@ test("koncept obnoví pouze povolené údaje, expiruje a lze jej smazat po odesl
     },
   } });
   try {
-    const draft = { entryServiceSlug: "", serviceId: "service-1", timeOptionKey: "slot-1:2026-11-05T08:00:00.000Z", fullName: "Jana Nová", email: "jana@example.cz", phone: "777123456" };
+    const draft = { operationKey: "4b4d5317-6a71-47bc-a7db-d12409d4ef63", submissionPending: false, entryServiceSlug: "", serviceId: "service-1", timeOptionKey: "slot-1:2026-11-05T08:00:00.000Z", fullName: "Jana Nová", email: "jana@example.cz", phone: "777123456" };
     const withPrivateFields = { ...draft, clientNote: "Citlivá poznámka", voucherCode: "SECRET" };
     saveBookingDraft(withPrivateFields, 1000);
     assert.deepEqual(readBookingDraft(1001), draft);
@@ -22,6 +22,9 @@ test("koncept obnoví pouze povolené údaje, expiruje a lze jej smazat po odesl
     assert.deepEqual(readBookingDraft(1000 + BOOKING_DRAFT_TTL_MS - 1), draft);
     assert.equal(readBookingDraft(1000 + BOOKING_DRAFT_TTL_MS), null);
     assert.equal(values.size, 0);
+
+    saveBookingDraft({ ...draft, submissionPending: true }, 1000);
+    assert.equal(readBookingDraft(1001)?.submissionPending, true);
 
     saveBookingDraft(draft, 1000);
     clearBookingDraft();
@@ -35,7 +38,7 @@ test("koncept obnoví pouze povolené údaje, expiruje a lze jej smazat po odesl
       assert.equal(values.size, 0);
     }
     saveBookingDraft(draft, 1000);
-    saveBookingDraft({ entryServiceSlug: "", serviceId: "", timeOptionKey: "", fullName: "", email: "", phone: "" }, 1001);
+    saveBookingDraft({ operationKey: "", submissionPending: false, entryServiceSlug: "", serviceId: "", timeOptionKey: "", fullName: "", email: "", phone: "" }, 1001);
     assert.equal(values.size, 0);
 
     Object.defineProperty(window, "sessionStorage", { get() { throw new Error("Storage blocked"); } });
@@ -46,6 +49,17 @@ test("koncept obnoví pouze povolené údaje, expiruje a lze jej smazat po odesl
     if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
     else Reflect.deleteProperty(globalThis, "window");
   }
+});
+
+test("nejisté chyby ponechají označení rozpracovaného odeslání", () => {
+  assert.equal(shouldKeepBookingSubmissionPending(true, "error", "UNEXPECTED_ERROR"), true);
+  assert.equal(shouldKeepBookingSubmissionPending(true, "error", "SCHEMA_MISMATCH"), true);
+  assert.equal(shouldKeepBookingSubmissionPending(true, "error", "TEMPORARY_FAILURE"), true);
+  assert.equal(shouldKeepBookingSubmissionPending(true, "error", "IDEMPOTENCY_CONFLICT"), true);
+  assert.equal(shouldKeepBookingSubmissionPending(true, "error", "RATE_LIMITED"), true);
+  assert.equal(shouldKeepBookingSubmissionPending(true, "error", "RATE_LIMIT_UNAVAILABLE"), true);
+  assert.equal(shouldKeepBookingSubmissionPending(true, "error", "VALIDATION_ERROR"), false);
+  assert.equal(shouldKeepBookingSubmissionPending(false, "error", "UNEXPECTED_ERROR"), false);
 });
 
 const flushPromises = () => new Promise<void>((resolve) => setImmediate(resolve));

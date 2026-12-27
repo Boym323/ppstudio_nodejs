@@ -96,6 +96,8 @@ export async function createPublicBooking(
   }
 
   const result = await createBookingWithEngine({
+    operationKeyHash: input.operationKeyHash,
+    requestFingerprint: input.requestFingerprint,
     serviceId: input.serviceId,
     slotId: input.slotId,
     startsAt: input.startsAt,

@@ -8,6 +8,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Veřejné rezervace používají stabilní idempotentní klíč, takže retry po ztracené odpovědi nevytvoří další rezervaci, tokeny ani e-mailové úlohy. Změněný požadavek vyžaduje výslovné pokračování; replay z bezpečnostních důvodů znovu nezobrazuje akční odkazy.
+
 - Odložení e-mailu kvůli aktivnímu lease už nespotřebuje retry pokus. SMTP worker opakuje jen prokázaná dočasná odmítnutí před přijetím, definitivní odmítnutí ukončí a nejasný výsledek po DATA/ACK ponechá bez automatického opakování. ICS feed navíc zakazuje odeslání tokenové URL v referreru a veřejný media upload odmítne nepodporovanou `PRIVATE` visibility.
 
 - Matomo potlačuje opakované volby stejné služby a doporučeného času. Při obnově rozpracované rezervace měří doporučení až po dokončení obnovy katalogu.

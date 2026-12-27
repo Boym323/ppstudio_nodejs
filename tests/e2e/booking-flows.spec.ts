@@ -826,6 +826,13 @@ test.describe("rezervační toky", () => {
   test("Matomo měří zobrazení filtru, jeho změnu a dokončení rezervace ve stejné části dne", async ({ page }) => {
     const fixture = await createPublicBookingFixture();
     fixtures.push(fixture);
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      if (request.method() === "POST" && request.headers()["next-action"]) {
+        return route.continue({ headers: { ...request.headers(), "x-real-ip": "127.0.0.1" } });
+      }
+      return route.continue();
+    });
     await page.route("**/matomo.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
     await installMatomoSpy(page);
     await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
@@ -867,6 +874,67 @@ test.describe("rezervační toky", () => {
       ["trackEvent", "Rezervace", "Vytvořena", fixture.serviceSlug],
       ["trackEvent", category, "Dokončení rezervace podle filtru", dayPart],
     ]);
+  });
+
+  test("ztracená odpověď po commitu po reloadu nezdvojí booking ani Matomo dokončení", async ({ page }) => {
+    const fixture = await createPublicBookingFixture();
+    fixtures.push(fixture);
+    await page.route("**/matomo.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await installMatomoSpy(page);
+    await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
+    const firstLabel = buildPublicSlotButtonLabel(new Date(fixture.slotLabels.primaryStartAt));
+    await selectPublicSlotAndFocus(page, firstLabel, page.getByLabel("Jméno a příjmení"));
+    const email = `${fixture.runId}-lost-response@example.test`;
+    await page.getByLabel("Jméno a příjmení").fill(fixture.clientName);
+    await page.getByRole("textbox", { name: "E-mail" }).fill(email);
+    await page.getByRole("textbox", { name: "Telefon" }).fill("+420 777 000 000");
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+
+    let responseDroppedAfterCommit = false;
+    await page.route("**/*", async (route) => {
+      if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+        const headers = { ...route.request().headers(), "x-real-ip": "127.0.0.1" };
+        if (!responseDroppedAfterCommit) {
+          const response = await route.fetch({ headers });
+          expect(response.ok()).toBe(true);
+          await expect.poll(() => prisma.booking.count({ where: { clientEmailSnapshot: email } })).toBe(1);
+          responseDroppedAfterCommit = true;
+          await route.abort("failed");
+          return;
+        }
+        await route.continue({ headers });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    await expect.poll(() => responseDroppedAfterCommit).toBe(true);
+    await expect.poll(() => prisma.bookingActionToken.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(4);
+    await expect.poll(() => prisma.emailLog.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(2);
+    await page.reload();
+    await expect(page.getByText(/Výsledek předchozího odeslání se nepodařilo ověřit/)).toBeVisible();
+
+    const alternative = page.getByRole("button", { name: /^Vybrat termín / }).first();
+    await expect(alternative).toBeVisible();
+    await alternative.click();
+    await page.getByRole("button", { name: "Zobrazit souhrn" }).click();
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    await expect(page.getByRole("alert").filter({ hasText: "Tento pokus už byl použit s jiným obsahem" })).toHaveCount(1);
+    expect(await prisma.booking.count({ where: { clientEmailSnapshot: email } })).toBe(1);
+    expect(await prisma.bookingActionToken.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(4);
+    expect(await prisma.emailLog.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(2);
+    const calls = await getMatomoCalls(page);
+    expect(calls.filter((call) => call[0] === "trackEvent" && call[2] === "Vytvořena")).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Po kontrole e-mailu pokračovat s novým požadavkem" }).click();
+    await expect(page.getByText(/Tento pokus už byl použit s jiným obsahem/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).first().click();
+    await expect(page.getByRole("heading", { name: "Rezervace přijata" })).toBeVisible();
+    expect(await prisma.booking.count({ where: { clientEmailSnapshot: email } })).toBe(2);
+    expect(await prisma.bookingActionToken.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(8);
+    expect(await prisma.emailLog.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(4);
+    expect((await getMatomoCalls(page)).filter((call) => call[0] === "trackEvent" && call[2] === "Vytvořena")).toHaveLength(1);
   });
 
   test("desktop při hydrataci změří zobrazení doporučených termínů právě jednou", async ({ page }) => {

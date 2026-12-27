@@ -8,6 +8,7 @@ import { createPublicBookingAction } from "@/features/booking/actions/create-pub
 import { refreshPublicBookingCatalogAction } from "@/features/booking/actions/refresh-public-booking-catalog";
 import { validatePublicBookingVoucherAction } from "@/features/booking/actions/validate-public-booking-voucher";
 import { initialPublicBookingActionState } from "@/features/booking/actions/public-booking-action-state";
+import { createIdempotencyKey } from "@/lib/idempotency-key";
 import { trackBookingEvent } from "@/features/analytics/matomo";
 import {
   trackMetaPixelCustomEvent,
@@ -24,7 +25,7 @@ import { selectSuggestedSlots } from "@/features/booking/lib/booking-schedule-op
 
 import { BookingConfirmationPanel } from "./booking-confirmation-panel";
 import { StickyCTA } from "./sticky-cta";
-import { clearBookingDraft, readBookingDraft, restoreBookingDraftCatalog, saveBookingDraft } from "./booking-flow/booking-draft";
+import { clearBookingDraft, readBookingDraft, restoreBookingDraftCatalog, saveBookingDraft, shouldKeepBookingSubmissionPending } from "./booking-flow/booking-draft";
 import { BookingContactStep } from "./booking-flow/contact-step";
 import { shouldTrackContactFieldInput } from "./booking-flow/contact-analytics";
 import {
@@ -98,10 +99,12 @@ export function BookingFlow({
   bookingEntrySource,
   salonProfile,
 }: BookingFlowProps) {
-  const [serverState, formAction, isSubmitting] = useActionState(
+  const [actionState, formAction, isSubmitting] = useActionState(
     createPublicBookingAction,
     initialPublicBookingActionState,
   );
+  const [dismissedResponse, setDismissedResponse] = useState<typeof actionState | null>(null);
+  const serverState = actionState === dismissedResponse ? initialPublicBookingActionState : actionState;
   const [currentCatalog, setCurrentCatalog] = useState(catalog);
   const [isRefreshingCatalog, setIsRefreshingCatalog] = useState(false);
   const [catalogRefreshError, setCatalogRefreshError] = useState("");
@@ -183,6 +186,8 @@ export function BookingFlow({
   const formRevisionRef = useRef(0);
   const [isRestoringDraft, setIsRestoringDraft] = useState(true);
   const [draftMessage, setDraftMessage] = useState("");
+  const [operationKey, setOperationKey] = useState("");
+  const [submissionPending, setSubmissionPending] = useState(false);
   const draftEntryRef = useRef({ catalog, initialSelectedServiceSlug });
 
   useEffect(() => {
@@ -190,6 +195,7 @@ export function BookingFlow({
     const timer = window.setTimeout(() => {
       const draft = readBookingDraft();
       if (!draft) {
+        setOperationKey(createIdempotencyKey());
         setIsRestoringDraft(false);
         return;
       }
@@ -204,6 +210,8 @@ export function BookingFlow({
           ? item.slug === explicitSlug
           : item.id === draft.serviceId);
         setCurrentCatalog(freshCatalog);
+        setOperationKey(draft.operationKey);
+        setSubmissionPending(draft.submissionPending);
         setFullName(draft.fullName);
         setEmail(draft.email);
         setPhone(draft.phone);
@@ -214,7 +222,9 @@ export function BookingFlow({
         setSelectedTimeOptionKey(availabilityVerified && service?.id === draft.serviceId ? draft.timeOptionKey : "");
         setCurrentStep(service ? 2 : 1);
         setIsServiceCatalogOpen(!service);
-        setDraftMessage(availabilityVerified
+        setDraftMessage(draft.submissionPending
+          ? "Výsledek předchozího odeslání se nepodařilo ověřit. Zkontrolujte potvrzovací e-mail a před odesláním jiného termínu ověřte, zda rezervace už nebyla přijata."
+          : availabilityVerified
           ? "Rozpracované údaje jsme obnovili. Zkontrolujte prosím službu a termín; pokud už není dostupný, vyberte jiný. Poznámku je potřeba doplnit znovu."
           : "Kontaktní údaje jsme obnovili, dostupnost původního termínu se ale nepodařilo ověřit. Vyberte prosím termín znovu. Poznámku je potřeba doplnit znovu.");
         setIsRestoringDraft(false);
@@ -633,12 +643,14 @@ export function BookingFlow({
     }
     if (isRestoringDraft) return;
     saveBookingDraft({
+      operationKey,
+      submissionPending: shouldKeepBookingSubmissionPending(submissionPending, serverState.status, serverState.errorCode),
       entryServiceSlug: initialSelectedServiceSlug ?? "",
       serviceId: selectedServiceId,
       timeOptionKey: selectedTimeOption?.key ?? "",
       fullName, email, phone,
     });
-  }, [isRestoringDraft, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState.status]);
+  }, [isRestoringDraft, operationKey, submissionPending, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState.errorCode, serverState.status]);
 
   const selectableTimeOptions = useMemo(
     () => availableTimeOptions.filter((option) => !option.isDisabled),
@@ -1252,14 +1264,39 @@ export function BookingFlow({
 
           trackContactFilled();
           lastFailedBookingKeyRef.current = null;
+          setSubmissionPending(true);
+          saveBookingDraft({
+            operationKey,
+            submissionPending: true,
+            entryServiceSlug: initialSelectedServiceSlug ?? "",
+            serviceId: selectedServiceId,
+            timeOptionKey: selectedTimeOption?.key ?? "",
+            fullName,
+            email,
+            phone,
+          });
           if (selectedService) trackBookingEvent("Odeslána rezervace", selectedService.slug);
           submittedDayPartRef.current = selectedDayPart;
         }}
       >
       <input type="hidden" name="serviceId" value={selectedServiceId} />
+      <input type="hidden" name="operationKey" value={operationKey} />
       <input type="hidden" name="slotId" value={selectedTimeOption?.slotId ?? ""} />
       <input type="hidden" name="startsAt" value={selectedTimeOption?.startsAt ?? ""} />
       <input type="hidden" name="voucherCode" value={appliedVoucherCode} />
+      {(serverState.status === "replayed" || serverState.errorCode === "IDEMPOTENCY_CONFLICT") ? (
+        <div className="rounded-2xl border border-[var(--color-accent)]/30 bg-[var(--color-surface)] px-4 py-3 text-sm lg:col-span-2" role="alert">
+          <p>{serverState.formError}</p>
+          <button type="button" className="mt-3 font-semibold underline underline-offset-4" onClick={() => {
+            setOperationKey(createIdempotencyKey());
+            setSubmissionPending(false);
+            setDismissedResponse(actionState);
+            setDraftMessage("");
+          }}>
+            Po kontrole e-mailu pokračovat s novým požadavkem
+          </button>
+        </div>
+      ) : null}
 
       <div className="space-y-5 sm:space-y-6">
         <section className="rounded-[var(--radius-panel)] border border-black/6 bg-white p-5 shadow-[var(--shadow-panel)] sm:p-7 lg:p-8">

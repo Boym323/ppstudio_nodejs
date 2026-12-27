@@ -1,7 +1,33 @@
+import { createIdempotencyKey } from "@/lib/idempotency-key";
+
 const STORAGE_KEY = "ppstudio:booking-draft:v1";
 export const BOOKING_DRAFT_TTL_MS = 30 * 60 * 1000;
 
+// Rate-limit responses can happen before the operation lookup and cannot rule out an earlier commit.
+const DEFINITIVE_NO_BOOKING_ERROR_CODES = new Set([
+  "VALIDATION_ERROR",
+  "INVALID_OPERATION_KEY",
+  "SERVICE_UNAVAILABLE",
+  "SLOT_UNAVAILABLE",
+  "SLOT_NOT_ALLOWED",
+  "SLOT_TOO_SHORT",
+  "SLOT_ALREADY_BOOKED_BY_CLIENT",
+  "VOUCHER_INVALID",
+  "BOOKING_CONFLICT",
+]);
+
+export function shouldKeepBookingSubmissionPending(
+  submissionPending: boolean,
+  serverStatus: "idle" | "error" | "success" | "replayed",
+  errorCode?: string,
+) {
+  return submissionPending
+    && !(serverStatus === "error" && DEFINITIVE_NO_BOOKING_ERROR_CODES.has(errorCode ?? ""));
+}
+
 export type BookingDraft = {
+  operationKey: string;
+  submissionPending: boolean;
   entryServiceSlug: string;
   serviceId: string;
   timeOptionKey: string;
@@ -38,6 +64,9 @@ export function readBookingDraft(now = Date.now()): BookingDraft | null {
       return null;
     }
     return {
+      operationKey: typeof value.operationKey === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.operationKey)
+        ? value.operationKey : createIdempotencyKey(),
+      submissionPending: value.submissionPending === true,
       entryServiceSlug: value.entryServiceSlug,
       serviceId: value.serviceId, timeOptionKey: value.timeOptionKey,
       fullName: value.fullName, email: value.email, phone: value.phone,
@@ -57,6 +86,8 @@ export function saveBookingDraft(draft: BookingDraft, now = Date.now()) {
     // Výslovný výčet brání uložení poznámky, voucheru či dalších polí formuláře.
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
       version: 1, savedAt: now,
+      operationKey: draft.operationKey,
+      submissionPending: draft.submissionPending,
       entryServiceSlug: draft.entryServiceSlug,
       serviceId: draft.serviceId, timeOptionKey: draft.timeOptionKey,
       fullName: draft.fullName, email: draft.email, phone: draft.phone,
