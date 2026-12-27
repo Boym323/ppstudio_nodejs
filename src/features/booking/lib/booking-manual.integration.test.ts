@@ -911,7 +911,15 @@ dbTest("createManualBooking zachová profil a uloží i prázdný kontakt pouze 
   });
 
   try {
-    await prisma.client.update({ where: { id: client.id }, data: { internalNote: "Souběžná CRM změna" } });
+    // The optimistic-concurrency check compares millisecond-precision `updatedAt`.
+    // A create followed immediately by an update can land in the same millisecond
+    // and leave the timestamp unchanged, so bump the revision deterministically.
+    await prisma.$executeRaw`
+      UPDATE "Client"
+      SET "internalNote" = 'Souběžná CRM změna',
+          "updatedAt" = "updatedAt" + interval '1 second'
+      WHERE "id" = ${client.id}
+    `;
     await assert.rejects(
       () => createManualBooking({
         serviceId: service.id,
