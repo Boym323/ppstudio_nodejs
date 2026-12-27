@@ -935,7 +935,10 @@ test.describe("rezervační toky", () => {
     expect(await prisma.booking.count({ where: { clientEmailSnapshot: email } })).toBe(2);
     expect(await prisma.bookingActionToken.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(8);
     expect(await prisma.emailLog.count({ where: { booking: { clientEmailSnapshot: email } } })).toBe(4);
-    expect((await getMatomoCalls(page)).filter((call) => call[0] === "trackEvent" && call[2] === "Vytvořena")).toHaveLength(1);
+    // Potvrzení se může vykreslit dřív, než React spustí efekt s událostí Matomo.
+    await expect.poll(async () => (await getMatomoCalls(page)).filter((call) =>
+      call[0] === "trackEvent" && call[2] === "Vytvořena",
+    )).toHaveLength(1);
   });
 
   test("desktop při hydrataci změří zobrazení doporučených termínů právě jednou", async ({ page }) => {
