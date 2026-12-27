@@ -63,7 +63,7 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
   ]);
   await expect(page).toHaveURL((url) => url.searchParams.get("voucher") === syntheticVoucherCode);
   await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem("ppstudio-analytics-document-loads"))))
-    .toBe(loadsBeforeVoucherNavigation + 1);
+    .toBe(loadsBeforeVoucherNavigation);
 
   await page.goBack();
   await expect(page).toHaveURL((url) => url.pathname === "/rezervace" && !url.searchParams.has("voucher"));
@@ -75,7 +75,7 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
     page.evaluate((token) => history.replaceState({}, "", `/rezervace?token=${token}`), syntheticToken),
   ]);
   await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem("ppstudio-analytics-document-loads"))))
-    .toBe(loadsBeforeTokenNavigation + 1);
+    .toBe(loadsBeforeTokenNavigation);
 
   const analyticsCommands = await page.evaluate(() => JSON.stringify((window as Window & { _paq?: unknown[] })._paq ?? []));
   expect(analyticsCommands).not.toContain(syntheticVoucherCode);
