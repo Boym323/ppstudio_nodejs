@@ -63,7 +63,73 @@ function ForecastPairCard({ title, actualLabel, actualValue, actualComparison, f
     <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-white/10 pt-3 text-xs leading-5 text-white/65"><span>{actualComparison}</span>{forecastAvailable && forecastDetail ? <span className="text-amber-200/85">{forecastDetail}</span> : null}<span className="sm:ml-auto">{forecastAvailable ? <><span>{totalLabel}: </span><span className="font-semibold text-white">{totalValue}</span></> : "Historický výhled není dostupný"}</span></div>
   </article>;
 }
+function VoucherOverview({ rows }: { rows: KpiDashboardData["vouchers"] }) {
+  const labels = {
+    VALUE: "Hodnotové",
+    SERVICE: "Na službu",
+    physical: "Fyzické ze zásoby",
+    email: "Odeslané e-mailem",
+    other: "Bez záznamu o odeslání",
+  };
+  const total = rows.find((row) => row.group === "total");
+  if (!total) return null;
+  const columns = [
+    { key: "issued", label: "Vystavené v období" },
+    { key: "redeemed", label: "Uplatněné v období" },
+    { key: "remaining", label: "Zbývá k uplatnění dnes" },
+  ] as const;
+  const amount = (value: number, missing: number) => `${missing ? "Min. " : ""}${money.format(value)}`;
+  return (
+    <AdminPanel title="Vouchery" compact denseHeader>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {columns.map(({ key, label }) => (
+          <CompactKpiCard key={key} label={label}
+            value={amount(total[`${key}Czk`], total[`${key}Missing`])}
+            detail={`${number.format(total[`${key}Count`])} ks`}
+          />
+        ))}
+      </div>
+      <details className="mt-3 min-w-0">
+        <summary className="cursor-pointer py-2 text-sm font-medium text-white/85">Podle typu a způsobu vydání</summary>
+        <div className="overflow-x-auto" tabIndex={0} aria-label="Přehled voucherů podle typu a způsobu vydání">
+          <table className="w-full min-w-[600px] text-left text-sm">
+            <thead className="text-xs text-white/65">
+              <tr>
+                <th scope="col" className="p-3">Vouchery</th>
+                {columns.map(({ key, label }) => <th key={key} scope="col" className="p-3">{label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(labels).map(([group, label]) => {
+                const row = rows.find((item) => item.group === group);
+                return (
+                  <tr key={group} className="border-t border-white/10">
+                    <th scope="row" className="p-3 font-medium">{label}</th>
+                    {columns.map(({ key }) => (
+                      <td key={key} className="whitespace-nowrap p-3 tabular-nums">
+                        {amount(row?.[`${key}Czk`] ?? 0, row?.[`${key}Missing`] ?? 0)}
+                        <span className="ml-2 text-xs text-white/65">{row?.[`${key}Count`] ?? 0} ks</span>
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs leading-5 text-white/65">
+          První dva řádky rozlišují typ voucheru, další tři způsob vydání. Fyzický kus ze zásoby má přednost i po odeslání e-mailem.
+          Vystavené vouchery zahrnují i později stornované kusy. Při opakovaném čerpání se voucher počítá jednou a částky se sčítají.
+          Dnešní zůstatek zahrnuje všechny platné otevřené vouchery bez ohledu na vybrané období.
+          {total.issuedMissing || total.redeemedMissing || total.remainingMissing ? " Označení Min. znamená, že některé částky chybí." : ""}
+        </p>
+      </details>
+    </AdminPanel>
+  );
+}
+
 export function AdminKpiDashboardPage({ data, area }: { data: KpiDashboardData; area: "owner" | "salon"; searchParams?: Record<string, string | string[] | undefined> }) {
+  const future = data.range.start > data.calculatedAt;
   const path = area === "owner" ? "/admin/statistiky" : "/admin/provoz/statistiky";
   const unavailableComparisons = Object.values(data.metrics).filter((metric) => !metric.previousHasData).length;
   const chartPeriodDescription = usesMonthlyKpiBuckets(data.range)
@@ -75,35 +141,49 @@ export function AdminKpiDashboardPage({ data, area }: { data: KpiDashboardData; 
       ? "Očekáváno do konce roku"
       : "Očekáváno v období";
   const expectedRevenue = data.expectedRevenue;
-  const expectedVisitsLabel = data.range.period === "this_month"
-    ? "Očekáváno do konce měsíce"
-    : data.range.period === "this_year"
-      ? "Očekáváno do konce roku"
-      : "Očekáváno v období";
+  const expectedVisitsLabel = expectedRevenueLabel;
   const expectedRevenueAvailable = !expectedRevenue.isHistorical;
   const forecastRevenueTotal = data.metrics.revenue.value + data.metrics.expectedRevenue.value;
   const forecastVisitsTotal = data.metrics.completed.value + expectedRevenue.bookingCount;
   return <AdminPageShell eyebrow="Manažerský přehled" title="KPI a statistiky" description={`Výkon salonu za „${data.range.label}“. Přepočet: ${dateTime.format(data.calculatedAt)}.`} compact denseIntro>
     <AdminPanel title="Období" compact denseHeader>
       <KpiPeriodFilter path={path} activePeriod={data.range.period} rangeLabel={formatRange(data.range.start, data.range.end)} initialFrom={formatInputDate(data.range.start)} initialTo={formatInputDate(new Date(data.range.end.getTime() - 1))} />
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/65"><p>Srovnání: {formatRange(data.previousRange.start, data.previousRange.end)}.</p><details className="relative text-xs"><summary className="cursor-pointer rounded-sm py-1 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]">Metodika srovnání</summary><p className="absolute z-10 mt-2 w-80 rounded-xl border border-white/10 bg-neutral-950 p-3 leading-5 text-white shadow-xl">Tento měsíc porovnáváme se stejnou částí minulého měsíce, nejvýše do jeho konce. Dnešní den ještě není uzavřený. Celé ostatní měsíce porovnáváme s předchozím kalendářním měsícem; ostatní rozsahy s bezprostředně předcházejícím stejně dlouhým obdobím.</p></details></div>
+      {!future && <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/65"><p>Srovnání: {formatRange(data.previousRange.start, data.previousRange.end)}.</p><details className="relative text-xs"><summary className="cursor-pointer rounded-sm py-1 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]">Metodika srovnání</summary><p className="absolute z-10 mt-2 w-80 rounded-xl border border-white/10 bg-neutral-950 p-3 leading-5 text-white shadow-xl">Tento měsíc porovnáváme se stejnou částí minulého měsíce, nejvýše do jeho konce. Dnešní den ještě není uzavřený. Celé ostatní měsíce porovnáváme s předchozím kalendářním měsícem; ostatní rozsahy s bezprostředně předcházejícím stejně dlouhým obdobím.</p></details></div>}
     </AdminPanel>
-    {unavailableComparisons >= Math.ceil(Object.values(data.metrics).length / 2) ? <p className="rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-sm text-white/68">Porovnání není dostupné, protože pro předchozí období nemáme dostatek historických dat.</p> : null}
+    {!future && unavailableComparisons >= Math.ceil(Object.values(data.metrics).length / 2) ? <p className="rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-sm text-white/68">Porovnání není dostupné, protože pro předchozí období nemáme dostatek historických dat.</p> : null}
     <AdminPanel title="Výsledek a výhled" compact denseHeader>
+      {future ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <CompactKpiCard label="Hodnota potvrzených rezervací" value={money.format(data.metrics.expectedRevenue.value)}
+            detail={expectedRevenue.missingPriceCount ? `${expectedRevenue.missingPriceCount} rezervací bez ceny · odhad je neúplný` : "Ve vybraném období"} />
+          <CompactKpiCard label="Potvrzené návštěvy" value={number.format(expectedRevenue.bookingCount)} detail="Ve vybraném období" />
+        </div>
+      ) : (
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <ForecastPairCard title="Tržby" actualLabel="Dokončeno" actualValue={money.format(data.metrics.revenue.value)} actualComparison={metricDetail(data.metrics.revenue, money.format)} forecastLabel={expectedRevenueLabel} forecastValue={money.format(data.metrics.expectedRevenue.value)} forecastDetail={expectedRevenue.missingPriceCount ? `${number.format(expectedRevenue.missingPriceCount)} budoucích rezervací bez ceny · odhad tržeb je neúplný` : undefined} totalLabel="Dokončeno + potvrzené rezervace" totalValue={money.format(forecastRevenueTotal)} forecastAvailable={expectedRevenueAvailable} tooltip="Dokončené tržby jsou součet cen dokončených návštěv. Očekávané tržby jsou ceny potvrzených budoucích rezervací; nejde o garantované platby." />
+        <ForecastPairCard title="Tržby" actualLabel="Dokončeno" actualValue={money.format(data.metrics.revenue.value)} actualComparison={metricDetail(data.metrics.revenue, money.format)} forecastLabel={expectedRevenueLabel} forecastValue={money.format(data.metrics.expectedRevenue.value)} forecastDetail={expectedRevenue.missingPriceCount ? `${number.format(expectedRevenue.missingPriceCount)} budoucích rezervací bez ceny · odhad tržeb je neúplný` : undefined} totalLabel="Dokončeno + potvrzené rezervace" totalValue={money.format(forecastRevenueTotal)} forecastAvailable={expectedRevenueAvailable} tooltip="Dokončené tržby jsou součet cen dokončených návštěv. Očekávané tržby jsou ceny potvrzených budoucích rezervací. Přímé platby zahrnují evidované úhrady bez stornovaných plateb. Doplatek se počítá pro každou návštěvu zvlášť." />
         <ForecastPairCard title="Návštěvy" actualLabel="Dokončeno" actualValue={number.format(data.metrics.completed.value)} actualComparison={metricDetail(data.metrics.completed, number.format)} forecastLabel={expectedVisitsLabel} forecastValue={number.format(expectedRevenue.bookingCount)} totalLabel="Dokončeno + potvrzené rezervace" totalValue={number.format(forecastVisitsTotal)} forecastAvailable={expectedRevenueAvailable} tooltip="Dokončené návštěvy jsou uzavřené návštěvy v období. Očekávané návštěvy jsou potvrzené budoucí rezervace ve stejném výhledu jako očekávané tržby." />
       </div>
+      )}
+      {!future && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <CompactKpiCard label="Přímé platby" value={money.format(data.payments.directCzk)} detail="Za dokončené návštěvy" />
+          <CompactKpiCard label="Hrazeno vouchery" value={money.format(data.payments.voucherCzk)} detail="Pokrytá cena dokončených návštěv" />
+          <CompactKpiCard label="Zbývá doplatit" value={money.format(data.metrics.outstanding.value)}
+            detail="Za dokončené návštěvy" comparison={data.metrics.completed.value ? metricDetail(data.metrics.outstanding, money.format, true) : undefined} />
+        </div>
+      )}
     </AdminPanel>
-    <AdminPanel title="Výkon a kapacita" compact denseHeader>
-      <div className={`grid min-w-0 gap-2.5 ${data.monthlyOccupancy ? "sm:grid-cols-2 xl:grid-cols-3 sm:[&>article:last-child]:col-span-2 xl:[&>article:last-child]:col-span-1" : "sm:grid-cols-2"}`}>
-        <CompactKpiCard label="Průměrná útrata" value={data.metrics.completed.value ? money.format(data.metrics.averageSpend.value) : "—"} detail={data.metrics.completed.value ? metricDetail(data.metrics.averageSpend, money.format) : "Bez dokončených návštěv"} />
-        <CompactKpiCard label="Obsazenost · využití kapacity" value={data.occupancy.bookableMinutes ? percent.format(data.metrics.occupancy.value / 100) : "—"} detail={data.occupancy.bookableMinutes ? `${decimal.format(data.occupancy.reservedMinutes / 60)} h využito z ${decimal.format(data.occupancy.bookableMinutes / 60)} h dostupných${data.metrics.occupancy.value > 100 ? " · Využití přesahuje evidovanou kapacitu." : ""}` : "Není evidovaná dostupná kapacita"} comparison={data.occupancy.bookableMinutes ? metricDetail(data.metrics.occupancy, percent.format, false, true, true) : undefined} />
+    <VoucherOverview rows={data.vouchers} />
+    {(!future || data.monthlyOccupancy) && <AdminPanel title="Výkon a kapacita" compact denseHeader>
+      <div className={`grid min-w-0 gap-2.5 ${future ? "" : data.monthlyOccupancy ? "sm:grid-cols-2 xl:grid-cols-3 sm:[&>article:last-child]:col-span-2 xl:[&>article:last-child]:col-span-1" : "sm:grid-cols-2"}`}>
+        {!future && <CompactKpiCard label="Průměrná útrata" value={data.metrics.completed.value ? money.format(data.metrics.averageSpend.value) : "—"} detail={data.metrics.completed.value ? metricDetail(data.metrics.averageSpend, money.format) : "Bez dokončených návštěv"} />}
+        {!future && <CompactKpiCard label="Obsazenost · využití kapacity" value={data.occupancy.bookableMinutes ? percent.format(data.metrics.occupancy.value / 100) : "—"} detail={data.occupancy.bookableMinutes ? `${decimal.format(data.occupancy.reservedMinutes / 60)} h využito z ${decimal.format(data.occupancy.bookableMinutes / 60)} h dostupných${data.metrics.occupancy.value > 100 ? " · Využití přesahuje evidovanou kapacitu." : ""}` : "Není evidovaná dostupná kapacita"} comparison={data.occupancy.bookableMinutes ? metricDetail(data.metrics.occupancy, percent.format, false, true, true) : undefined} />}
         {data.monthlyOccupancy ? <CompactKpiCard label="Zaplnění celého měsíce" value={data.monthlyOccupancy.bookableMinutes ? percent.format(data.monthlyOccupancy.percent / 100) : "—"} detail={data.monthlyOccupancy.bookableMinutes ? `${decimal.format(data.monthlyOccupancy.reservedMinutes / 60)} h rezervováno z ${decimal.format(data.monthlyOccupancy.bookableMinutes / 60)} h dostupných` : "Není evidovaná dostupná kapacita"} /> : null}
       </div>
       <MetricDefinition label="Výkon a kapacita" text="Průměrná útrata je součet tržeb dělený počtem dokončených návštěv. Obsazenost počítá dokončené návštěvy včetně blokace po službě vůči zveřejněné kapacitě po odečtení obědů. Zaplnění celého měsíce zahrnuje potvrzené, dokončené a no-show rezervace za celý měsíc." />
-    </AdminPanel>
-    <section className="grid gap-4 xl:grid-cols-2"><AdminPanel title="Vývoj tržeb" description={chartPeriodDescription} compact denseHeader><RevenueTrendChart rows={data.revenueSeries} hasData={data.metrics.completed.value > 0} /></AdminPanel><AdminPanel title="Vývoj rezervací" description={`Dokončené, zrušené a nedostavení se. ${chartPeriodDescription}`} compact denseHeader><BookingTrendChart rows={data.bookingSeries} /></AdminPanel></section>
+    </AdminPanel>}
+    {!future && <>
+    <section className="grid gap-4 xl:grid-cols-2"><AdminPanel title="Vývoj tržeb" description={chartPeriodDescription} compact denseHeader><RevenueTrendChart rows={data.revenueSeries} hasData={data.metrics.completed.value > 0} /></AdminPanel><AdminPanel title="Vývoj rezervací" description={`Dokončené návštěvy, storna a nedostavení se. Storna a nedostavení se zahrnují jen publikované termíny. ${chartPeriodDescription}`} compact denseHeader><BookingTrendChart rows={data.bookingSeries} /></AdminPanel></section>
     <details className="min-w-0 rounded-[var(--radius-panel)] border border-white/10 bg-black/10 p-4">
       <summary className="min-h-11 cursor-pointer rounded-sm py-2 text-sm font-semibold text-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]">Podrobné analýzy · klientky, storna, služby a zdroje</summary>
       <div className="mt-4 min-w-0 space-y-4">
@@ -131,6 +211,7 @@ export function AdminKpiDashboardPage({ data, area }: { data: KpiDashboardData; 
     </details>
       </div>
     </details>
+    </>}
   </AdminPageShell>;
 }
 function formatInputDate(value: Date) { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit" }).format(value); }

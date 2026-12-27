@@ -15,7 +15,22 @@ export type KpiMetric = {
   difference: number;
 };
 
+export type KpiVoucherRow = {
+  group: "total" | "VALUE" | "SERVICE" | "physical" | "email" | "other";
+  issuedCount: number;
+  issuedCzk: number;
+  issuedMissing: number;
+  redeemedCount: number;
+  redeemedCzk: number;
+  redeemedMissing: number;
+  remainingCount: number;
+  remainingCzk: number;
+  remainingMissing: number;
+};
+
 export type KpiDashboardData = {
+  payments: { directCzk: number; voucherCzk: number };
+  vouchers: KpiVoucherRow[];
   range: KpiDateRange;
   previousRange: KpiDateRange;
   calculatedAt: Date;

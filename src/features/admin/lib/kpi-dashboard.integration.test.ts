@@ -13,7 +13,7 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5432/ppst
 const dbTest = process.env.RUN_DB_INTEGRATION_TESTS === "1" ? test : test.skip;
 
 dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotový i službový voucher", async () => {
-  const [{ prisma }, { getKpiPeriodAggregates }] = await Promise.all([
+  const [{ prisma }, { getKpiPeriodAggregates, getKpiDashboardData }] = await Promise.all([
     import("@/lib/prisma"),
     import("./kpi-dashboard"),
   ]);
@@ -61,7 +61,7 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
           startsAt,
           endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000),
           status: "ARCHIVED",
-          publishedAt: new Date(startsAt.getTime() - 86_400_000),
+          publishedAt: startsAt === cancelledStartsAt ? null : new Date(startsAt.getTime() - 86_400_000),
         },
         select: { id: true },
       });
@@ -133,8 +133,9 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
         code: `KPI-VALUE-${suffix}`,
         type: VoucherType.VALUE,
         status: "ACTIVE",
-        originalValueCzk: 1600,
-        remainingValueCzk: 1600,
+        issuedAt: scheduledStartsAt,
+        originalValueCzk: 2000,
+        remainingValueCzk: 400,
       },
       select: { id: true },
     });
@@ -144,10 +145,12 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
       data: {
         code: `KPI-SERVICE-${suffix}`,
         type: VoucherType.SERVICE,
-        status: "ACTIVE",
+        status: "REDEEMED",
+        issuedAt: scheduledStartsAt,
         serviceId,
         serviceNameSnapshot: `KPI služba ${suffix}`,
-        originalValueCzk: 1400,
+        originalValueCzk: 1200,
+        servicePriceSnapshotCzk: 1200,
         remainingValueCzk: null,
       },
       select: { id: true },
@@ -163,8 +166,8 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
 
     await prisma.voucherRedemption.createMany({
       data: [
-        { voucherId: valueVoucher.id, bookingId: booking.id, amountCzk: 1600 },
-        { voucherId: serviceVoucher.id, bookingId: serviceVoucherBooking.id, amountCzk: 1400, serviceId },
+        { voucherId: valueVoucher.id, bookingId: booking.id, amountCzk: 1600, redeemedAt: scheduledStartsAt },
+        { voucherId: serviceVoucher.id, bookingId: serviceVoucherBooking.id, amountCzk: 1200, serviceId, redeemedAt: serviceVoucherStartsAt },
       ],
     });
 
@@ -174,8 +177,18 @@ dbTest("KPI finanční agregace ignoruje stornované platby a rozliší hodnotov
     );
     const aggregates = await getKpiPeriodAggregates(previous, current, current.end);
 
-    assert.deepEqual(aggregates.current, { completedCount: 2, revenue: 3400, outstanding: 100 });
-    assert.deepEqual(aggregates.previous, { completedCount: 0, revenue: 0, outstanding: 0 });
+    assert.deepEqual(aggregates.current, { completedCount: 2, revenue: 3400, outstanding: 100, directCzk: 300, voucherCzk: 3000 });
+    assert.deepEqual(aggregates.previous, { completedCount: 0, revenue: 0, outstanding: 0, directCzk: 0, voucherCzk: 0 });
+    const dashboard = await getKpiDashboardData("owner", {
+      period: "custom", dateFrom: "2099-05-10", dateTo: "2099-05-10",
+    });
+    assert.equal(dashboard.bookingSeries[0].cancelled, dashboard.metrics.cancellations.value);
+    assert.equal(dashboard.metrics.cancellations.value, 0);
+    const total = dashboard.vouchers.find((row) => row.group === "total");
+    assert.equal(total?.issuedCzk, 3200);
+    assert.equal(total?.redeemedCzk, 2800);
+    assert.equal(total?.redeemedCount, 2);
+    assert.equal(dashboard.vouchers.find((row) => row.group === "SERVICE")?.issuedCzk, 1200);
   } finally {
     if (redemptionBookingIds.length > 0) {
       await prisma.voucherRedemption.deleteMany({ where: { bookingId: { in: redemptionBookingIds } } });

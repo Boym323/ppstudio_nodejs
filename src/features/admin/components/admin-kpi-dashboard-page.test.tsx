@@ -33,6 +33,8 @@ function dashboard(): KpiDashboardData {
   const { current, previous } = getKpiDateRanges({ period: "this_month" }, now);
   return {
     range: current, previousRange: previous, calculatedAt: now,
+    payments: { directCzk: 0, voucherCzk: 0 },
+    vouchers: [],
     metrics: Object.fromEntries(Object.keys(kpiComparisonConfig).map((key) => [key, metric(0)])) as KpiDashboardData["metrics"],
     occupancy: { reservedMinutes: 0, bookableMinutes: 0 },
     monthlyOccupancy: null,
@@ -102,6 +104,8 @@ test("přesah kapacity je viditelný a storna se hodnotí podle míry i při rů
 
 test("výsledek a výhled spojí tržby i návštěvy do stejného období", () => {
   const data = dashboard();
+  data.payments = { directCzk: 300, voucherCzk: 600 };
+  data.metrics.outstanding = metric(100);
   data.metrics.revenue = metric(1000);
   data.metrics.completed = metric(2);
   data.expectedRevenue = { bookingCount: 4, missingPriceCount: 0, isHistorical: false };
@@ -115,6 +119,21 @@ test("výsledek a výhled spojí tržby i návštěvy do stejného období", () 
   assert.match(card(html, "Návštěvy"), /Dokončeno \+ potvrzené rezervace:.*6/);
   assert.match(card(html, "Tržby"), /Oproti předchozímu období/);
   assert.match(card(html, "Návštěvy"), /Oproti předchozímu období/);
+  assert.match(card(html, "Přímé platby"), /300\s*Kč/);
+  assert.match(card(html, "Hrazeno vouchery"), /600\s*Kč/);
+  assert.match(card(html, "Zbývá doplatit"), /100\s*Kč/);
+});
+
+test("budoucí období ukáže potvrzené rezervace bez srovnání dokončených návštěv", () => {
+  const data = dashboard();
+  data.range = getKpiDateRanges({ period: "next_month" }, data.calculatedAt).current;
+  data.metrics.completed = metric(0, 15);
+  data.expectedRevenue.bookingCount = 4;
+  data.metrics.expectedRevenue = metric(2200);
+  const html = renderToStaticMarkup(<AdminKpiDashboardPage data={data} area="owner" />);
+  assert.match(card(html, "Potvrzené návštěvy"), />4</);
+  assert.match(card(html, "Hodnota potvrzených rezervací"), /2\s*200\s*Kč/);
+  assert.doesNotMatch(html, /Oproti předchozímu období|Srovnání:|Zbývá doplatit/);
 });
 
 test("neúplný odhad tržeb ukáže chybějící ceny a historický výhled nevydává za nulu", () => {

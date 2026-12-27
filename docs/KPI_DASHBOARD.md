@@ -32,6 +32,14 @@ Implementace období: `kpi-date-range.ts`, `kpi-period-filter.tsx`.
 - **Dokončené návštěvy:** počet rezervací ve stavu `COMPLETED`.
 - **Průměrná útrata:** tržby / počet dokončených návštěv; při nulovém počtu `0`.
 - **Neuhrazená částka:** součet `max(0, historická cena − neanulované platby − čerpání voucherů)` pouze u dokončených návštěv. Platby ve stavu `VOIDED` se ignorují.
+- Přímé platby a částky hrazené vouchery se vztahují k dokončeným návštěvám podle plánovaného data návštěvy. Službový voucher pokrývá historickou cenu odpovídající služby nejvýše do celkové ceny návštěvy. Přeplatek u jedné návštěvy nesnižuje doplatek u jiné.
+
+### Vouchery
+
+- Vystavené vouchery se počítají podle `issuedAt`, včetně později stornovaných kusů. Hodnota vychází z původní částky nebo ceny služby při vystavení. Při chybějící ceně služby se použije uložená původní hodnota voucheru.
+- Uplatnění se počítá podle `redeemedAt`. Částky všech čerpání se sčítají, počet zahrnuje každý voucher v období jednou. U službového voucheru jde o uloženou částku čerpání, která se může lišit od ceny pokryté návštěvy.
+- Zbývající hodnota je dnešní stav otevřených platných voucherů podle pražského dne. Zahrnuje nevyčerpaný zůstatek hodnotových voucherů a uloženou cenu službových voucherů bez ohledu na filtr období. Označení „Min.“ upozorňuje na chybějící částky.
+- Rozpad podle typu a rozpad podle způsobu vydání jsou dva pohledy na stejný součet. Fyzické kusy ze zásoby mají přednost před e-mailovým odesláním. U ostatních rozhoduje záznam o úspěšném odeslání. Opakované odeslání počet nezvyšuje.
 
 ### Klientky
 
@@ -62,6 +70,7 @@ Implementace: `kpi-disruption-metrics.ts`.
 - „Tento měsíc“ končí koncem aktuálního měsíce; „Tento rok“ koncem aktuálního roku.
 - Historické období zobrazuje `—` a text „Historické období“, nikoli zavádějící nulu.
 - Počet očekávaných návštěv zahrnuje všechny potvrzené budoucí rezervace v intervalu, včetně rezervací bez ceny. Ty nezvyšují očekávané tržby a karta upozorňuje na neúplnou částku.
+- Pro období začínající v budoucnu se zobrazí počet a hodnota potvrzených rezervací, přehled voucherů a u příštího měsíce jeho zaplnění. Srovnání dokončených návštěv se zobrazí až po začátku období.
 - Tooltip: „Potvrzené budoucí rezervace ve vybraném období.“
 
 Implementace: `kpi-expected-revenue.ts`.
@@ -80,6 +89,7 @@ Implementace: `kpi-occupancy.ts`, část obsazenosti v `kpi-dashboard.ts`.
 ## Grafy
 
 - „Vývoj tržeb“ a „Vývoj rezervací“ obsahují kompletní souvislou časovou řadu.
+- Graf rezervací zahrnuje všechny dokončené návštěvy. Storna a nedostavení se omezuje na publikované termíny stejně jako karty jejich míry.
 - Oba grafy používají sloupce, protože zobrazují diskrétní součty za den nebo měsíc; nespojují body čárou, která by naznačovala neexistující průběžné hodnoty.
 - Rozsah do 62 kalendářních dní používá jeden bod za každý den; delší rozsah jeden bod za každý kalendářní měsíc.
 - Hranice 62 dní se počítá z pražských kalendářních dat, nikoli z absolutních 24hodinových intervalů, takže ji DST neposouvá.
@@ -91,7 +101,7 @@ Implementace: `kpi-occupancy.ts`, část obsazenosti v `kpi-dashboard.ts`.
 - Denní i měsíční popisky obsahují rok, takže zůstávají jednoznačné i přes přelom roku.
 - U měsíční agregace UI upozorňuje, že okrajové body vlastního rozsahu mohou zahrnovat jen část měsíce.
 - Doplněné nulové body zachovávají souvislou osu, ale graf bez jediné relevantní rezervace zobrazí stav bez dat místo zdánlivého nulového vývoje.
-- Grafy vykresluje klientská komponenta pomocí Recharts; datové řady i jejich serverové výpočty zůstávají beze změny.
+- Grafy vykresluje klientská komponenta pomocí Recharts.
 
 Implementace: `kpi-time-series.ts`, `kpi-date-range.ts`, `admin-kpi-dashboard-page.tsx`, `admin-kpi-charts.tsx`.
 

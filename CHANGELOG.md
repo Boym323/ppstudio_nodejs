@@ -6,12 +6,18 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Přidáno
+
+- KPI ukazuje přímé platby, částky pokryté vouchery a doplatky za dokončené návštěvy. Přehled voucherů rozlišuje vystavení, čerpání a dnešní zůstatek podle typu a způsobu vydání.
+
 ### Změněno
 
+- Pro budoucí období KPI zobrazuje potvrzené rezervace a jejich hodnotu bez srovnání dokončených návštěv.
 - Přehled voucherů v administraci zahrnuje do částky zbývající k uplatnění i cenu služeb uloženou při vystavení voucherů. Ukazuje také počet a hodnotu předtištěných voucherů, voucherů odeslaných e-mailem a ostatních voucherů.
 
 ### Opraveno
 
+- Graf storen a nedostavení se v KPI používá stejné publikované termíny jako karty s jejich mírou.
 - Při selhání migrace pro ochranu veřejných rezervací před duplicitním odesláním PostgreSQL vrátí všechny změny této migrace.
 
 ## [3.51.0] - 2026-12-27

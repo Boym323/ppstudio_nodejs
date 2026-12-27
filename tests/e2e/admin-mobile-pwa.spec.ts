@@ -68,6 +68,10 @@ test.describe("mobilní a samostatná admin PWA", () => {
     const content = page.getByRole("main");
     await expect(content.getByRole("heading", { name: "KPI a statistiky" })).toBeVisible();
     await expectNoPageOverflow(page);
+    await content.getByText("Podle typu a způsobu vydání", { exact: true }).click();
+    await expect(content.getByRole("table").first()).toBeVisible();
+    await expectNoPageOverflow(page);
+    await content.getByText("Podle typu a způsobu vydání", { exact: true }).click();
     await expect(content.getByRole("table").first()).toBeHidden();
     await content.getByText("Podrobné analýzy · klientky, storna, služby a zdroje", { exact: true }).click();
     await expect(content.getByRole("table").first()).toBeVisible();

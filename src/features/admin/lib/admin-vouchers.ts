@@ -9,6 +9,7 @@ import {
   addVoucherValidityMonths,
   getVoucherPragueDateBoundary,
 } from "@/features/vouchers/lib/voucher-validity-date";
+import { voucherReportSql } from "./admin-voucher-report";
 import { addPragueCalendarDays } from "@/features/admin/lib/kpi-date-range";
 
 export type AdminVoucherTypeFilter = "all" | "value" | "service";
@@ -154,23 +155,10 @@ export async function getAdminVouchersPageData(
   const currentPragueDateStart = getVoucherPragueDateBoundary(now, "start");
   const currentPragueDateEnd = getVoucherPragueDateBoundary(now, "end");
   const soonPragueDateEnd = getVoucherPragueDateBoundary(soonThreshold, "end");
-  const openVoucherStatus = Prisma.sql`
-    v."status" IN ('ACTIVE'::"VoucherStatus", 'PARTIALLY_REDEEMED'::"VoucherStatus")
-  `;
-  const activeVoucherValidity = Prisma.sql`
-    v."validFrom" <= ${currentPragueDateEnd}
-    AND (v."validUntil" IS NULL OR v."validUntil" >= ${currentPragueDateStart})
-  `;
-  const openVoucher = Prisma.sql`
-    ${openVoucherStatus}
-    AND ${activeVoucherValidity}
-  `;
+  const { openStatus: openVoucherStatus, open: openVoucher, servicePrice, remaining: remainingAmount, channel, joins } = voucherReportSql(now);
   const openServiceVoucher = Prisma.sql`${openVoucher} AND v."type" = 'SERVICE'::"VoucherType"`;
-  const servicePrice = Prisma.sql`COALESCE(v."servicePriceSnapshotCzk", v."originalValueCzk")`;
-  const remainingAmount = Prisma.sql`CASE WHEN v."type" = 'SERVICE'::"VoucherType"
-    THEN ${servicePrice} ELSE v."remainingValueCzk" END`;
-  const physical = Prisma.sql`${openVoucher} AND stock."voucherId" IS NOT NULL`;
-  const emailed = Prisma.sql`${openVoucher} AND stock."voucherId" IS NULL AND sent."voucherId" IS NOT NULL`;
+  const physical = Prisma.sql`${openVoucher} AND ${channel} = 'physical'`;
+  const emailed = Prisma.sql`${openVoucher} AND ${channel} = 'email'`;
   const expiredVoucher = Prisma.sql`
     v."status" = 'EXPIRED'::"VoucherStatus"
     OR (
@@ -227,12 +215,7 @@ export async function getAdminVouchersPageData(
         COALESCE(SUM(${remainingAmount}) FILTER (WHERE ${emailed}), 0)::float8 AS "emailValueCzk",
         COUNT(*) FILTER (WHERE ${emailed} AND ${remainingAmount} IS NULL)::int AS "emailMissingCount"
       FROM "Voucher" v
-      LEFT JOIN "VoucherStockItem" stock ON stock."voucherId" = v."id"
-      LEFT JOIN (
-        SELECT DISTINCT "payload"->>'voucherId' AS "voucherId"
-        FROM "EmailLog"
-        WHERE "type" = 'VOUCHER_SENT' AND "status" = 'SENT'
-      ) sent ON sent."voucherId" = v."id"
+      ${joins}
     `),
       countMatchingVouchers(voucherListFilters),
   ]);

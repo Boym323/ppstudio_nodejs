@@ -3,6 +3,7 @@ import "server-only";
 import { AvailabilitySlotStatus, BookingPaymentStatus, BookingStatus, VoucherType } from "@/generated/prisma/browser";
 import { Prisma } from "@/generated/prisma/client";
 
+import { getKpiVoucherReport } from "./admin-voucher-report";
 import { getAdminSectionPath } from "@/features/admin/lib/admin-paths";
 import { getKpiDateKey, getKpiDateRanges, getKpiPercentChange, getKpiPeriodStart, getKpiExpectedRevenueRange, getKpiSeriesPeriodStarts, getPragueDateParts, getPragueMidnight, usesMonthlyKpiBuckets } from "@/features/admin/lib/kpi-date-range";
 import { aggregateAcquisition } from "@/features/admin/lib/kpi-acquisition";
@@ -37,6 +38,8 @@ type KpiPeriodAggregate = {
   completedCount: number;
   revenue: number;
   outstanding: number;
+  directCzk: number;
+  voucherCzk: number;
 };
 
 type KpiPeriodAggregates = {
@@ -44,15 +47,19 @@ type KpiPeriodAggregates = {
   previous: KpiPeriodAggregate;
 };
 
-const emptyKpiPeriodAggregate = (): KpiPeriodAggregate => ({ completedCount: 0, revenue: 0, outstanding: 0 });
+const emptyKpiPeriodAggregate = (): KpiPeriodAggregate => ({ completedCount: 0, revenue: 0, outstanding: 0, directCzk: 0, voucherCzk: 0 });
 
 export async function getKpiPeriodAggregates(previous: KpiDateRange, current: KpiDateRange, end: Date): Promise<KpiPeriodAggregates> {
   const rows = await prisma.$queryRaw<Array<{
     currentCompletedCount: number;
     currentRevenue: number;
+    currentDirectCzk: number;
+    currentVoucherCzk: number;
     currentOutstanding: number;
     previousCompletedCount: number;
     previousRevenue: number;
+    previousDirectCzk: number;
+    previousVoucherCzk: number;
     previousOutstanding: number;
   }>>(Prisma.sql`
     WITH booking_prices AS (
@@ -89,16 +96,12 @@ export async function getKpiPeriodAggregates(previous: KpiDateRange, current: Kp
       JOIN "Voucher" AS voucher ON voucher."id" = redemption."voucherId"
       JOIN booking_prices AS booking ON booking."id" = redemption."bookingId"
       GROUP BY redemption."bookingId"
-    ), booking_financials AS (
+    ), booking_payments AS (
       SELECT
         booking.*,
-        GREATEST(
-          booking."totalPriceCzk"
-          - COALESCE(payment."paidCzk", 0)
-          - COALESCE(voucher."valueVoucherCzk", 0)
-          - CASE WHEN voucher."hasMatchingServiceVoucher" THEN LEAST(booking."totalPriceCzk", booking."servicePriceCzk") ELSE 0 END,
-          0
-        ) AS "outstandingCzk"
+        COALESCE(payment."paidCzk", 0) AS "directCzk",
+        COALESCE(voucher."valueVoucherCzk", 0)
+          + CASE WHEN voucher."hasMatchingServiceVoucher" THEN LEAST(booking."totalPriceCzk", booking."servicePriceCzk") ELSE 0 END AS "voucherCzk"
       FROM booking_prices AS booking
       LEFT JOIN booking_payment_totals AS payment ON payment."bookingId" = booking."id"
       LEFT JOIN voucher_redemption_totals AS voucher ON voucher."bookingId" = booking."id"
@@ -112,6 +115,12 @@ export async function getKpiPeriodAggregates(previous: KpiDateRange, current: Kp
         WHERE "scheduledStartsAt" >= ${current.start}
           AND "scheduledStartsAt" < ${current.end}
       ), 0)::double precision AS "currentRevenue",
+      COALESCE(SUM("directCzk") FILTER (
+        WHERE "scheduledStartsAt" >= ${current.start} AND "scheduledStartsAt" < ${current.end}
+      ), 0)::float8 AS "currentDirectCzk",
+      COALESCE(SUM("voucherCzk") FILTER (
+        WHERE "scheduledStartsAt" >= ${current.start} AND "scheduledStartsAt" < ${current.end}
+      ), 0)::float8 AS "currentVoucherCzk",
       COALESCE(SUM("outstandingCzk") FILTER (
         WHERE "scheduledStartsAt" >= ${current.start}
           AND "scheduledStartsAt" < ${current.end}
@@ -124,17 +133,26 @@ export async function getKpiPeriodAggregates(previous: KpiDateRange, current: Kp
         WHERE "scheduledStartsAt" >= ${previous.start}
           AND "scheduledStartsAt" < ${previous.end}
       ), 0)::double precision AS "previousRevenue",
+      COALESCE(SUM("directCzk") FILTER (
+        WHERE "scheduledStartsAt" >= ${previous.start} AND "scheduledStartsAt" < ${previous.end}
+      ), 0)::float8 AS "previousDirectCzk",
+      COALESCE(SUM("voucherCzk") FILTER (
+        WHERE "scheduledStartsAt" >= ${previous.start} AND "scheduledStartsAt" < ${previous.end}
+      ), 0)::float8 AS "previousVoucherCzk",
       COALESCE(SUM("outstandingCzk") FILTER (
         WHERE "scheduledStartsAt" >= ${previous.start}
           AND "scheduledStartsAt" < ${previous.end}
       ), 0)::double precision AS "previousOutstanding"
-    FROM booking_financials
+    FROM (
+      SELECT *, GREATEST("totalPriceCzk" - "directCzk" - "voucherCzk", 0) AS "outstandingCzk"
+      FROM booking_payments
+    ) AS booking_financials
   `);
   const row = rows[0];
   if (!row) return { current: emptyKpiPeriodAggregate(), previous: emptyKpiPeriodAggregate() };
   return {
-    current: { completedCount: row.currentCompletedCount, revenue: row.currentRevenue, outstanding: row.currentOutstanding },
-    previous: { completedCount: row.previousCompletedCount, revenue: row.previousRevenue, outstanding: row.previousOutstanding },
+    current: { completedCount: row.currentCompletedCount, revenue: row.currentRevenue, outstanding: row.currentOutstanding, directCzk: row.currentDirectCzk, voucherCzk: row.currentVoucherCzk },
+    previous: { completedCount: row.previousCompletedCount, revenue: row.previousRevenue, outstanding: row.previousOutstanding, directCzk: row.previousDirectCzk, voucherCzk: row.previousVoucherCzk },
   };
 }
 
@@ -314,13 +332,14 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
   const retentionReference = new Date(Math.min(now.getTime(), current.end.getTime() - 1));
   const expectedRange = getKpiExpectedRevenueRange(current, now);
   const expectedIsHistorical = current.end <= now;
-  const [periodRows, clientVisitAggregates, slots, retentionAggregates, periodAggregates, expectedRevenue] = await Promise.all([
+  const [periodRows, clientVisitAggregates, slots, retentionAggregates, periodAggregates, expectedRevenue, vouchers] = await Promise.all([
     getBookings(previous.start, dataEnd),
     getKpiClientVisitAggregates(previous, current),
     prisma.availabilitySlot.findMany({ where: { status: { in: [AvailabilitySlotStatus.PUBLISHED, AvailabilitySlotStatus.ARCHIVED] }, publishedAt: { not: null }, startsAt: { lt: dataEnd }, endsAt: { gt: previous.start } }, select: { startsAt: true, endsAt: true } }),
     getKpiRetentionAggregates(retentionReference),
     getKpiPeriodAggregates(previous, current, dataEnd),
     expectedRange ? getExpectedRevenueAggregate(expectedRange.start, expectedRange.end) : Promise.resolve({ amount: 0, bookingCount: 0, missingPriceCount: 0 }),
+    getKpiVoucherReport(current, now),
   ]);
   const extendedRows = periodRows as BookingRow[];
   const currentClientMetrics = getKpiClientMetricsFromAggregates(clientVisitAggregates.current, clientVisitAggregates.previous, clientVisitAggregates.currentHistorical, current);
@@ -357,8 +376,8 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
     const periodStart = getKpiPeriodStart(row.scheduledStartsAt, monthly);
     const bucket = buckets.get(periodStart.getTime()) ?? { periodStart, revenue: 0, completed: 0, cancelled: 0, noShow: 0 };
     if (row.status === completed) { bucket.completed += 1; bucket.revenue += price(row); }
-    if (row.status === BookingStatus.CANCELLED) bucket.cancelled += 1;
-    if (row.status === BookingStatus.NO_SHOW) bucket.noShow += 1;
+    if (row.slot?.publishedAt && row.status === BookingStatus.CANCELLED) bucket.cancelled += 1;
+    if (row.slot?.publishedAt && row.status === BookingStatus.NO_SHOW) bucket.noShow += 1;
     buckets.set(periodStart.getTime(), bucket);
   }
   const services = aggregateServiceMetrics(currentSummary.visits.map((row) => ({
@@ -392,6 +411,8 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
     relevantDisruptionCount: previousSummary.disruptions.relevantCount,
   });
   return { range: current, previousRange: previous, calculatedAt: now,
+    payments: { directCzk: periodAggregates.current.directCzk, voucherCzk: periodAggregates.current.voucherCzk },
+    vouchers,
     occupancy: { reservedMinutes: currentOccupancy.reservedMinutes, bookableMinutes: currentOccupancy.bookableMinutes },
     monthlyOccupancy: monthlyOccupancy ? { reservedMinutes: monthlyOccupancy.reservedMinutes, bookableMinutes: monthlyOccupancy.bookableMinutes, percent: monthlyOccupancy.percent } : null,
     disruptionBookingCount: currentSummary.disruptions.relevantCount,
