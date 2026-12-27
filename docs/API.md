@@ -89,6 +89,7 @@ Odpověď:
 - `Content-Disposition: inline; filename="owner-bookings.ics"`
 - `Cache-Control: private, no-store`
 - `X-Robots-Tag: noindex, nofollow, noarchive`
+- `Referrer-Policy: no-referrer`
 - obsah:
 - pouze potvrzené owner bookingy
 - feed je read-only export, aplikace zůstává source of truth

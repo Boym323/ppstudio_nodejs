@@ -109,6 +109,7 @@ test("deliverEmailLog defers a busy lease and rejects finalization after booking
   assert.equal(sends, 0);
   assert.equal(updates.at(-1)?.data.status, EmailLogStatus.PENDING);
   assert.equal(updates.at(-1)?.data.processingToken, null);
+  assert.deepEqual(updates.at(-1)?.data.attemptCount, { decrement: 1 });
 
   leaseBusy = false;
   const finalizationResult = await deliverEmailLog(emailLog.id, "processing-token", {

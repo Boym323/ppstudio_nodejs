@@ -36,6 +36,15 @@ test("SMTP secure mode still respects explicit overrides", async () => {
   assert.equal(resolveSmtpSecureMode(465, "false"), false);
 });
 
+test("SMTP klasifikace opakuje jen prokázané dočasné odmítnutí před přijetím", async () => {
+  const { getSmtpFailureDisposition } = await loadProvider();
+  assert.equal(getSmtpFailureDisposition({ command: "CONN", code: "ECONNREFUSED" }), "retryable");
+  assert.equal(getSmtpFailureDisposition({ command: "RCPT TO", responseCode: 450 }), "retryable");
+  assert.equal(getSmtpFailureDisposition({ command: "RCPT TO", responseCode: 550 }), "rejected");
+  assert.equal(getSmtpFailureDisposition({ command: "DATA", code: "ECONNECTION" }), "uncertain");
+  assert.equal(getSmtpFailureDisposition(new Error("unknown provider failure")), "uncertain");
+});
+
 test("sendEmail in log mode accepts attachments", async () => {
   const { sendEmail } = await loadProvider();
 

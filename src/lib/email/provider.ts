@@ -31,6 +31,35 @@ export type EmailDeliveryMessage = {
 
 export type EmailTransportKind = "log" | "smtp" | "resend";
 
+export type SmtpFailureDisposition = "retryable" | "rejected" | "uncertain";
+
+function readSmtpFailureDetails(error: unknown) {
+  if (!error || typeof error !== "object") return null;
+  const details = error as { responseCode?: unknown; command?: unknown; code?: unknown };
+  return details;
+}
+
+/** Failures are retryable only when SMTP proves the message was not accepted. */
+export function getSmtpFailureDisposition(error: unknown): SmtpFailureDisposition {
+  const details = readSmtpFailureDetails(error);
+  if (!details) return "uncertain";
+
+  if (typeof details.responseCode === "number") {
+    if (details.responseCode >= 400 && details.responseCode < 500) return "retryable";
+    if (details.responseCode >= 500) return "rejected";
+    return "uncertain";
+  }
+
+  if (
+    details.command === "CONN"
+    && (details.code === "ECONNECTION" || details.code === "ECONNREFUSED" || details.code === "ETIMEDOUT")
+  ) {
+    return "retryable";
+  }
+
+  return "uncertain";
+}
+
 export function getConfiguredEmailTransport(): EmailTransportKind {
   return env.EMAIL_DELIVERY_MODE === "log" ? "log" : env.EMAIL_TRANSPORT;
 }
@@ -227,7 +256,11 @@ export async function sendEmail(message: EmailDeliveryMessage): Promise<EmailDel
         : undefined,
     });
   } catch (error) {
-    throw getSmtpTransportHint(error) ?? error;
+    const failure = getSmtpTransportHint(error) ?? error;
+    if (failure instanceof Error) {
+      Object.assign(failure, { smtpDisposition: getSmtpFailureDisposition(error) });
+    }
+    throw failure;
   }
 
   return {

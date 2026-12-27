@@ -15,6 +15,7 @@ function buildUnauthorizedCalendarResponse() {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex, nofollow, noarchive",
+      "Referrer-Policy": "no-referrer",
     },
   });
 }
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest) {
       "Content-Disposition": 'inline; filename="owner-bookings.ics"',
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex, nofollow, noarchive",
+      "Referrer-Policy": "no-referrer",
     },
   });
 }

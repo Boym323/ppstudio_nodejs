@@ -407,6 +407,7 @@ async function deferEmailLogForBusyClientDeliveryLease(
       processingToken: null,
       nextAttemptAt,
       errorMessage: reason,
+      attemptCount: { decrement: 1 },
     },
   });
 }
@@ -874,10 +875,19 @@ export async function deliverEmailLog(
     const attemptCount = emailLog.attemptCount;
     const firstAttemptAt = emailLog.deliveryFirstAttemptAt ?? new Date();
     const resendRetryWindowOpen = Date.now() - firstAttemptAt.getTime() < 23 * 60 * 60 * 1000;
-    const uncertainTransportResult = transportCallStarted && deliveryTransport === "smtp";
+    const smtpDisposition = error && typeof error === "object" && "smtpDisposition" in error
+      ? (error as { smtpDisposition?: unknown }).smtpDisposition
+      : undefined;
+    const retryableSmtpFailure = smtpDisposition === "retryable";
+    const rejectedSmtpFailure = smtpDisposition === "rejected";
+    const uncertainTransportResult = transportCallStarted
+      && deliveryTransport === "smtp"
+      && !retryableSmtpFailure
+      && !rejectedSmtpFailure;
     const expiredResendDedupeWindow = transportCallStarted && deliveryTransport === "resend" && !resendRetryWindowOpen;
     const shouldRetry = attemptCount < getMaxEmailDeliveryAttempts()
       && !uncertainTransportResult
+      && !rejectedSmtpFailure
       && !expiredResendDedupeWindow;
     const nextAttemptAt = shouldRetry
       ? new Date(Date.now() + getEmailDeliveryRetryDelayMs(attemptCount))

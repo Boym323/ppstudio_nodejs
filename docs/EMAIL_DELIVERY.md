@@ -8,7 +8,7 @@ Před prvním voláním transportu worker uloží do `EmailLog.deliverySnapshot`
 
 Resend drží idempotency keys 24 hodin. Aplikace automaticky opakuje nejisté požadavky nejvýše 23 hodin od prvního pokusu. Pozdější nejasný ACK přejde do `FAILED` s diagnostikou a bez automatického odeslání. Před ručním opakováním ověřte stav ve výpisu Resend; explicitní resend vytváří nový log a novou identitu požadavku.
 
-SMTP nemá serverovou idempotenci. Pokud po začátku SMTP volání není známý výsledek, automatické opakování se zastaví a stav vyžaduje ruční kontrolu. Log transport žádný e-mail neposílá. Žádný transport zde nezaručuje exactly-once doručení.
+SMTP nemá serverovou idempotenci. Prokázané dočasné odmítnutí před přijetím zprávy (například connect refused nebo SMTP 4xx) lze bezpečně opakovat; definitivní SMTP odmítnutí (5xx) přejde do `FAILED`. Pokud po začátku SMTP volání nelze fázi nebo přijetí spolehlivě určit, automatické opakování se zastaví a stav vyžaduje ruční kontrolu. Odložení kvůli cizímu aktivnímu booking lease nezvyšuje retry rozpočet. Log transport žádný e-mail neposílá. Žádný transport zde nezaručuje exactly-once doručení.
 
 Claim se po renderu znovu ověřuje a obnovuje v databázi bez držení transakce přes síť. Zastaralý worker, jehož claim převzala jiná instance, nesmí zahájit provider call. U bookingových zpráv zůstává navíc aktivní booking lease a kontrola komunikační generace.
 

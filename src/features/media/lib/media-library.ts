@@ -54,6 +54,9 @@ type PreparedMediaUpload = {
 };
 
 async function prepareAndWriteMediaUpload(input: MediaUploadInput): Promise<PreparedMediaUpload> {
+  if (input.visibility !== undefined && input.visibility !== MediaAssetVisibility.PUBLIC) {
+    throw new Error('MEDIA_VISIBILITY_UNSUPPORTED');
+  }
   const visibility = MediaAssetVisibility.PUBLIC;
   const storageProvider = MediaStorageProvider.LOCAL;
   const storage = getMediaStorageAdapter(storageProvider);

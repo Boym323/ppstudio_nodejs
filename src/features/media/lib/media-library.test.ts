@@ -17,3 +17,12 @@ test('P2003 při delete MediaAsset se rozpozná jako konflikt usage', async () =
   const originalError = new Error('MEDIA_ASSET_NOT_FOUND');
   assert.equal(mapMediaAssetDeleteError(originalError), originalError);
 });
+
+test('upload média odmítne nepodporovanou PRIVATE visibility před zápisem souboru', async () => {
+  setTestEnv();
+  const { createMedia } = await import('./media-library');
+  await assert.rejects(
+    () => createMedia({ file: new File(['synthetic'], 'synthetic.txt'), visibility: 'PRIVATE' as never }),
+    { message: 'MEDIA_VISIBILITY_UNSUPPORTED' },
+  );
+});

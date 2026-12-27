@@ -4,7 +4,7 @@ export { MediaAssetVisibility };
 
 export type MediaUploadInput = {
   file: File;
-  visibility?: MediaAssetVisibility;
+  visibility?: Extract<MediaAssetVisibility, 'PUBLIC'>;
   isPublished?: boolean;
   altText?: string | null;
   title?: string | null;
