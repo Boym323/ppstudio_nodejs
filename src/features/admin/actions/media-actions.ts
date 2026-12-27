@@ -65,6 +65,9 @@ export async function uploadMediaAction(formData: FormData) {
 
   await requireAdminSectionAccess(parsed.data.area, 'media');
 
+  if (formData.getAll('visibility').some((value) => value !== 'PUBLIC')) {
+    redirect(flashUrl(parsed.data.area, formData.get('returnTo'), 'media-upload-failed'));
+  }
   const file = formData.get('file');
 
   if (!(file instanceof File) || file.size <= 0) {
@@ -91,6 +94,9 @@ export async function replaceMediaAction(formData: FormData) {
   const assetId = formData.get('assetId');
   if ((area !== 'owner' && area !== 'salon') || typeof assetId !== 'string') redirect('/admin/media?flash=media-replace-invalid-payload');
   await requireAdminSectionAccess(area, 'media');
+  if (formData.getAll('visibility').some((value) => value !== 'PUBLIC')) {
+    redirect(flashUrl(area, formData.get('returnTo'), 'media-replace-invalid-payload'));
+  }
   const file = formData.get('file');
   if (!(file instanceof File) || file.size <= 0) redirect(flashUrl(area, formData.get('returnTo'), 'media-upload-missing-file'));
   try {

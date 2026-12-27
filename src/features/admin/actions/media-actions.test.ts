@@ -51,3 +51,41 @@ test('membership veřejných kolekcí autorizovaně odmítá jen nové neveřejn
   assert.match(membershipAction, /redirect\(flashUrl\(area, formData\.get\('returnTo'\), 'media-membership-success'\)\)/);
   assert.match(pageSource, /'media-membership-asset-not-public': 'Vybrané médium musí být publikované, než jej lze přidat do kolekce\.'/);
 });
+
+test('upload i náhrada odmítnou soukromou viditelnost před zápisem', async (t) => {
+  const authorize = t.mock.fn(async () => undefined);
+  const write = t.mock.fn(async () => undefined);
+  const lookup = t.mock.fn(async () => ({ isPublished: true }));
+  t.mock.module('next/navigation', { exports: { redirect: (url: string) => { throw new Error(url); } } });
+  t.mock.module('next/cache', { exports: { revalidatePath: () => undefined } });
+  t.mock.module('@/features/admin/lib/admin-guards', { exports: { requireAdminSectionAccess: authorize } });
+  t.mock.module('@/lib/prisma', { exports: { prisma: { mediaAsset: { findUnique: lookup } } } });
+  t.mock.module('@/features/media/lib/media-library', { exports: {
+    createMedia: write, replaceMediaAsset: write, deleteMedia: write, updateMedia: write,
+  } });
+  t.mock.module('@/features/media/lib/media-collection-order', { exports: {
+    moveMediaCollectionItem: write, saveMediaCollectionMembership: write,
+  } });
+  const { uploadMediaAction, replaceMediaAction } = await import('./media-actions');
+  const form = new FormData();
+  form.set('area', 'owner');
+  form.set('assetId', 'synthetic-asset');
+  form.set('title', '');
+  form.set('altText', '');
+  form.set('file', new File(['synthetic'], 'test.png', { type: 'image/png' }));
+  for (const values of [['PRIVATE'], ['PUBLIC', 'PRIVATE'], ['UNKNOWN']]) {
+    form.delete('visibility');
+    for (const value of values) form.append('visibility', value);
+    await assert.rejects(uploadMediaAction(form), /flash=media-upload-failed/);
+    await assert.rejects(replaceMediaAction(form), /flash=media-replace-invalid-payload/);
+  }
+  assert.equal(authorize.mock.callCount(), 6);
+  assert.equal(lookup.mock.callCount(), 0);
+  assert.equal(write.mock.callCount(), 0);
+
+  form.delete('visibility');
+  await assert.rejects(uploadMediaAction(form), /flash=media-upload-success/);
+  form.set('visibility', 'PUBLIC');
+  await assert.rejects(replaceMediaAction(form), /flash=media-replace-success/);
+  assert.equal(write.mock.callCount(), 2);
+});

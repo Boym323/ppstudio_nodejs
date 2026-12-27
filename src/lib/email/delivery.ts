@@ -518,6 +518,7 @@ export async function deliverEmailLog(
 
   let clientDeliveryLeaseAcquired = false;
   let transportCallStarted = false;
+  let transportAccepted = false;
   const deliveryTransport = (emailLog.deliveryTransport ?? getConfiguredEmailTransport()) as EmailTransportKind;
   let deliverySnapshot = parseEmailDeliverySnapshot(emailLog.deliverySnapshot);
 
@@ -678,28 +679,21 @@ export async function deliverEmailLog(
         ...(emailLog.deliverySnapshot ? {} : {
           deliverySnapshot: deliverySnapshot as unknown as Prisma.InputJsonValue,
           deliveryTransport,
-          deliveryFirstAttemptAt: emailLog.deliveryFirstAttemptAt ?? sendAuthorizedAt,
         }),
+        // Arm the crash guard before every SMTP attempt, including retries with a frozen snapshot.
+        deliveryFirstAttemptAt: emailLog.deliveryFirstAttemptAt ?? sendAuthorizedAt,
       },
     });
     if (authorized.count !== 1) {
       return { status: "skipped", errorMessage: "Claim e-mailu mezitím převzal jiný worker." };
     }
-    // Existing snapshots from the transitional schema get their first-attempt
-    // time exactly once. Concurrent retries cannot replace the frozen request.
-    if (!emailLog.deliverySnapshot && emailLog.deliveryFirstAttemptAt) {
-      await prisma.emailLog.updateMany({
-        where: { id: emailLog.id, status: EmailLogStatus.PENDING, processingToken, deliveryFirstAttemptAt: null },
-        data: { deliveryFirstAttemptAt: emailLog.deliveryFirstAttemptAt },
-      });
-    }
-
     transportCallStarted = true;
     const delivery = await (dependencies.sendEmail ?? sendEmail)({
       ...toEmailDeliveryMessage(deliverySnapshot),
       transport: deliveryTransport,
       idempotencyKey: `email-log/${emailLog.id}`,
     });
+    transportAccepted = true;
     await dependencies.beforeDeliveryFinalization?.();
 
     // The short post-provider transaction is intentionally separate from the
@@ -875,7 +869,8 @@ export async function deliverEmailLog(
     const attemptCount = emailLog.attemptCount;
     const firstAttemptAt = emailLog.deliveryFirstAttemptAt ?? new Date();
     const resendRetryWindowOpen = Date.now() - firstAttemptAt.getTime() < 23 * 60 * 60 * 1000;
-    const smtpDisposition = error && typeof error === "object" && "smtpDisposition" in error
+    const smtpDisposition = deliveryTransport === "smtp" && transportCallStarted && !transportAccepted
+      && error && typeof error === "object" && "smtpDisposition" in error
       ? (error as { smtpDisposition?: unknown }).smtpDisposition
       : undefined;
     const retryableSmtpFailure = smtpDisposition === "retryable";
@@ -911,6 +906,8 @@ export async function deliverEmailLog(
         processingToken: null,
         errorMessage: storedErrorMessage,
         payload: shouldRetry ? undefined : scrubSensitiveEmailPayload(emailLog.payload),
+        // Only a proven refusal allows another SMTP call. Keep the frozen message.
+        ...(shouldRetry && retryableSmtpFailure ? { deliveryFirstAttemptAt: null } : {}),
         deliverySnapshot: shouldRetry ? undefined : Prisma.DbNull,
       },
     });

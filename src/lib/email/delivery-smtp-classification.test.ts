@@ -38,11 +38,15 @@ test("SMTP bezpečně rozlišuje retry, definitivní odmítnutí a nejistý výs
     deliveryTransport: "smtp",
     deliveryFirstAttemptAt: null,
   };
+  let firstAttemptAt: Date | null = null;
+  let smtpCalls = 0;
   const db = {
     emailLog: {
-      findUnique: async () => log,
+      findUnique: async () => ({ ...log, deliveryFirstAttemptAt: firstAttemptAt }),
       updateMany: async (args: { data: Record<string, unknown> }) => {
         updates.push(args);
+        const marker = args.data.deliveryFirstAttemptAt;
+        if (marker === null || marker instanceof Date) firstAttemptAt = marker;
         return { count: 1 };
       },
     },
@@ -66,8 +70,10 @@ test("SMTP bezpečně rozlišuje retry, definitivní odmítnutí a nejistý výs
   t.mock.module("@/lib/notifications/pushover-core", { exports: { sendOwnerEmailFailurePushover: async () => undefined } });
 
   const { deliverEmailLog } = await import("./delivery");
-  const deliverSyntheticSmtpFailure = () => deliverEmailLog(log.id, "claim-smtp", {
+  const deliverSyntheticSmtpFailure = () => deliverEmailLog(log.id, log.processingToken, {
     sendEmail: async () => {
+      smtpCalls += 1;
+      assert.ok(firstAttemptAt instanceof Date);
       throw Object.assign(new Error("synthetic SMTP failure"), { smtpDisposition: disposition });
     },
   });
@@ -76,12 +82,24 @@ test("SMTP bezpečně rozlišuje retry, definitivní odmítnutí a nejistý výs
   assert.equal(updates.at(-1)?.data.status, EmailLogStatus.PENDING);
   assert.ok(updates.at(-1)?.data.nextAttemptAt instanceof Date);
 
+  assert.equal(firstAttemptAt, null);
+  assert.equal(updates.at(-1)?.data.deliverySnapshot, undefined);
+
+  // The next worker claims the same frozen message and reaches SMTP again.
+  log.attemptCount += 1;
+  log.processingToken = "claim-retry";
   disposition = "rejected";
   assert.equal((await deliverSyntheticSmtpFailure()).status, "failed");
   assert.equal(updates.at(-1)?.data.status, EmailLogStatus.FAILED);
 
+  assert.equal(smtpCalls, 2);
+  assert.notEqual(firstAttemptAt, null);
+
+  firstAttemptAt = null;
   disposition = "uncertain";
   const uncertain = await deliverSyntheticSmtpFailure();
   assert.equal(uncertain.status, "failed");
+  assert.equal(smtpCalls, 3);
+  assert.notEqual(firstAttemptAt, null);
   assert.match(uncertain.errorMessage ?? "", /SMTP odeslání je nejistý/);
 });
