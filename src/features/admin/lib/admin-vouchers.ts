@@ -144,23 +144,6 @@ export function buildVoucherCreateInitialValues(
   };
 }
 
-function formatRemainingWorkload(valueCzk: number, serviceCount: number) {
-  const parts: string[] = [];
-
-  if (valueCzk > 0 || serviceCount === 0) {
-    parts.push(moneyFormatter.format(valueCzk));
-  }
-
-  if (serviceCount > 0) {
-    const serviceLabel =
-      serviceCount === 1 ? "služba" : serviceCount >= 2 && serviceCount <= 4 ? "služby" : "služeb";
-
-    parts.push(`${serviceCount} ${serviceLabel}`);
-  }
-
-  return parts.join(" + ");
-}
-
 export async function getAdminVouchersPageData(
   area: AdminArea,
   searchParams?: Record<string, string | string[] | undefined>,
@@ -182,6 +165,12 @@ export async function getAdminVouchersPageData(
     ${openVoucherStatus}
     AND ${activeVoucherValidity}
   `;
+  const openServiceVoucher = Prisma.sql`${openVoucher} AND v."type" = 'SERVICE'::"VoucherType"`;
+  const servicePrice = Prisma.sql`COALESCE(v."servicePriceSnapshotCzk", v."originalValueCzk")`;
+  const remainingAmount = Prisma.sql`CASE WHEN v."type" = 'SERVICE'::"VoucherType"
+    THEN ${servicePrice} ELSE v."remainingValueCzk" END`;
+  const physical = Prisma.sql`${openVoucher} AND stock."voucherId" IS NOT NULL`;
+  const emailed = Prisma.sql`${openVoucher} AND stock."voucherId" IS NULL AND sent."voucherId" IS NOT NULL`;
   const expiredVoucher = Prisma.sql`
     v."status" = 'EXPIRED'::"VoucherStatus"
     OR (
@@ -208,6 +197,14 @@ export async function getAdminVouchersPageData(
       cancelledCount: number;
       remainingValueCzk: number;
       remainingServiceCount: number;
+      remainingServiceValueCzk: number;
+      missingServicePriceCount: number;
+      physicalCount: number;
+      physicalValueCzk: number;
+      emailCount: number;
+      emailValueCzk: number;
+      physicalMissingCount: number;
+      emailMissingCount: number;
     }>>(Prisma.sql`
       SELECT
         COUNT(*) FILTER (WHERE ${openVoucher})::int AS "openCount",
@@ -219,9 +216,23 @@ export async function getAdminVouchersPageData(
         COUNT(*) FILTER (WHERE v."status" = 'REDEEMED'::"VoucherStatus")::int AS "redeemedCount",
         COUNT(*) FILTER (WHERE ${expiredVoucher})::int AS "expiredCount",
         COUNT(*) FILTER (WHERE v."status" = 'CANCELLED'::"VoucherStatus")::int AS "cancelledCount",
-        COALESCE(SUM(v."remainingValueCzk") FILTER (WHERE ${openVoucher} AND v."type" = 'VALUE'::"VoucherType"), 0)::int AS "remainingValueCzk",
-        COUNT(*) FILTER (WHERE ${openVoucher} AND v."type" = 'SERVICE'::"VoucherType")::int AS "remainingServiceCount"
+        COALESCE(SUM(v."remainingValueCzk") FILTER (WHERE ${openVoucher} AND v."type" = 'VALUE'::"VoucherType"), 0)::float8 AS "remainingValueCzk",
+        COUNT(*) FILTER (WHERE ${openServiceVoucher})::int AS "remainingServiceCount",
+        COALESCE(SUM(${servicePrice}) FILTER (WHERE ${openServiceVoucher}), 0)::float8 AS "remainingServiceValueCzk",
+        COUNT(*) FILTER (WHERE ${openServiceVoucher} AND ${servicePrice} IS NULL)::int AS "missingServicePriceCount",
+        COUNT(*) FILTER (WHERE ${physical})::int AS "physicalCount",
+        COALESCE(SUM(${remainingAmount}) FILTER (WHERE ${physical}), 0)::float8 AS "physicalValueCzk",
+        COUNT(*) FILTER (WHERE ${physical} AND ${remainingAmount} IS NULL)::int AS "physicalMissingCount",
+        COUNT(*) FILTER (WHERE ${emailed})::int AS "emailCount",
+        COALESCE(SUM(${remainingAmount}) FILTER (WHERE ${emailed}), 0)::float8 AS "emailValueCzk",
+        COUNT(*) FILTER (WHERE ${emailed} AND ${remainingAmount} IS NULL)::int AS "emailMissingCount"
       FROM "Voucher" v
+      LEFT JOIN "VoucherStockItem" stock ON stock."voucherId" = v."id"
+      LEFT JOIN (
+        SELECT DISTINCT "payload"->>'voucherId' AS "voucherId"
+        FROM "EmailLog"
+        WHERE "type" = 'VOUCHER_SENT' AND "status" = 'SENT'
+      ) sent ON sent."voucherId" = v."id"
     `),
       countMatchingVouchers(voucherListFilters),
   ]);
@@ -234,6 +245,14 @@ export async function getAdminVouchersPageData(
     cancelledCount,
     remainingValueCzk,
     remainingServiceCount,
+    remainingServiceValueCzk,
+    missingServicePriceCount,
+    physicalCount,
+    physicalValueCzk,
+    physicalMissingCount,
+    emailCount,
+    emailValueCzk,
+    emailMissingCount,
   } = statsRows[0] ?? {
     openCount: 0,
     soonExpiringCount: 0,
@@ -242,6 +261,14 @@ export async function getAdminVouchersPageData(
     cancelledCount: 0,
     remainingValueCzk: 0,
     remainingServiceCount: 0,
+    remainingServiceValueCzk: 0,
+    missingServicePriceCount: 0,
+    physicalCount: 0,
+    physicalValueCzk: 0,
+    physicalMissingCount: 0,
+    emailCount: 0,
+    emailValueCzk: 0,
+    emailMissingCount: 0,
   };
 
   const totalPages = totalVoucherCount === 0 ? 1 : Math.ceil(totalVoucherCount / ADMIN_VOUCHER_PAGE_SIZE);
@@ -252,7 +279,30 @@ export async function getAdminVouchersPageData(
     skip: (page - 1) * ADMIN_VOUCHER_PAGE_SIZE,
   });
 
-  const remainingWorkload = formatRemainingWorkload(remainingValueCzk, remainingServiceCount);
+  const remainingTotal = remainingValueCzk + remainingServiceValueCzk;
+  const remainingByChannel = [
+    { label: "Fyzické ze zásoby", count: physicalCount, amount: physicalValueCzk, missing: physicalMissingCount },
+    { label: "Odeslané e-mailem", count: emailCount, amount: emailValueCzk, missing: emailMissingCount },
+    {
+      label: "Bez záznamu o odeslání",
+      count: openCount - physicalCount - emailCount,
+      amount: remainingTotal - physicalValueCzk - emailValueCzk,
+      missing: missingServicePriceCount - physicalMissingCount - emailMissingCount,
+    },
+  ].filter((channel) => channel.count > 0).map((channel) => ({
+    label: channel.label,
+    count: channel.count,
+    value: `${channel.missing > 0 ? "Min. " : ""}${moneyFormatter.format(channel.amount)}`,
+  }));
+  const serviceLabel =
+    remainingServiceCount === 1 ? "služba" : remainingServiceCount <= 4 ? "služby" : "služeb";
+  let remainingDetail = openCount > 0 ? "Jen hodnotové vouchery" : "Bez otevřených voucherů";
+  if (remainingServiceCount > 0) {
+    const serviceValue = missingServicePriceCount > 0
+      ? `bez ceny: ${missingServicePriceCount}`
+      : moneyFormatter.format(remainingServiceValueCzk);
+    remainingDetail = `Z toho ${remainingServiceCount} ${serviceLabel} · ${serviceValue}`;
+  }
 
   return {
     area,
@@ -272,12 +322,13 @@ export async function getAdminVouchersPageData(
       hasPreviousPage: page > 1,
       hasNextPage: page < totalPages,
     } satisfies AdminVoucherPagination,
+    remainingByChannel,
     stats: [
       {
         label: "Zbývá k uplatnění",
-        value: remainingWorkload,
+        value: `${missingServicePriceCount > 0 ? "Min. " : ""}${moneyFormatter.format(remainingTotal)}`,
         tone: "accent" as const,
-        detail: openCount > 0 ? "Jen otevřené vouchery" : "Bez otevřených voucherů",
+        detail: remainingDetail,
       },
       {
         label: "Otevřené vouchery",

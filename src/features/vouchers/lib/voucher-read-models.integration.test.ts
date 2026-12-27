@@ -305,23 +305,35 @@ dbTest("seznamy, filtry a statistiky nezapočítávají budoucí aktivní vouche
     validFrom: { lte: now },
     OR: [{ validUntil: null }, { validUntil: { gte: now } }],
   };
-  const [baselineOpen, baselineValue, baselineService] = await Promise.all([
+  const [baselineOpen, baselineValue, baselineService, baselinePage] = await Promise.all([
     prisma.voucher.count({ where: openWhere }),
     prisma.voucher.aggregate({ where: { ...openWhere, type: VoucherType.VALUE }, _sum: { remainingValueCzk: true } }),
-    prisma.voucher.count({ where: { ...openWhere, type: VoucherType.SERVICE } }),
+    prisma.voucher.aggregate({
+      where: { ...openWhere, type: VoucherType.SERVICE },
+      _count: true,
+      _sum: { servicePriceSnapshotCzk: true },
+    }),
+    getAdminVouchersPageData("owner", {}, now),
   ]);
   const codes = ["VALUE", "SERVICE", "FUTURE-VALUE", "FUTURE-SERVICE", "DRAFT", "EXPIRED"].map(
     (kind) => `PP-STAT-${kind}-${suffix}`,
   );
 
+  const owner = await prisma.adminUser.create({
+    data: { email: `stock-${suffix}@example.com`, name: "Test", role: "OWNER" },
+  });
+  const batch = await prisma.voucherPrintBatch.create({
+    data: { batchNumber: suffix, templateKey: "classic-v1", quantity: 1, createdByUserId: owner.id },
+  });
+  const emailIds: string[] = [];
   try {
     await prisma.voucher.createMany({
       data: [
         {
           code: codes[0],
           type: VoucherType.VALUE,
-          status: VoucherStatus.ACTIVE,
-          originalValueCzk: 500,
+          status: VoucherStatus.PARTIALLY_REDEEMED,
+          originalValueCzk: 800,
           remainingValueCzk: 500,
           validFrom: now,
           validUntil,
@@ -374,6 +386,18 @@ dbTest("seznamy, filtry a statistiky nezapočítávají budoucí aktivní vouche
       ],
     });
 
+    const physical = await prisma.voucher.findUniqueOrThrow({ where: { code: codes[0] } });
+    const emailed = await prisma.voucher.findUniqueOrThrow({ where: { code: codes[1] } });
+    await prisma.voucherStockItem.create({
+      data: { batchId: batch.id, sequenceNumber: 1, code: physical.code, voucherId: physical.id, status: "ACTIVATED" },
+    });
+    for (const voucherId of [physical.id, emailed.id, emailed.id]) {
+      const log = await createVoucherEmailLog({
+        voucherId, recipientEmail: "test@example.com", status: EmailLogStatus.SENT, createdAt: now, sentAt: now,
+      });
+      emailIds.push(log.id);
+    }
+
     const [active, draft, expired, page] = await Promise.all([
       listVouchers({ query: suffix, status: VoucherStatus.ACTIVE, now }),
       listVouchers({ query: suffix, status: VoucherStatus.DRAFT, now }),
@@ -381,27 +405,37 @@ dbTest("seznamy, filtry a statistiky nezapočítávají budoucí aktivní vouche
       getAdminVouchersPageData("owner", { q: suffix }, now),
     ]);
 
-    assert.deepEqual(active.map((voucher) => voucher.code).sort(), [codes[0], codes[1]].sort());
+    assert.deepEqual(active.map((voucher) => voucher.code), [codes[1]]);
     assert.deepEqual(draft.map((voucher) => voucher.code).sort(), [codes[2], codes[3], codes[4]].sort());
     assert.deepEqual(expired.map((voucher) => voucher.code), [codes[5]]);
-    assert.equal(page.vouchers.filter((voucher) => voucher.effectiveStatus === VoucherStatus.ACTIVE).length, 2);
+    assert.equal(page.vouchers.filter((voucher) => voucher.effectiveStatus === VoucherStatus.ACTIVE).length, 1);
+    assert.equal(page.vouchers.filter((voucher) => voucher.effectiveStatus === VoucherStatus.PARTIALLY_REDEEMED).length, 1);
     assert.equal(page.vouchers.filter((voucher) => voucher.effectiveStatus === VoucherStatus.DRAFT).length, 3);
     assert.equal(page.stats.find((stat) => stat.label === "Otevřené vouchery")?.value, String(baselineOpen + 2));
     const expectedRemainingValue = (baselineValue._sum?.remainingValueCzk ?? 0) + 500;
-    const expectedServiceCount = baselineService + 1;
-    const expectedRemainingParts = [];
-    if (expectedRemainingValue > 0 || expectedServiceCount === 0) {
-      expectedRemainingParts.push(new Intl.NumberFormat("cs-CZ", {
-        maximumFractionDigits: 0,
-        style: "currency",
-        currency: "CZK",
-      }).format(expectedRemainingValue));
+    const expectedServiceValue = (baselineService._sum.servicePriceSnapshotCzk ?? 0) + 1200;
+    const expectedServiceCount = baselineService._count + 1;
+    const serviceLabel = expectedServiceCount === 1 ? "služba" : expectedServiceCount <= 4 ? "služby" : "služeb";
+    const money = new Intl.NumberFormat("cs-CZ", {
+      maximumFractionDigits: 0,
+      style: "currency",
+      currency: "CZK",
+    });
+    const remaining = page.stats.find((stat) => stat.label === "Zbývá k uplatnění");
+    assert.equal(remaining?.value, money.format(expectedRemainingValue + expectedServiceValue));
+    assert.equal(remaining?.detail, `Z toho ${expectedServiceCount} ${serviceLabel} · ${money.format(expectedServiceValue)}`);
+    for (const [label, amount] of [["Fyzické ze zásoby", 500], ["Odeslané e-mailem", 1200]] as const) {
+      const before = baselinePage.remainingByChannel.find((channel) => channel.label === label);
+      const after = page.remainingByChannel.find((channel) => channel.label === label);
+      assert.equal(after?.count, (before?.count ?? 0) + 1);
+      const previousAmount = Number(before?.value.replace(/\D/g, "") ?? 0);
+      assert.equal(after?.value, money.format(previousAmount + amount));
     }
-    if (expectedServiceCount > 0) {
-      expectedRemainingParts.push(`${expectedServiceCount} ${expectedServiceCount === 1 ? "služba" : expectedServiceCount <= 4 ? "služby" : "služeb"}`);
-    }
-    assert.equal(page.stats.find((stat) => stat.label === "Zbývá k uplatnění")?.value, expectedRemainingParts.join(" + "));
   } finally {
+    await prisma.emailLog.deleteMany({ where: { id: { in: emailIds } } });
+    await prisma.voucherStockItem.deleteMany({ where: { batchId: batch.id } });
+    await prisma.voucherPrintBatch.delete({ where: { id: batch.id } });
+    await prisma.adminUser.delete({ where: { id: owner.id } });
     await prisma.voucher.deleteMany({ where: { code: { in: codes } } });
   }
 });

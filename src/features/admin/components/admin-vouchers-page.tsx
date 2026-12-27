@@ -139,7 +139,7 @@ export async function AdminVouchersPage({
     >
       <div className="flex flex-col gap-3.5">
         <AdminVoucherTabs area={area} active="issued" />
-        <AdminVoucherStatsStrip stats={data.stats} />
+        <AdminVoucherStatsStrip stats={data.stats} remainingByChannel={data.remainingByChannel} />
 
         <AdminPanel
           title={`Seznam voucherů · ${data.pagination.totalCount} záznamů`}
@@ -260,7 +260,13 @@ function AdminVouchersPagination({
   );
 }
 
-function AdminVoucherStatsStrip({ stats }: { stats: AdminVoucherStats }) {
+function AdminVoucherStatsStrip({
+  stats,
+  remainingByChannel,
+}: {
+  stats: AdminVoucherStats;
+  remainingByChannel: Awaited<ReturnType<typeof getAdminVouchersPageData>>["remainingByChannel"];
+}) {
   return (
     <section className="rounded-[1.05rem] border border-white/10 bg-black/12 px-2.5 py-2 sm:px-3 sm:py-2.5">
       <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4">
@@ -287,6 +293,16 @@ function AdminVoucherStatsStrip({ stats }: { stats: AdminVoucherStats }) {
           </article>
         ))}
       </div>
+      {remainingByChannel.length > 0 ? (
+        <dl aria-label="Zbývá k uplatnění podle způsobu vydání" className="mt-2 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/10 px-3 pt-2 text-xs">
+          {remainingByChannel.map((channel) => (
+            <div key={channel.label} className="flex items-baseline gap-2">
+              <dt className="text-white/60">{channel.label} ({channel.count})</dt>
+              <dd className="font-medium text-white/90">{channel.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
     </section>
   );
 }

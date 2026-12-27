@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Změněno
+
+- Přehled voucherů v administraci zahrnuje do částky zbývající k uplatnění i cenu služeb uloženou při vystavení voucherů. Ukazuje také počet a hodnotu předtištěných voucherů, voucherů odeslaných e-mailem a ostatních voucherů.
+
 ### Opraveno
 
 - Při selhání migrace pro ochranu veřejných rezervací před duplicitním odesláním PostgreSQL vrátí všechny změny této migrace.
