@@ -8,6 +8,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Matomo odlišuje dosažení kontaktního kroku, skutečné zadávání a platné kontaktní údaje pod novými jednoznačnými názvy; historickou akci pro jednotlivá pole zachovává a doplňuje jméno a komentář bez předávání hodnot.
+
 - Selhání přenosu analytických událostí storna a přesunu se nově omezeně a bez citlivých údajů zaznamenávají; výpadek Matomo nadále nebrání správě rezervace.
 
 ## [3.50.0] - 2026-12-23
