@@ -39,6 +39,7 @@ function readSmtpFailureDetails(error: unknown) {
     responseCode?: unknown;
     command?: unknown;
     code?: unknown;
+    originalCode?: unknown;
     timeoutType?: unknown;
   };
   return details;
@@ -57,7 +58,7 @@ export function getSmtpFailureDisposition(error: unknown): SmtpFailureDispositio
 
   if (
     details.command === "CONN"
-    && details.code === "ECONNREFUSED"
+    && (details.code === "ECONNREFUSED" || details.originalCode === "ECONNREFUSED")
   ) {
     return "retryable";
   }
