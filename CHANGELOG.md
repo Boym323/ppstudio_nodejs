@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- Při selhání migrace pro ochranu veřejných rezervací před duplicitním odesláním PostgreSQL vrátí všechny změny této migrace.
+
 ## [3.51.0] - 2026-12-27
 
 ### Opraveno
