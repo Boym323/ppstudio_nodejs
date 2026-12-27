@@ -42,10 +42,11 @@ Přesná pravidla oběda: **45 minut**, začátky **11:00 až 13:00 po 15 minut�
 
 ## Odeslání a validační kontrakt
 
-HTML `<form action={formAction}>` odesílá kontaktní pole a hidden `serviceId`, `slotId`, `startsAt` a **ověřený** `voucherCode`. Zpracovává je [`create-public-booking.ts`](../src/features/booking/actions/create-public-booking.ts) se serverovým Zod schématem:
+HTML `<form action={formAction}>` odesílá kontaktní pole a skrytá pole `operationKey`, `serviceId`, `slotId`, `startsAt` a **ověřený** `voucherCode`. Zpracovává je [`create-public-booking.ts`](../src/features/booking/actions/create-public-booking.ts) se serverovým Zod schématem:
 
 | Pole | Aktuální serverová podmínka |
 | --- | --- |
+| `operationKey` | Povinný UUID v4, stejný pro opakování jednoho požadavku |
 | `serviceId`, `slotId` | Povinné, max. 64 znaků; skutečná existence/povolenost se znovu ověří |
 | `startsAt` | Povinné; doména kontroluje platný čas, publikační pokrytí a kolize |
 | `fullName` | 3–120 znaků a alespoň dvě písmena |
@@ -75,7 +76,9 @@ Pro srovnání voleb sledujte počet návštěv s událostí a členění podle 
 
 ## Chybové stavy a stale katalog
 
-Formulář drží `PublicBookingActionState` (`idle/error/success`, `fieldErrors`, `errorCode`, `suggestedStep`, `confirmation`). Pokud se slot mezitím obsadí nebo změní, kódy `SLOT_UNAVAILABLE`, `SLOT_NOT_ALLOWED`, `SLOT_TOO_SHORT` a relevantní `BOOKING_CONFLICT` vyvolají [`availability-refresh.ts`](../src/features/booking/components/booking-flow/availability-refresh.ts) a [`refresh-public-booking-catalog.ts`](../src/features/booking/actions/refresh-public-booking-catalog.ts). UI aktualizuje katalog, zruší chybný čas a přejde ke kroku Termín. Po selhání refreshe dovolí opakování. Request ID a revize formuláře brání přepsání novějšího výběru zastaralou odpovědí.
+Formulář drží `PublicBookingActionState` (`idle/error/success/replayed`, `fieldErrors`, `errorCode`, `suggestedStep`, `confirmation`). Pokud se slot mezitím obsadí nebo změní, kódy `SLOT_UNAVAILABLE`, `SLOT_NOT_ALLOWED`, `SLOT_TOO_SHORT` a relevantní `BOOKING_CONFLICT` vyvolají [`availability-refresh.ts`](../src/features/booking/components/booking-flow/availability-refresh.ts) a [`refresh-public-booking-catalog.ts`](../src/features/booking/actions/refresh-public-booking-catalog.ts). UI aktualizuje katalog, zruší chybný čas a přejde ke kroku Termín. Po selhání refreshe dovolí opakování. Request ID a revize formuláře brání přepsání novějšího výběru zastaralou odpovědí.
+
+Koncept uchovává klíč odeslání a příznak nejistého výsledku. Po odpovědi `replayed` nebo `IDEMPOTENCY_CONFLICT` zůstane odeslání zablokované i po obnovení platného konceptu. Výslovné zahájení nového požadavku vygeneruje nový klíč.
 
 Změna slotů v adminu **neposílá okamžitý push do otevřené veřejné stránky**. Nový katalog vzniká při novém načtení; souběh je ošetřen při finálním serverovém zápisu. Pouhé klientské zobrazení dostupného času není garancí rezervace.
 

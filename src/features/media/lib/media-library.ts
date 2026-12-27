@@ -222,6 +222,12 @@ export async function removeMediaAsset(id: string) {
 }
 
 export async function replaceMediaAsset(id: string, input: MediaUploadInput) {
+  const target = await getMediaAssetById(id);
+  if (!target) throw new Error('MEDIA_ASSET_NOT_FOUND');
+  if (target.visibility !== MediaAssetVisibility.PUBLIC) {
+    throw new Error('MEDIA_VISIBILITY_UNSUPPORTED');
+  }
+
   // Nové soubory se nejprve kompletně připraví mimo aktuální záznam. Selhání
   // uploadu nebo DB update proto nemůže odebrat dosavadní funkční asset.
   const prepared = await prepareAndWriteMediaUpload(input);
@@ -237,6 +243,9 @@ export async function replaceMediaAsset(id: string, input: MediaUploadInput) {
       if (locked.length === 0) throw new Error('MEDIA_ASSET_NOT_FOUND');
 
       const previous = await tx.mediaAsset.findUniqueOrThrow({ where: { id } });
+      if (previous.visibility !== MediaAssetVisibility.PUBLIC) {
+        throw new Error('MEDIA_VISIBILITY_UNSUPPORTED');
+      }
       const data = mediaAssetData(input, prepared);
       const asset = await tx.mediaAsset.update({
         where: { id },

@@ -697,6 +697,17 @@ test("opakovaná validační chyba uzavře každý pokus a přijatý požadavek 
     assert.ok(await submit.isDisabled());
     await page.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
     assert.equal(await page.evaluate(() => window.__bookingTest.submitCalls), 3);
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("ppstudio:booking-draft:v1") ?? "{}").requiresNewRequest);
+    const savedDraft = await page.evaluate(() => JSON.parse(sessionStorage.getItem("ppstudio:booking-draft:v1") ?? "{}"));
+    const restored = await openBookingFlow({ draft: savedDraft });
+    try {
+      await restored.getByRole("button", { name: "Po kontrole e-mailu pokračovat s novým požadavkem" }).waitFor();
+      await slotButton(restored, "2027-01-11", "10:00").click();
+      await restored.getByRole("button", { name: "Zobrazit souhrn" }).click();
+      assert.ok(await restored.getByRole("button", { name: "Odeslat rezervaci" }).first().isDisabled());
+    } finally {
+      await restored.close();
+    }
     await restart.click();
     assert.notEqual(await operationKey.inputValue(), originalKey);
     assert.ok(await submit.isEnabled());

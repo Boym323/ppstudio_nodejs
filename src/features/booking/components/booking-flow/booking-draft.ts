@@ -28,6 +28,7 @@ export function shouldKeepBookingSubmissionPending(
 export type BookingDraft = {
   operationKey: string;
   submissionPending: boolean;
+  requiresNewRequest?: boolean;
   entryServiceSlug: string;
   serviceId: string;
   timeOptionKey: string;
@@ -67,6 +68,7 @@ export function readBookingDraft(now = Date.now()): BookingDraft | null {
       operationKey: typeof value.operationKey === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.operationKey)
         ? value.operationKey : createIdempotencyKey(),
       submissionPending: value.submissionPending === true,
+      ...(value.requiresNewRequest === true ? { requiresNewRequest: true } : {}),
       entryServiceSlug: value.entryServiceSlug,
       serviceId: value.serviceId, timeOptionKey: value.timeOptionKey,
       fullName: value.fullName, email: value.email, phone: value.phone,
@@ -88,6 +90,7 @@ export function saveBookingDraft(draft: BookingDraft, now = Date.now()) {
       version: 1, savedAt: now,
       operationKey: draft.operationKey,
       submissionPending: draft.submissionPending,
+      requiresNewRequest: draft.requiresNewRequest === true,
       entryServiceSlug: draft.entryServiceSlug,
       serviceId: draft.serviceId, timeOptionKey: draft.timeOptionKey,
       // Příliš dlouhý kontakt nesmí při obnově zahodit i klíč odeslání.

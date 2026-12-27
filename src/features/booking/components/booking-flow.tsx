@@ -189,6 +189,9 @@ export function BookingFlow({
   const [draftMessage, setDraftMessage] = useState("");
   const [operationKey, setOperationKey] = useState("");
   const [earlierSubmissionPending, setEarlierSubmissionPending] = useState(false);
+  const [restoredRequestBlocked, setRestoredRequestBlocked] = useState(false);
+  const requiresNewRequest = restoredRequestBlocked || serverState.status === "replayed"
+    || serverState.errorCode === "IDEMPOTENCY_CONFLICT";
   // Validace nového pokusu nemůže vyloučit přijetí dřívějšího požadavku.
   const submissionPending = earlierSubmissionPending || isSubmitting
     || shouldKeepBookingSubmissionPending(serverState.status !== "idle", serverState.status, serverState.errorCode);
@@ -216,6 +219,7 @@ export function BookingFlow({
         setCurrentCatalog(freshCatalog);
         setOperationKey(draft.operationKey);
         setEarlierSubmissionPending(draft.submissionPending);
+        setRestoredRequestBlocked(draft.requiresNewRequest === true);
         setFullName(draft.fullName);
         setEmail(draft.email);
         setPhone(draft.phone);
@@ -226,7 +230,7 @@ export function BookingFlow({
         setSelectedTimeOptionKey(availabilityVerified && service?.id === draft.serviceId ? draft.timeOptionKey : "");
         setCurrentStep(service ? 2 : 1);
         setIsServiceCatalogOpen(!service);
-        setDraftMessage(draft.submissionPending
+        setDraftMessage(draft.requiresNewRequest ? "" : draft.submissionPending
           ? "Výsledek předchozího odeslání se nepodařilo ověřit. Zkontrolujte potvrzovací e-mail a před odesláním jiného termínu ověřte, zda rezervace už nebyla přijata."
           : availabilityVerified
           ? "Rozpracované údaje jsme obnovili. Zkontrolujte prosím službu a termín; pokud už není dostupný, vyberte jiný. Poznámku je potřeba doplnit znovu."
@@ -649,12 +653,13 @@ export function BookingFlow({
     saveBookingDraft({
       operationKey,
       submissionPending,
+      requiresNewRequest,
       entryServiceSlug: initialSelectedServiceSlug ?? "",
       serviceId: selectedServiceId,
       timeOptionKey: selectedTimeOption?.key ?? "",
       fullName, email, phone,
     });
-  }, [isRestoringDraft, operationKey, submissionPending, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState]);
+  }, [isRestoringDraft, operationKey, submissionPending, requiresNewRequest, initialSelectedServiceSlug, selectedServiceId, selectedTimeOption?.key, fullName, email, phone, serverState]);
 
   const selectableTimeOptions = useMemo(
     () => availableTimeOptions.filter((option) => !option.isDisabled),
@@ -884,7 +889,6 @@ export function BookingFlow({
     && !isVoucherValidationPending
     && !hasBlockingVoucherError;
 
-  const requiresNewRequest = serverState.status === "replayed" || serverState.errorCode === "IDEMPOTENCY_CONFLICT";
   const submitDisabled = !canGoToStep4 || isRestoringDraft || isSubmitting || isRefreshingCatalog || requiresNewRequest;
 
   useEffect(() => {
@@ -1301,9 +1305,10 @@ export function BookingFlow({
           role="alert"
           className="scroll-mt-24 rounded-2xl border border-[var(--color-accent)]/30 bg-[var(--color-surface)] px-4 py-3 text-sm lg:col-span-2"
         >
-          <p>{serverState.formError}</p>
+          <p>{serverState.formError ?? "Předchozí požadavek už byl přijat. Zkontrolujte potvrzovací e-mail nebo kontaktujte studio."}</p>
           <button type="button" className="mt-3 font-semibold underline underline-offset-4" onClick={() => {
             setOperationKey(createIdempotencyKey());
+            setRestoredRequestBlocked(false);
             setEarlierSubmissionPending(false);
             setDismissedResponse(actionState);
             setDraftMessage("");
