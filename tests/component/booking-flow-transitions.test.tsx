@@ -406,7 +406,7 @@ test("indikátor kroku zachovává mobilní a desktopový popisek při změně v
 
 async function contactEvents(page: Page) {
   return page.evaluate(() => window.__bookingTest.events.filter(
-    (event) => event[0] === "booking" && ["Kontakt zobrazen", "Kontakt zahájen", "Kontakt vyplněn", "Kontaktní pole zahájeno"].includes(String(event[1])),
+    (event) => event[0] === "booking" && ["Kontaktní krok dosažen", "Vyplňování kontaktu zahájeno", "Kontaktní údaje platné", "Kontaktní pole zahájeno", "Kontakt zobrazen", "Kontakt zahájen", "Kontakt vyplněn"].includes(String(event[1])),
   ));
 }
 
@@ -423,7 +423,7 @@ test("výběr termínu, automatický fokus a opakovaný přechod do kontaktu nez
     await page.waitForFunction(() => document.activeElement?.id === "booking-contact-full-name");
 
     assert.deepEqual(await contactEvents(page), [
-      ["booking", "Kontakt zobrazen", "lash-lifting"],
+      ["booking", "Kontaktní krok dosažen", "lash-lifting"],
     ]);
     const meta = await page.evaluate(() => window.__bookingTest.events.filter(
       (event) => event[0] === "meta-custom" && event[1] === "BookingContactStarted",
@@ -446,8 +446,8 @@ test("Matomo odliší skutečný vstup, neplatný kontakt, jeho opravu a přím�
     await page.getByLabel("Poznámka k rezervaci").fill("Syntetický komentář");
 
     const started = [
-      ["booking", "Kontakt zobrazen", "lash-lifting"],
-      ["booking", "Kontakt zahájen", "lash-lifting"],
+      ["booking", "Kontaktní krok dosažen", "lash-lifting"],
+      ["booking", "Vyplňování kontaktu zahájeno", "lash-lifting"],
       ["booking", "Kontaktní pole zahájeno", "jméno"],
       ["booking", "Kontaktní pole zahájeno", "e-mail"],
       ["booking", "Kontaktní pole zahájeno", "telefon"],
@@ -458,7 +458,7 @@ test("Matomo odliší skutečný vstup, neplatný kontakt, jeho opravu a přím�
     await page.getByLabel("E-mail").fill("klientka@example.test");
     assert.deepEqual(await contactEvents(page), started);
     await page.getByLabel("Telefon").fill("");
-    await page.waitForFunction(() => window.__bookingTest.events.some((event) => event[1] === "Kontakt vyplněn"));
+    await page.waitForFunction(() => window.__bookingTest.events.some((event) => event[1] === "Kontaktní údaje platné"));
     await page.getByLabel("E-mail").fill("neplatny");
     await page.getByLabel("E-mail").fill("klientka@example.test");
     await slotButton(page, "2027-01-11", "13:00").click();
@@ -468,14 +468,53 @@ test("Matomo odliší skutečný vstup, neplatný kontakt, jeho opravu a přím�
     await page.waitForFunction(() => window.__bookingTest.submitCalls === 1);
     assert.deepEqual(await contactEvents(page), [
       ...started,
-      ["booking", "Kontakt vyplněn", "lash-lifting"],
+      ["booking", "Kontaktní údaje platné", "lash-lifting"],
     ]);
     const actions = await page.evaluate(() => window.__bookingTest.events.filter(
       (event) => event[0] === "booking",
     ).map((event) => event[1]));
-    assert.ok(actions.indexOf("Kontakt vyplněn") < actions.indexOf("Odeslána rezervace"));
+    assert.ok(actions.indexOf("Kontaktní údaje platné") < actions.indexOf("Odeslána rezervace"));
     assert.ok(!actions.includes("Souhrn otevřen tlačítkem"));
     await page.evaluate(() => window.__bookingTest.releaseSubmit?.());
+  } finally {
+    await page.close();
+  }
+});
+
+test("povinná a nepovinná kontaktní pole se měří odděleně i po dosažení platného kontaktu", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    await page.waitForFunction(() => document.activeElement?.id === "booking-contact-full-name");
+
+    await page.getByLabel("Jméno a příjmení").fill("Testovací Klientka");
+    await page.getByLabel("E-mail").fill("klientka@example.test");
+    await page.waitForFunction(() => window.__bookingTest.events.some((event) => event[1] === "Kontaktní údaje platné"));
+    const required = [
+      ["booking", "Kontaktní krok dosažen", "lash-lifting"],
+      ["booking", "Vyplňování kontaktu zahájeno", "lash-lifting"],
+      ["booking", "Kontaktní pole zahájeno", "jméno"],
+      ["booking", "Kontaktní pole zahájeno", "e-mail"],
+      ["booking", "Kontaktní údaje platné", "lash-lifting"],
+    ];
+    assert.deepEqual(await contactEvents(page), required);
+
+    await page.getByLabel("Telefon").focus();
+    await page.getByLabel("Poznámka k rezervaci").fill("   ");
+    assert.deepEqual(await contactEvents(page), required);
+
+    await page.getByLabel("Telefon").fill("777 123 456");
+    await page.getByLabel("Telefon").fill("");
+    await page.getByLabel("Telefon").fill("777 123 457");
+    await page.getByLabel("Poznámka k rezervaci").fill("Testovací komentář");
+    await page.getByLabel("Poznámka k rezervaci").fill("");
+    await page.getByLabel("Poznámka k rezervaci").fill("Druhý testovací komentář");
+
+    assert.deepEqual(await contactEvents(page), [
+      ...required,
+      ["booking", "Kontaktní pole zahájeno", "telefon"],
+      ["booking", "Kontaktní pole zahájeno", "komentář"],
+    ]);
   } finally {
     await page.close();
   }
@@ -625,10 +664,10 @@ test("draft obnoví kontakt a ověřený slot přes izolovaný refresh katalogu"
     assert.equal(refreshCalls, 1);
     assert.deepEqual(await contactEvents(page), []);
     await slotButton(page, "2027-01-11", "10:00").click();
-    await page.waitForFunction(() => window.__bookingTest.events.some((event) => event[1] === "Kontakt vyplněn"));
+    await page.waitForFunction(() => window.__bookingTest.events.some((event) => event[1] === "Kontaktní údaje platné"));
     assert.deepEqual(await contactEvents(page), [
-      ["booking", "Kontakt zobrazen", "lash-lifting"],
-      ["booking", "Kontakt vyplněn", "lash-lifting"],
+      ["booking", "Kontaktní krok dosažen", "lash-lifting"],
+      ["booking", "Kontaktní údaje platné", "lash-lifting"],
     ]);
   } finally {
     await page.close();

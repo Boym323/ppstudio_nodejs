@@ -944,14 +944,14 @@ export function BookingFlow({
       || contactDisplayedTrackedRef.current) return;
 
     contactDisplayedTrackedRef.current = true;
-    trackBookingEvent("Kontakt zobrazen", contactServiceLabel);
+    trackBookingEvent("Kontaktní krok dosažen", contactServiceLabel);
   }, [currentStep, canGoToStep3, isRestoringDraft, isRefreshingCatalog, contactServiceLabel]);
 
   const trackContactFilled = useCallback(() => {
     if (!hasValidContact || isRestoringDraft || contactFilledTrackedRef.current) return;
 
     contactFilledTrackedRef.current = true;
-    trackBookingEvent("Kontakt vyplněn", contactServiceLabel);
+    trackBookingEvent("Kontaktní údaje platné", contactServiceLabel);
   }, [hasValidContact, isRestoringDraft, contactServiceLabel]);
 
   useEffect(() => {
@@ -972,7 +972,7 @@ export function BookingFlow({
       trackBookingStarted();
       contactStartedTrackedRef.current = true;
       setHasContactInput(true);
-      trackBookingEvent("Kontakt zahájen", contactServiceLabel);
+      trackBookingEvent("Vyplňování kontaktu zahájeno", contactServiceLabel);
     }
 
     const fieldLabel = {
