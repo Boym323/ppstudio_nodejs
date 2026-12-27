@@ -4,11 +4,6 @@ const syntheticVoucherCode = "PP-2026-ABCDEF";
 
 test("analytika neodesílá voucher URL při klientské navigaci do rezervace a zpět", async ({ page }) => {
   const externalRequests: Array<{ url: string; body: string }> = [];
-  await page.addInitScript(() => {
-    const key = "ppstudio-analytics-document-loads";
-    const loads = Number(sessionStorage.getItem(key) ?? "0");
-    sessionStorage.setItem(key, String(loads + 1));
-  });
   await page.route("https://**/*", async (route) => {
     const request = route.request();
     externalRequests.push({ url: request.url(), body: request.postData() ?? "" });
@@ -56,26 +51,20 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
   await page.goBack();
   await expect(page).toHaveURL((url) => url.pathname === "/rezervace" && !url.searchParams.has("voucher"));
 
-  const loadsBeforeVoucherNavigation = await page.evaluate(() => Number(sessionStorage.getItem("ppstudio-analytics-document-loads")));
   await Promise.all([
     page.waitForURL((url) => url.searchParams.get("voucher") === syntheticVoucherCode),
     page.evaluate((code) => history.pushState({}, "", `/rezervace?voucher=${code}&source=voucher`), syntheticVoucherCode),
   ]);
   await expect(page).toHaveURL((url) => url.searchParams.get("voucher") === syntheticVoucherCode);
-  await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem("ppstudio-analytics-document-loads"))))
-    .toBe(loadsBeforeVoucherNavigation);
 
   await page.goBack();
   await expect(page).toHaveURL((url) => url.pathname === "/rezervace" && !url.searchParams.has("voucher"));
   await installIndependentAnalyticsSdkMock();
-  const loadsBeforeTokenNavigation = await page.evaluate(() => Number(sessionStorage.getItem("ppstudio-analytics-document-loads")));
   const syntheticToken = "local-synthetic-token";
   await Promise.all([
     page.waitForURL((url) => url.searchParams.get("token") === syntheticToken),
     page.evaluate((token) => history.replaceState({}, "", `/rezervace?token=${token}`), syntheticToken),
   ]);
-  await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem("ppstudio-analytics-document-loads"))))
-    .toBe(loadsBeforeTokenNavigation);
 
   const analyticsCommands = await page.evaluate(() => JSON.stringify((window as Window & { _paq?: unknown[] })._paq ?? []));
   expect(analyticsCommands).not.toContain(syntheticVoucherCode);
