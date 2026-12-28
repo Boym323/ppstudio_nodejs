@@ -101,6 +101,7 @@ export default async function VoucherVerificationPage({
 
           <div className="mt-8 rounded-[calc(var(--radius-panel)-0.25rem)] border border-black/8 bg-white/86 p-5 shadow-[var(--shadow-panel)] sm:p-6">
             <form action="/vouchery/overeni" className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              <input type="hidden" name="tracking_source" value="manual" />
               <label className="min-w-0 flex-1">
                 <span className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--color-muted)]">
                   Kód voucheru

@@ -151,7 +151,11 @@ test("Matomo posílá pouze statické údaje a jednou měří otevření a výsl
   setMatomoConfigured();
   const code = "PP-2026-ABCDEF";
   const url = new URL(`https://ppstudio.cz/vouchery/overeni?code=${code}&utm_source=${code}&urlref=${code}#${code}`);
-  setMockWindow({ location: url as unknown as Location, document: { referrer: url.href, title: code } as Document });
+  setMockWindow({
+    location: url as unknown as Location,
+    document: { referrer: url.href, title: code, cookie: "_pk_id.1.abc=0123456789abcdef.1700000000" } as Document,
+    sessionStorage: { getItem: () => null, setItem: () => undefined } as unknown as Storage,
+  });
   const requests: Request[] = [];
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     requests.push(new Request(input, init));
@@ -165,6 +169,7 @@ test("Matomo posílá pouze statické údaje a jednou měří otevření a výsl
   initializeVoucherTracking(url.pathname, url.searchParams, false);
   trackPublicVoucherResult(true);
   trackPublicVoucherResult(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(requests.length, 4);
   assert.equal(window._paq, undefined);
   for (const request of requests) {
@@ -177,23 +182,67 @@ test("Matomo posílá pouze statické údaje a jednou měří otevření a výsl
   const event = { ...base, ca: "1", e_c: "Voucher" };
   const bodies = await Promise.all(requests.map(async (request) => Object.fromEntries(await request.formData())));
   assert.deepEqual(bodies, [
-    { ...base, action_name: "Ověření dárkového poukazu" },
-    { ...event, e_a: "Otevření přes QR" },
-    { ...event, e_a: "Ověření zahájeno", e_n: "Veřejná stránka" },
-    { ...event, e_a: "Ověření úspěšné", e_n: "Veřejná stránka" },
+    { ...base, _id: "0123456789abcdef", action_name: "Ověření dárkového poukazu" },
+    { ...event, _id: "0123456789abcdef", e_a: "Otevření přes QR" },
+    { ...event, _id: "0123456789abcdef", e_a: "Ověření zahájeno", e_n: "Veřejná stránka" },
+    { ...event, _id: "0123456789abcdef", e_a: "Ověření úspěšné", e_n: "Veřejná stránka" },
   ]);
 });
 
-test("Prázdná stránka, neúspěšné ověření a předvyplněná rezervace mají odlišné události", (t) => {
+test("Ruční ověření stejného GET parametru code nevytvoří QR událost", async (t) => {
   setMatomoConfigured();
-  setMockWindow({ location: { origin: "https://ppstudio.cz" } as Location });
+  setMockWindow({
+    location: { origin: "https://ppstudio.cz" } as Location,
+    document: { cookie: "" } as Document,
+    sessionStorage: { getItem: () => null, setItem: () => undefined } as unknown as Storage,
+  });
+  const bodies: URLSearchParams[] = [];
+  t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
+    bodies.push(init.body as URLSearchParams);
+    return new Response();
+  });
+
+  initializeVoucherTracking("/vouchery/overeni", new URLSearchParams("code=TEST-VOUCHER&tracking_source=manual"), false);
+  trackPublicVoucherResult(false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.deepEqual(bodies.map((body) => body.get("e_a")), ["Ověření zahájeno", "Ověření neúspěšné"]);
+  assert.equal(bodies.every((body) => /^[a-f0-9]{16}$/.test(body.get("_id") ?? "")), true);
+  assert.ok(bodies.every((body) => !body.toString().includes("TEST-VOUCHER")));
+});
+
+test("Voucher Tracking API respektuje existující Matomo opt-out cookie", async (t) => {
+  setMatomoConfigured();
+  setMockWindow({
+    location: { origin: "https://ppstudio.cz" } as Location,
+    document: { cookie: "mtm_consent_removed=1" } as Document,
+  });
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    requests += 1;
+    return new Response();
+  });
+
+  initializeVoucherTracking("/vouchery/overeni", new URLSearchParams("code=TEST-VOUCHER"), false);
+  trackPublicVoucherResult(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(requests, 0);
+});
+
+test("Prázdná stránka, neúspěšné ověření a předvyplněná rezervace mají odlišné události", async (t) => {
+  setMatomoConfigured();
+  setMockWindow({
+    location: { origin: "https://ppstudio.cz" } as Location,
+    document: { cookie: "" } as Document,
+    sessionStorage: { getItem: () => null, setItem: () => undefined } as unknown as Storage,
+  });
   const bodies: URLSearchParams[] = [];
   t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
     bodies.push(init.body as URLSearchParams);
     return new Response();
   });
   initializeVoucherTracking("/vouchery/overeni", new URLSearchParams(), false);
-  assert.equal(bodies.length, 1);
   initializeVoucherTracking("/", new URLSearchParams(), false);
   claimMatomoPageview("/", true);
   initializeVoucherTracking("/vouchery/overeni", new URLSearchParams("code=TEST-VOUCHER"), false);
@@ -201,6 +250,8 @@ test("Prázdná stránka, neúspěšné ověření a předvyplněná rezervace m
   initializeVoucherTracking("/rezervace", new URLSearchParams("voucher=TEST-VOUCHER"), false);
   trackBookingVoucherVerification("Ověření zahájeno");
   trackBookingVoucherVerification("Ověření neúspěšné");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(bodies.length, 7);
   assert.deepEqual(bodies.map((body) => body.get("e_a")), [
     null, null, "Otevření přes QR", "Ověření zahájeno", "Ověření neúspěšné",
     "Ověření zahájeno", "Ověření neúspěšné",

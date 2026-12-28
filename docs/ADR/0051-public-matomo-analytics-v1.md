@@ -22,13 +22,15 @@ PP Studio potřebuje měřit návštěvnost veřejného webu, rezervační funne
 
 ## Ověření voucheru
 
-Na `/vouchery/overeni` zůstávají externí SDK vypnutá. Klient posílá přes Matomo Tracking API jeden pageview se statickou cestou bez query a fragmentu. Při přítomnosti parametru `code` přidá jednou událost `Voucher` / `Otevření přes QR`. Stejný parametr používá i ruční odeslání formuláře metodou GET.
+Na `/vouchery/overeni` zůstávají externí SDK vypnutá. Klient posílá přes Matomo Tracking API jeden pageview se statickou cestou bez query a fragmentu. Při přítomnosti parametru `code` přidá jednou událost `Voucher` / `Otevření přes QR`, pokud požadavek nepochází z ručního odeslání formuláře. Formulář přidává vlastní `tracking_source=manual`; ruční odeslání nepřidává nový pageview ani QR event. Vytištěné QR odkazy dál používají původní URL s `code` bez změny.
 
 Události `Ověření zahájeno`, `Ověření úspěšné` a `Ověření neúspěšné` mají kategorii `Voucher` a název `Veřejná stránka` nebo `Rezervační formulář`. Veřejná stránka vyhodnocuje výsledek serverové validace. Rezervace měří skutečné požadavky po prodlevě při psaní a zahazuje zastaralé odpovědi. Při předvyplnění přes `?voucher=` posílá události přes Tracking API se statickou cestou `/rezervace`. Běžný formulář používá frontu `_paq`.
 
-Přímé POST požadavky vynechávají referrer, cookies a identifikátory návštěvníka. Kód, stav voucheru ani důvod odmítnutí se do Matoma neposílají. Při vypnutém měření nebo admin session se požadavky neposílají.
+Pageview a události voucheru používají shodné Matomo `_id` a řadí se do jedné klientské fronty, takže souběžné requesty nezakládají samostatné návštěvy. ID se převezme z existujícího `_pk_id.<siteId>.*` cookie; pokud chybí, vznikne náhodné ID uložené pouze v `sessionStorage` aktuálního tabu. Cookie ani ID se Matomu nepředává jako cookie; Tracking API dostává pouze `_id`. Přímé POST požadavky vynechávají referrer a přihlašovací údaje. Existující `mtm_consent_removed` opt-out požadavky zastaví. Kód, stav voucheru ani důvod odmítnutí se do Matoma neposílají. Při vypnutém měření nebo admin session se požadavky neposílají.
 
-Cíl ID 2 „Otevření voucher QR“ zatím používá URL obsahující `/vouchery/overeni?code=`. Při nasazení je potřeba u stejného cíle změnit podmínku na událost `Voucher` / `Otevření přes QR`. Původní pravidlo statickou URL nezachytí.
+Serverové události správy rezervace zachovávají statickou URL, `ca=1`, timeout 350 ms a žádné opakování. Pokud požadavek nese existující Matomo visitor cookie, Tracking API obdrží její validní `_id`; při opt-out cookie se event neodešle. Bez dostupného visitor cookie zůstává akce bez identity a nevytváří záměrný nový klientský identifikátor.
+
+Cíl ID 2 „Otevření voucher QR“ zůstává založený na přesné shodě události `Voucher` / `Otevření přes QR`; jeho konfigurace se touto změnou nemění.
 
 ## Self-service storno a změna termínu (2026-12)
 

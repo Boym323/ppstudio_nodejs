@@ -35,6 +35,7 @@ declare global {
     __matomoLastPageviewPath?: string;
     __matomoVoucherPath?: "/vouchery/overeni" | "/rezervace";
     __matomoVoucherResultPending?: boolean;
+    __matomoVoucherVisitorId?: string;
   }
 }
 
@@ -311,15 +312,82 @@ export function trackMatomoEvent(
 
 type VoucherAction = "Ověření zahájeno" | "Ověření úspěšné" | "Ověření neúspěšné";
 
+let voucherTrackingQueue: Promise<void> = Promise.resolve();
+let fallbackVoucherVisitorId: string | undefined;
+
+function isMatomoVisitorId(value: string | null | undefined): value is string {
+  return Boolean(value && /^[a-f0-9]{16}$/i.test(value));
+}
+
+function isMatomoTrackingOptedOut() {
+  return (window.document.cookie ?? "").split(";").some((cookie) => cookie.trim().startsWith("mtm_consent_removed="));
+}
+
+function createMatomoVisitorId() {
+  const bytes = new Uint8Array(8);
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function getVoucherVisitorId() {
+  if (window.__matomoVoucherVisitorId) return window.__matomoVoucherVisitorId;
+
+  const siteId = process.env.NEXT_PUBLIC_MATOMO_SITE_ID ?? "";
+  const cookiePrefix = `_pk_id.${siteId}.`;
+  const visitorCookie = (window.document.cookie ?? "").split(";").map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith(cookiePrefix));
+  const cookieValue = visitorCookie?.slice(visitorCookie.indexOf("=") + 1);
+  let existingVisitorId: string | undefined;
+  try {
+    existingVisitorId = cookieValue ? decodeURIComponent(cookieValue).split(".", 1)[0] : undefined;
+  } catch {
+    existingVisitorId = undefined;
+  }
+  if (isMatomoVisitorId(existingVisitorId)) {
+    window.__matomoVoucherVisitorId = existingVisitorId;
+    return existingVisitorId;
+  }
+
+  const storageKey = `ppstudio-matomo-visitor-${siteId}`;
+  try {
+    const storedVisitorId = window.sessionStorage.getItem(storageKey);
+    if (isMatomoVisitorId(storedVisitorId)) {
+      window.__matomoVoucherVisitorId = storedVisitorId;
+      return storedVisitorId;
+    }
+  } catch {
+    if (isMatomoVisitorId(fallbackVoucherVisitorId)) {
+      window.__matomoVoucherVisitorId = fallbackVoucherVisitorId;
+      return fallbackVoucherVisitorId;
+    }
+  }
+
+  const visitorId = createMatomoVisitorId();
+  window.__matomoVoucherVisitorId = visitorId;
+  fallbackVoucherVisitorId = visitorId;
+  try {
+    window.sessionStorage.setItem(storageKey, visitorId);
+  } catch {
+    // The in-memory ID still groups requests made during this document lifetime.
+  }
+  return visitorId;
+}
+
 // Citlivý dokument nesmí načíst SDK. Tracking API dostane pouze pevné hodnoty,
-// bez přístupu k URL dokumentu, jeho titulku, cookies nebo referreru.
+// bez přístupu k URL dokumentu, jeho titulku ani referreru. Visitor ID se
+// převezme jen z existujícího Matomo cookie, případně z tab-session storage.
 function sendVoucherTracking(action?: VoucherAction | "Otevření přes QR") {
   const path = window.__matomoVoucherPath;
-  if (!path || !isMatomoConfigured()) return;
+  if (!path || !isMatomoConfigured() || isMatomoTrackingOptedOut()) return;
 
   const body = new URLSearchParams({
     idsite: process.env.NEXT_PUBLIC_MATOMO_SITE_ID ?? "",
     rec: "1",
+    _id: getVoucherVisitorId(),
     url: window.location.origin + path,
   });
   if (action) {
@@ -333,15 +401,20 @@ function sendVoucherTracking(action?: VoucherAction | "Otevření přes QR") {
     body.set("action_name", "Ověření dárkového poukazu");
   }
 
-  void fetch(normalizeMatomoUrl(process.env.NEXT_PUBLIC_MATOMO_URL ?? "") + "matomo.php", {
-    method: "POST",
-    body,
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-    keepalive: true,
-    mode: "no-cors",
-  }).catch(() => {
-    // Výpadek analytiky nesmí ovlivnit ověření ani vyvolat opakované odeslání.
+  const endpoint = normalizeMatomoUrl(process.env.NEXT_PUBLIC_MATOMO_URL ?? "") + "matomo.php";
+  voucherTrackingQueue = voucherTrackingQueue.then(async () => {
+    try {
+      await fetch(endpoint, {
+        method: "POST",
+        body,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        keepalive: true,
+        mode: "no-cors",
+      });
+    } catch {
+      // Výpadek analytiky nesmí ovlivnit ověření ani vyvolat opakované odeslání.
+    }
   });
 }
 
@@ -357,9 +430,14 @@ export function initializeVoucherTracking(pathname: string, searchParams: URLSea
   if (path !== "/vouchery/overeni") return;
 
   window.__matomoVoucherPath = path;
-  if (!claimMatomoPageview(path, true)) return;
-  sendVoucherTracking();
-  if (searchParams.has("code")) sendVoucherTracking("Otevření přes QR");
+  const manualSubmission = searchParams.get("tracking_source") === "manual";
+  if (!manualSubmission) {
+    if (!claimMatomoPageview(path, true)) return;
+    sendVoucherTracking();
+  }
+  if (searchParams.has("code") && !manualSubmission) {
+    sendVoucherTracking("Otevření přes QR");
+  }
   window.__matomoVoucherResultPending = Boolean(searchParams.get("code")?.trim());
   if (window.__matomoVoucherResultPending) sendVoucherTracking("Ověření zahájeno");
 }

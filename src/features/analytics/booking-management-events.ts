@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cookies } from "next/headers";
 import { logSafeServerError } from "@/lib/logging/server-error";
 
 export type BookingManagementEvent = {
@@ -63,7 +64,11 @@ export function formatBookingManagementEventName(startsAt: Date) {
   return `${value("day")}.${value("month")}.${value("year")} ${value("hour")}:${value("minute")}`;
 }
 
-export function buildBookingManagementTrackingBody(event: BookingManagementEvent, siteId: string) {
+export function buildBookingManagementTrackingBody(
+  event: BookingManagementEvent,
+  siteId: string,
+  visitorId?: string,
+) {
   const body = new URLSearchParams({
     idsite: siteId,
     rec: "1",
@@ -73,8 +78,27 @@ export function buildBookingManagementTrackingBody(event: BookingManagementEvent
     e_n: event.name,
     url: STATIC_ACTION_URL,
   });
+  if (visitorId && /^[a-f0-9]{16}$/i.test(visitorId)) body.set("_id", visitorId);
 
   return body.toString();
+}
+
+async function getRequestVisitorIdentity(siteId: string) {
+  try {
+    const cookieStore = await cookies();
+    if (cookieStore.has("mtm_consent_removed")) return { optedOut: true as const };
+
+    const prefix = `_pk_id.${siteId}.`;
+    const visitorCookie = cookieStore.getAll().find((cookie) => cookie.name.startsWith(prefix));
+    const visitorId = visitorCookie?.value.split(".", 1)[0];
+    return {
+      optedOut: false as const,
+      ...(visitorId && /^[a-f0-9]{16}$/i.test(visitorId) ? { visitorId } : {}),
+    };
+  } catch {
+    // Server tracking may run outside a request context; keep the existing stateless behavior.
+    return { optedOut: false as const };
+  }
 }
 
 export async function sendBookingManagementEvent(
@@ -84,6 +108,7 @@ export async function sendBookingManagementEvent(
     matomoUrl?: string;
     siteId?: string;
     fetchImpl?: typeof fetch;
+    visitorId?: string;
   } = {},
 ) {
   const enabled = options.enabled ?? process.env.NEXT_PUBLIC_MATOMO_ENABLED === "true";
@@ -94,6 +119,11 @@ export async function sendBookingManagementEvent(
   if (process.env.NODE_ENV === "test" && !options.fetchImpl) return;
   if (!enabled || !matomoUrl || !siteId || !isSafeBookingEventName(event)) return;
 
+  const requestIdentity = options.visitorId === undefined && process.env.NODE_ENV !== "test"
+    ? await getRequestVisitorIdentity(siteId)
+    : { optedOut: false as const, ...(options.visitorId === undefined ? {} : { visitorId: options.visitorId }) };
+  if (requestIdentity.optedOut) return;
+
   const endpoint = `${matomoUrl.replace(/\/+$/, "")}/matomo.php`;
   const signal = AbortSignal.timeout(MATOMO_TIMEOUT_MS);
 
@@ -101,7 +131,7 @@ export async function sendBookingManagementEvent(
     const response = await fetchImpl(endpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
-      body: buildBookingManagementTrackingBody(event, siteId),
+      body: buildBookingManagementTrackingBody(event, siteId, requestIdentity.visitorId),
       signal,
       cache: "no-store",
     });

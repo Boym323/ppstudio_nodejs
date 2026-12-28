@@ -19,6 +19,10 @@ Formát je inspirovaný Keep a Changelog.
 
 - V administraci jsou oba krátké popisy služby vedle sebe. Formuláře služeb a kategorií vysvětlují, jaký text ceník převezme při prázdném poli. Pokud má služba hlavní popis, administrace už neupozorňuje na chybějící vlastní popis do ceníku.
 
+### Opraveno
+
+- Matomo řadí pageview a události ověřování voucheru do jedné návštěvy se stejnou identitou; opakované ruční ověření nepřidává pageview ani QR konverzi. Serverové události správy rezervace znovu používají dostupnou Matomo identitu a respektují opt-out.
+
 ## [3.52.0] - 2026-12-27
 
 ### Přidáno

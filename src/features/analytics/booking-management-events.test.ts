@@ -30,6 +30,20 @@ test("Tracking API payload obsahuje jen statickou URL a bezpečné event pole", 
   assert.equal(body.has("token_auth"), false);
 });
 
+test("Tracking API znovu použije pouze validní Matomo visitor ID", () => {
+  const event = {
+    category: "Rezervace" as const,
+    action: "Storno dokončeno" as const,
+    name: "22.12.2026 10:30",
+  };
+  const withVisitor = new URLSearchParams(buildBookingManagementTrackingBody(event, "999", "0123456789abcdef"));
+  const invalidVisitor = new URLSearchParams(buildBookingManagementTrackingBody(event, "999", "private-token"));
+
+  assert.equal(withVisitor.get("_id"), "0123456789abcdef");
+  assert.equal(invalidVisitor.has("_id"), false);
+  assert.equal(withVisitor.get("url"), "https://ppstudio.cz/_analytics/booking-management");
+});
+
 test("odeslání používá POST a nepropaguje chybu Matomo do operace", async () => {
   let request: { url: string; init?: RequestInit } | undefined;
   await sendBookingManagementEvent({
@@ -161,6 +175,7 @@ test("všechny existující události správy se odešlou právě jednou se zach
   for (const event of events) {
     await sendBookingManagementEvent(event, {
       enabled: true, matomoUrl: "https://matomo.example.test", siteId: "999",
+      visitorId: "0123456789abcdef",
       fetchImpl: async (_url, init) => { bodies.push(new URLSearchParams(String(init?.body))); return new Response(null, { status: 204 }); },
     });
   }
@@ -169,6 +184,7 @@ test("všechny existující události správy se odešlou právě jednou se zach
     assert.equal(bodies[index].get("e_c"), events[index].category);
     assert.equal(bodies[index].get("e_a"), events[index].action);
     assert.equal(bodies[index].get("e_n"), events[index].name);
+    assert.equal(bodies[index].get("_id"), "0123456789abcdef");
   }
 });
 

@@ -1675,16 +1675,20 @@ test.describe("rezervační toky", () => {
 
     await expect.poll(() => requests.length).toBe(4);
     expect(externalMatomoRequests).toEqual(Array(4).fill("/matomo.php"));
+    const visitorId = new URLSearchParams(requests[0]?.body ?? "").get("_id");
+    expect(visitorId).toMatch(/^[a-f0-9]{16}$/i);
     expect(requests.map(({ body }) => Object.fromEntries(new URLSearchParams(body).entries()))).toEqual([
       {
         idsite: "1",
         rec: "1",
+        _id: visitorId,
         url: `${new URL(page.url()).origin}/vouchery/overeni`,
         action_name: "Ověření dárkového poukazu",
       },
       {
         idsite: "1",
         rec: "1",
+        _id: visitorId,
         url: `${new URL(page.url()).origin}/vouchery/overeni`,
         ca: "1",
         e_c: "Voucher",
@@ -1693,6 +1697,7 @@ test.describe("rezervační toky", () => {
       {
         idsite: "1",
         rec: "1",
+        _id: visitorId,
         url: `${new URL(page.url()).origin}/vouchery/overeni`,
         ca: "1",
         e_c: "Voucher",
@@ -1702,6 +1707,7 @@ test.describe("rezervační toky", () => {
       {
         idsite: "1",
         rec: "1",
+        _id: visitorId,
         url: `${new URL(page.url()).origin}/vouchery/overeni`,
         ca: "1",
         e_c: "Voucher",
@@ -1712,12 +1718,42 @@ test.describe("rezervační toky", () => {
     expect(JSON.stringify(requests)).not.toContain(fixture.voucherCode);
     expect(JSON.stringify(requests)).not.toContain("secret.example.test");
     expect(JSON.stringify(requests)).not.toContain("E2E tajná poznámka");
+
+    const firstVisitHits = requests.map((request) => new URLSearchParams(request.body));
+    const firstVisitIds = firstVisitHits.map((params) => params.get("_id"));
+    expect(firstVisitIds.every((id) => /^[a-f0-9]{16}$/i.test(id ?? ""))).toBe(true);
+    expect(new Set(firstVisitIds).size).toBe(1);
+    const simulatedMatomoVisits = new Map<string, URLSearchParams[]>();
+    for (const params of firstVisitHits) {
+      const visitKey = `${params.get("idsite")}:${params.get("_id")}`;
+      simulatedMatomoVisits.set(visitKey, [...(simulatedMatomoVisits.get(visitKey) ?? []), params]);
+    }
+    expect(simulatedMatomoVisits.size).toBe(1);
+    expect([...simulatedMatomoVisits.values()][0]?.map((params) => params.get("e_a") ?? "pageview")).toEqual([
+      "pageview",
+      "Otevření přes QR",
+      "Ověření zahájeno",
+      "Ověření úspěšné",
+    ]);
+    expect(firstVisitHits.map((params) => params.get("e_a") ?? "pageview")).toEqual([
+      "pageview",
+      "Otevření přes QR",
+      "Ověření zahájeno",
+      "Ověření úspěšné",
+    ]);
+
+    await page.getByRole("button", { name: "Ověřit", exact: true }).click();
+    await expect.poll(() => requests.length).toBe(6);
+    const allHits = requests.map((request) => new URLSearchParams(request.body));
+    expect(allHits.filter((params) => params.get("e_a") === "Otevření přes QR")).toHaveLength(1);
+    expect(new Set(allHits.map((params) => params.get("_id")).filter(Boolean)).size).toBe(1);
+    expect(JSON.stringify(requests)).not.toContain(fixture.voucherCode);
     await page.getByRole("main").getByRole("link", { name: "Rezervovat termín", exact: true })
       .evaluate((link: HTMLAnchorElement) => window.location.assign(link.href));
     await expect(page).toHaveURL(/\/rezervace\?voucher=/);
     expect(await page.evaluate(() => document.referrer)).toBe("");
-    expect(requests).toHaveLength(4);
-    expect(externalMatomoRequests).toHaveLength(4);
+    expect(requests).toHaveLength(6);
+    expect(externalMatomoRequests).toHaveLength(6);
   });
 
   test("klient zruší rezervaci přes token bez klientského pageview ani úniku tokenu do Matomo", async ({ page }) => {
