@@ -1,6 +1,6 @@
 {
   "name": "ppstudio",
-  "version": "3.52.0",
+  "version": "3.53.0",
   "private": true,
   "engines": {
     "node": "^24.0.0",
@@ -82,7 +82,7 @@
     "clsx": "^2.1.1",
     "jose": "^6.2.19",
     "jsqr": "^1.4.0",
-    "next": "16.5.2",
+    "next": "16.5.3",
     "nodemailer": "^11.1.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
@@ -163,7 +163,7 @@
       "minimatch": "11.0.10"
     },
     "postcss": "8.5.23",
-    "next": "16.5.2",
+    "next": "16.5.3",
     "find-my-way": "9.7.0",
     "sharp": "$sharp",
     "deepmerge-ts": "8.0.1",

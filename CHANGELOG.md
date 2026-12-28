@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.53.0] - 2026-12-28
+
 ### Zabezpečení
 
 - Odstraněna bezpečnostní výjimka pro `domutils`: řetězec React Email používá opravené `domutils` 4.1.2 a audit znovu blokuje všechny nálezy High a Critical.
@@ -18,6 +20,7 @@ Formát je inspirovaný Keep a Changelog.
 ### Změněno
 
 - V administraci jsou oba krátké popisy služby vedle sebe. Formuláře služeb a kategorií vysvětlují, jaký text ceník převezme při prázdném poli. Pokud má služba hlavní popis, administrace už neupozorňuje na chybějící vlastní popis do ceníku.
+- Aplikace používá Next.js 16.5.3 s backportovanými opravami.
 
 ### Opraveno
 
