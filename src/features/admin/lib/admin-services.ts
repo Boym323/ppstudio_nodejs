@@ -162,7 +162,7 @@ function describeServiceWarnings(service: {
     warnings.push("Veřejné službě chybí srozumitelný úvod pro web i rezervaci.");
   }
 
-  if (service.isPubliclyBookable && !service.pricingShortDescription) {
+  if (service.isPubliclyBookable && !service.pricingShortDescription?.trim() && !service.publicIntro?.trim()) {
     warnings.push("Veřejné službě chybí krátký popis do ceníku.");
   }
 

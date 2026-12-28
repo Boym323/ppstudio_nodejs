@@ -208,8 +208,11 @@ export function CategoryDetailPanel(props: Props) {
                     maxLength={240}
                     defaultValue={props.mode === "create" ? "" : props.category.pricingDescription ?? ""}
                     className={cn(fieldClassName, "min-h-[96px] resize-y leading-6")}
-                    placeholder="Krátké vysvětlení, které se ukáže v hlavičce sekce na /cenik."
+                    placeholder="Jedna věta pod názvem kategorie v ceníku."
                   />
+                  <p className="mt-2 text-xs leading-5 text-white/60">
+                    Když pole necháte prázdné, v ceníku se zobrazí krátký popis kategorie ze základních údajů.
+                  </p>
                 </Field>
 
                 <div className="grid gap-4 sm:grid-cols-3">

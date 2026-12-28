@@ -178,7 +178,7 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
     );
   const missingDetailItems = props.mode === "edit"
     ? [
-        !props.service.publicIntro?.trim() && "Veřejný úvod",
+        !props.service.publicIntro?.trim() && "Krátký popis (web + rezervace)",
         !props.service.description?.trim() && "Detailní popis",
         props.service.idealFor.length === 0 && "Pro koho je služba vhodná",
         props.service.includes.length === 0 && "Co služba zahrnuje",
@@ -186,7 +186,9 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
         props.service.goodToKnow.length === 0 && "Dobré vědět",
         !props.service.seoTitle?.trim() && "SEO title",
         !props.service.seoDescription?.trim() && "SEO popis",
-        !props.service.pricingShortDescription?.trim() && "Krátký popis do ceníku",
+        !props.service.pricingShortDescription?.trim() &&
+          !props.service.publicIntro?.trim() &&
+          "Popis do ceníku",
       ].filter((item): item is string => Boolean(item))
     : [];
   const showUnifiedTimeline = props.mode === "edit" && props.service._count.changeLogs > props.service._count.priceChangeLogs;
@@ -505,20 +507,40 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
               className="mt-2 w-full rounded-[1.1rem] border border-white/10 bg-black/20 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/32 focus:border-[var(--color-accent)]/60"
             />
           </Field>
-          <Field
-            label="Krátký popis (web + rezervace)"
-            error={serverState.fieldErrors?.publicIntro}
-            help="Zobrazí se v nabídce i při výběru termínu. Pro online rezervovatelnou službu je povinný."
-          >
-            <textarea
-              name="publicIntro"
-              rows={3}
-              maxLength={400}
-              defaultValue={props.mode === "create" ? props.initialValues.publicIntro : props.service.publicIntro ?? ""}
-              placeholder="Hlavní krátký text služby. Ukáže se v seznamu služeb i při výběru služby v rezervaci."
-              className="mt-2 w-full rounded-[1.1rem] border border-white/10 bg-black/20 px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/32 focus:border-[var(--color-accent)]/60"
-            />
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Krátký popis (web + rezervace)"
+              error={serverState.fieldErrors?.publicIntro}
+              help="Zobrazí se v nabídce a při výběru služby v rezervaci. Pro online rezervaci je povinný (alespoň 12 znaků)."
+            >
+              <textarea
+                name="publicIntro"
+                rows={3}
+                maxLength={400}
+                defaultValue={props.mode === "create" ? props.initialValues.publicIntro : props.service.publicIntro ?? ""}
+                placeholder="Pro koho se služba hodí a co klientka může očekávat."
+                className="mt-2 w-full rounded-[1.1rem] border border-white/10 bg-black/20 px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/32 focus:border-[var(--color-accent)]/60"
+              />
+            </Field>
+            <Field
+              label="Vlastní popis do ceníku (volitelné)"
+              error={serverState.fieldErrors?.pricingShortDescription}
+              help="Když pole necháte prázdné, v ceníku se zobrazí krátký popis pro web a rezervaci."
+            >
+              <textarea
+                name="pricingShortDescription"
+                rows={3}
+                maxLength={240}
+                defaultValue={
+                  props.mode === "create"
+                    ? props.initialValues.pricingShortDescription
+                    : props.service.pricingShortDescription ?? ""
+                }
+                placeholder="Co je v ceně nebo čím se služba liší od ostatních."
+                className="mt-2 w-full rounded-[1.1rem] border border-white/10 bg-black/20 px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/32 focus:border-[var(--color-accent)]/60"
+              />
+            </Field>
+          </div>
 
           <Field
             label="Podrobný popis služby"
@@ -608,22 +630,7 @@ export function AdminServiceForm(props: EditServiceFormProps | CreateServiceForm
         collapsible
       >
         <h5 className="text-sm font-medium text-white">Ceník</h5>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Krátký popis do ceníku" error={serverState.fieldErrors?.pricingShortDescription}>
-            <textarea
-              name="pricingShortDescription"
-              rows={3}
-              maxLength={240}
-              defaultValue={
-                props.mode === "create"
-                  ? props.initialValues.pricingShortDescription
-                  : props.service.pricingShortDescription ?? ""
-              }
-              placeholder="Jedna věta pro řádek nebo kartu v ceníku."
-              className="mt-2 w-full rounded-[1.1rem] border border-white/10 bg-black/20 px-4 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-white/32 focus:border-[var(--color-accent)]/60"
-            />
-          </Field>
-
+        <div className="mt-3">
           <Field label="Štítek do ceníku" error={serverState.fieldErrors?.pricingBadge}>
             <input
               type="text"

@@ -35,7 +35,7 @@ export function normalizeServiceSeoTitle(value: string) {
 export function getPublicBookingIntroError(publicIntro: string | null | undefined) {
   return publicIntro?.trim() && publicIntro.trim().length >= 12
     ? null
-    : "Veřejně rezervovatelná služba potřebuje srozumitelný veřejný úvod (alespoň 12 znaků).";
+    : "Veřejně rezervovatelná služba musí mít v poli „Krátký popis (web + rezervace)“ alespoň 12 znaků.";
 }
 
 const serviceSeoTitleSchema = z
@@ -112,7 +112,7 @@ export const updateServiceSchema = z.object({
   pricingShortDescription: z
     .string()
     .trim()
-    .max(240, "Krátký popis do ceníku je příliš dlouhý.")
+    .max(240, "Vlastní popis do ceníku může mít nejvýše 240 znaků.")
     .optional()
     .or(z.literal("")),
   pricingBadge: z.string().trim().max(40, "Štítek do ceníku je příliš dlouhý.").optional().or(z.literal("")),
@@ -186,7 +186,7 @@ export const createServiceSchema = z.object({
   pricingShortDescription: z
     .string()
     .trim()
-    .max(240, "Krátký popis do ceníku je příliš dlouhý.")
+    .max(240, "Vlastní popis do ceníku může mít nejvýše 240 znaků.")
     .optional()
     .or(z.literal("")),
   pricingBadge: z.string().trim().max(40, "Štítek do ceníku je příliš dlouhý.").optional().or(z.literal("")),
@@ -217,7 +217,7 @@ export const createServiceSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["publicIntro"],
-      message: "Veřejně rezervovatelná služba potřebuje srozumitelný veřejný úvod (alespoň 12 znaků).",
+      message: "Veřejně rezervovatelná služba musí mít v poli „Krátký popis (web + rezervace)“ alespoň 12 znaků.",
     });
   }
 
