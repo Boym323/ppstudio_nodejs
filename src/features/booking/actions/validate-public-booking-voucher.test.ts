@@ -7,7 +7,7 @@ process.env.NEXT_PUBLIC_APP_URL ??= "https://example.com";
 process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
 test("veřejné ověření voucheru nečte voucher bez důvěryhodné klientské IP", async () => {
-  const auditOutcomes: string[] = [];
+  const attempts: Array<{ auditOutcome: string; code: string }> = [];
   mock.module("next/headers", { namedExports: { headers: async () => new Headers() } });
   mock.module("@/features/vouchers/lib/voucher-validation", {
     namedExports: { validateVoucherForBookingInput: async () => { throw new Error("voucher lookup must not run"); } },
@@ -18,7 +18,7 @@ test("veřejné ověření voucheru nečte voucher bez důvěryhodné klientské
       consumeVoucherPublicVerificationRateLimit: async () => ({ allowed: false, attempts: 0, failure: "fingerprint-unavailable" }),
       releaseVoucherPublicVerificationReservation: async () => {},
       publicVoucherVerificationSources: { publicBooking: "PUBLIC_BOOKING" },
-      writeVoucherPublicVerificationAttemptLog: async ({ auditOutcome }: { auditOutcome: string }) => { auditOutcomes.push(auditOutcome); },
+      writeVoucherPublicVerificationAttemptLog: async ({ auditOutcome, code }: { auditOutcome: string; code: string }) => { attempts.push({ auditOutcome, code }); },
     },
   });
   mock.module("@/features/booking/lib/public-booking-voucher-presentation", {
@@ -28,5 +28,5 @@ test("veřejné ověření voucheru nečte voucher bez důvěryhodné klientské
 
   const result = await validatePublicBookingVoucherAction({ code: "SYNTHETICCODE", serviceId: "synthetic-service" });
   assert.deepEqual(result, { ok: false, reason: "RATE_LIMIT_UNAVAILABLE" });
-  assert.deepEqual(auditOutcomes, ["FINGERPRINT_UNAVAILABLE"]);
+  assert.deepEqual(attempts, [{ auditOutcome: "FINGERPRINT_UNAVAILABLE", code: "SYNTHETICCODE" }]);
 });

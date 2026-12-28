@@ -118,7 +118,12 @@ export function getBookingSubmissionPresentation(entry: {
   }
   if (failureCode?.startsWith(publicVoucherSubmissionPrefix)) {
     const needsAttention = isCriticalBookingSubmission(failureCode);
-    return { title: "Veřejné ověření voucheru", severity: needsAttention ? "error" as const : "info" as const, entityFallback: "Voucher", needsAttention };
+    const title = failureCode.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_PAGE_`)
+      ? "Ověření voucheru · Veřejná stránka"
+      : failureCode.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_BOOKING_`)
+        ? "Ověření voucheru · Rezervační formulář"
+        : "Veřejné ověření voucheru";
+    return { title, severity: needsAttention ? "error" as const : "info" as const, entityFallback: null, needsAttention };
   }
 
   const expectedFailure = expectedBookingFailureCodes.some((code) => code === failureCode);
@@ -327,6 +332,10 @@ export function buildBookingSubmissionWhere(query: string, dateWhere?: Prisma.Da
   return { ...(dateWhere ? { createdAt: dateWhere } : {}), ...(query ? { OR: [
     ...(outcome ? [{ outcome: { equals: outcome } }] : []),
     { failureCode: containsQuery(query) }, { failureReason: containsQuery(query) },
+    {
+      failureCode: { startsWith: publicVoucherSubmissionPrefix },
+      metadata: { path: ["voucherCode"], string_contains: query, mode: "insensitive" },
+    },
     { emailAddress: containsQuery(query) },
     { booking: { is: { OR: [{ id: containsQuery(query) }, { clientNameSnapshot: containsQuery(query) }, { serviceNameSnapshot: containsQuery(query) }] } } },
     { client: { is: { fullName: containsQuery(query) } } },

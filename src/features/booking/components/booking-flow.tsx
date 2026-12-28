@@ -552,13 +552,12 @@ export function BookingFlow({
   }, [selectedServiceId, voucherCode]);
 
   useEffect(() => {
-    const code = voucherCode.trim();
     const serviceChanged = lastVoucherValidationServiceIdRef.current !== selectedServiceId;
     lastVoucherValidationServiceIdRef.current = selectedServiceId;
     const requestId = voucherValidationRequestRef.current + 1;
     voucherValidationRequestRef.current = requestId;
 
-    if (!code || !selectedServiceId) {
+    if (!voucherCode.trim() || !selectedServiceId) {
       const timeoutId = window.setTimeout(() => {
         if (voucherValidationRequestRef.current === requestId) {
           setAppliedVoucherCode("");
@@ -571,7 +570,7 @@ export function BookingFlow({
     const validate = () => {
       setAppliedVoucherCode("");
       setVoucherApplication({ status: "checking" });
-      void validatePublicBookingVoucherAction({ code, serviceId: selectedServiceId })
+      void validatePublicBookingVoucherAction({ code: voucherCode, serviceId: selectedServiceId })
         .then((result) => {
           if (voucherValidationRequestRef.current !== requestId) return;
 

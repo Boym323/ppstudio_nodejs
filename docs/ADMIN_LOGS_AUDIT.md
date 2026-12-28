@@ -35,8 +35,10 @@ Skutečné prefixy `BookingSubmissionLog` jsou:
 - `ADMIN_LOGIN_*`: `SUCCESS`, `INVALID_PAYLOAD`, `INVALID_CREDENTIALS`, `RATE_LIMITED`;
 - `ADMIN_INVITE_ACTIVATION_*`: `SUCCESS`, `INVALID`, `ALREADY_USED`, `EXPIRED`, `USER_INACTIVE`, `RATE_LIMITED`;
 - `ADMIN_RECOVERY_OWNER_RESTORED`;
-- `PUBLIC_VOUCHER_VERIFY_{PUBLIC_PAGE|PUBLIC_BOOKING}_{SUCCESS|NOT_FOUND_OR_INVALID|RATE_LIMITED|UNKNOWN_ERROR}`;
+- `PUBLIC_VOUCHER_VERIFY_{PUBLIC_PAGE|PUBLIC_BOOKING}_{SUCCESS|NOT_FOUND_OR_INVALID|RATE_LIMITED|FINGERPRINT_UNAVAILABLE|UNKNOWN_ERROR}`;
 - bez prefixu: veřejný booking (`SUCCESS` bez failure code, `RATE_LIMITED`, `VALIDATION_ERROR`, doménové `SERVICE_UNAVAILABLE`, `SLOT_*`, `VOUCHER_INVALID`, `BOOKING_CONFLICT`, `TEMPORARY_FAILURE`, `SCHEMA_MISMATCH`, `UNEXPECTED_ERROR`).
+
+V pohledu **Systém** může OWNER vyhledat veřejná ověření podle části zadaného kódu bez ohledu na velikost písmen. `BookingSubmissionLog.metadata.voucherCode` uchovává až 64 znaků před normalizací na serveru. Řídicí a formátovací znaky se nahradí znakem �. U nalezeného voucheru se uloží `voucherId` a `voucherStatus` platný v okamžiku ověření. U předtištěného kusu bez voucheru se zaznamená `stockItemId` a `stockItemStatus`. Důvod odmítnutí zůstává v `validationReason` podle příslušné validace. Starší záznamy bez kódu se zobrazují bez těchto údajů.
 
 ## Co je vyřešeno dobře
 

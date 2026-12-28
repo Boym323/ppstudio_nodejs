@@ -3,7 +3,7 @@ import { BookingSubmissionOutcome, Prisma } from "@/generated/prisma/client";
 import { getTrustedClientIp, shouldRequireTrustedClientIp } from "@/lib/http/trusted-client-ip";
 import { prisma } from "@/lib/prisma";
 import { consumeAtomicRateLimit, releaseAtomicRateLimitReservation } from "@/lib/security/atomic-rate-limit";
-import type { VoucherValidationReasonCode } from "./voucher-validation";
+import type { VoucherValidationReasonCode, VoucherVerificationAudit } from "./voucher-validation";
 
 const VOUCHER_VERIFICATION_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 const VOUCHER_VERIFICATION_MAX_ATTEMPTS_PER_IP = 10;
@@ -130,6 +130,8 @@ export const releaseVoucherPublicVerificationReservation = releaseAtomicRateLimi
 export async function writeVoucherPublicVerificationAttemptLog({
   auditOutcome,
   source,
+  code,
+  audit,
   ipAddress,
   userAgent,
   metadata,
@@ -137,26 +139,29 @@ export async function writeVoucherPublicVerificationAttemptLog({
 }: {
   auditOutcome: PublicVoucherVerificationAuditOutcome;
   source: PublicVoucherVerificationSource;
+  code: string;
+  audit?: VoucherVerificationAudit;
   ipAddress?: string;
   userAgent?: string;
-  metadata?: Prisma.InputJsonValue;
+  metadata?: Prisma.InputJsonObject;
   validationReason?: VoucherValidationReasonCode;
 }) {
   const mapping = outcomeToLogMapping[auditOutcome];
+  const voucherCode = typeof code === "string"
+    ? Array.from(code.slice(0, 128).toWellFormed()).slice(0, 64).join("")
+      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "\uFFFD")
+    : "";
+  const reason = auditOutcome === "NOT_FOUND_OR_INVALID" ? validationReason : undefined;
 
   try {
     await prisma.bookingSubmissionLog.create({
       data: {
         outcome: mapping.outcome,
         failureCode: getVoucherPublicVerificationFailureCode(source, auditOutcome),
-        failureReason: auditOutcome === "NOT_FOUND_OR_INVALID" && validationReason
-          ? validationReasonDescriptions[validationReason]
-          : mapping.failureReason,
+        failureReason: reason ? validationReasonDescriptions[reason] : mapping.failureReason,
         ipAddress,
         userAgent,
-        metadata: auditOutcome === "NOT_FOUND_OR_INVALID" && validationReason
-          ? { ...(metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : {}), validationReason }
-          : metadata,
+        metadata: { ...metadata, voucherCode, ...audit, ...(reason ? { validationReason: reason } : {}) },
       },
     });
   } catch (error) {

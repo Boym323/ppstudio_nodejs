@@ -26,6 +26,13 @@ export type AdminLogItem = {
   ipAddress?: string | null;
   emailAddress?: string | null;
   technicalCode?: string | null;
+  voucherVerification?: {
+    code: string;
+    voucherId?: string;
+    voucherStatus?: string;
+    stockItemId?: string;
+    stockItemStatus?: string;
+  };
 };
 
 export type AdminLogsData = {

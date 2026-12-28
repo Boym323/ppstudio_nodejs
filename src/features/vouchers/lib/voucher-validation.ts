@@ -1,4 +1,4 @@
-import { VoucherStatus, VoucherType } from "@/generated/prisma/browser";
+import { VoucherStatus, VoucherStockItemStatus, VoucherType } from "@/generated/prisma/browser";
 
 import { normalizeVoucherCode } from "@/features/vouchers/lib/voucher-code";
 import {
@@ -22,6 +22,14 @@ export const voucherValidationReasonCodes = {
 
 export type VoucherValidationReasonCode =
   (typeof voucherValidationReasonCodes)[keyof typeof voucherValidationReasonCodes];
+
+// Pouze pro serverový audit. Veřejné výsledky zachovávají původní strukturu.
+export type VoucherVerificationAudit = {
+  voucherId?: string;
+  voucherStatus?: VoucherStatus;
+  stockItemId?: string;
+  stockItemStatus?: VoucherStockItemStatus;
+};
 
 export type ValidateVoucherForBookingResult =
   | {
@@ -71,10 +79,22 @@ function getBlockedReason(status: VoucherStatus): VoucherValidationReasonCode | 
   }
 }
 
+async function findStockItemForVerification(code: string, audit?: VoucherVerificationAudit) {
+  const stockItem = await prisma.voucherStockItem.findUnique({
+    where: { code },
+    select: { id: true, status: true, voucherId: true },
+  });
+  if (audit && stockItem) {
+    audit.stockItemId = stockItem.id;
+    audit.stockItemStatus = stockItem.status;
+  }
+  return stockItem;
+}
+
 export async function verifyVoucherPublic(input: {
   code: string;
   now?: Date;
-}): Promise<PublicVoucherVerificationResult> {
+}, audit?: VoucherVerificationAudit): Promise<PublicVoucherVerificationResult> {
   const code = normalizeVoucherCode(input.code);
   const now = input.now ?? new Date();
 
@@ -85,6 +105,7 @@ export async function verifyVoucherPublic(input: {
   const voucher = await prisma.voucher.findUnique({
     where: { code },
     select: {
+      id: true,
       code: true,
       type: true,
       status: true,
@@ -101,10 +122,7 @@ export async function verifyVoucherPublic(input: {
   });
 
   if (!voucher) {
-    const stockItem = await prisma.voucherStockItem.findUnique({
-      where: { code },
-      select: { id: true, status: true, voucherId: true },
-    });
+    const stockItem = await findStockItemForVerification(code, audit);
 
     if (stockItem) {
       if (stockItem.status === "VOID") {
@@ -126,6 +144,10 @@ export async function verifyVoucherPublic(input: {
   }
 
   const effectiveStatus = getEffectiveVoucherStatus(voucher, now);
+  if (audit) {
+    audit.voucherId = voucher.id;
+    audit.voucherStatus = effectiveStatus;
+  }
   const blockedReason = getBlockedReason(effectiveStatus);
 
   if (blockedReason) {
@@ -151,7 +173,7 @@ export async function validateVoucherForBookingInput(input: {
   code: string;
   serviceId: string;
   now?: Date;
-}): Promise<ValidateVoucherForBookingResult> {
+}, audit?: VoucherVerificationAudit): Promise<ValidateVoucherForBookingResult> {
   const code = normalizeVoucherCode(input.code);
   const serviceId = input.serviceId.trim();
   const now = input.now ?? new Date();
@@ -176,10 +198,20 @@ export async function validateVoucherForBookingInput(input: {
   });
 
   if (!voucher) {
+    // Skladový kus nemění výsledek rezervace ani při výpadku doplňkového čtení.
+    if (audit) {
+      await findStockItemForVerification(code, audit).catch(() => {
+        console.error("Failed to read voucher stock for verification audit");
+      });
+    }
     return { ok: false, reason: voucherValidationReasonCodes.notFound };
   }
 
   const effectiveStatus = getEffectiveVoucherStatus(voucher, now);
+  if (audit) {
+    audit.voucherId = voucher.id;
+    audit.voucherStatus = effectiveStatus;
+  }
   const blockedReason = getBlockedReason(effectiveStatus);
 
   if (blockedReason) {

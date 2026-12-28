@@ -3,7 +3,7 @@
 import { logSafeServerError } from "@/lib/logging/server-error";
 import { headers } from "next/headers";
 
-import { validateVoucherForBookingInput } from "@/features/vouchers/lib/voucher-validation";
+import { validateVoucherForBookingInput, type VoucherVerificationAudit } from "@/features/vouchers/lib/voucher-validation";
 import {
   consumeVoucherPublicVerificationRateLimit,
   getVoucherPublicVerificationMetadata,
@@ -24,6 +24,8 @@ export async function validatePublicBookingVoucherAction(input: {
   const requestHeaders = await headers();
   const requestMetadata = getVoucherPublicVerificationMetadata(requestHeaders);
   const source = publicVoucherVerificationSources.publicBooking;
+  const audit: VoucherVerificationAudit = {};
+  const attempt = { source, ...requestMetadata, code: input.code, audit };
   const rateLimit = await consumeVoucherPublicVerificationRateLimit({
     ipAddress: requestMetadata.ipAddress,
     source,
@@ -33,8 +35,7 @@ export async function validatePublicBookingVoucherAction(input: {
   if (rateLimit.failure === "fingerprint-unavailable") {
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "FINGERPRINT_UNAVAILABLE",
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: { source },
     });
     return { ok: false as const, reason: "RATE_LIMIT_UNAVAILABLE" as const };
@@ -42,8 +43,7 @@ export async function validatePublicBookingVoucherAction(input: {
   if (!rateLimit.allowed) {
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "RATE_LIMITED",
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: { ipAttempts, source },
     });
 
@@ -51,13 +51,12 @@ export async function validatePublicBookingVoucherAction(input: {
   }
 
   try {
-    const result = await validateVoucherForBookingInput(input);
+    const result = await validateVoucherForBookingInput(input, audit);
 
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: result.ok ? "SUCCESS" : "NOT_FOUND_OR_INVALID",
       validationReason: result.ok ? undefined : result.reason,
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: { ipAttempts, source },
     });
 
@@ -76,8 +75,7 @@ export async function validatePublicBookingVoucherAction(input: {
 
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "UNKNOWN_ERROR",
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: { ipAttempts, source },
     });
 

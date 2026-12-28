@@ -234,7 +234,7 @@ dbTest("admin logy rozliší submission typy, Pozornost a SALON scope", async ()
     const system = await getAdminLogsData({ area: "owner", view: "system", query: suffix });
     assert.deepEqual(new Set(system.items.map((item) => item.title)), new Set([
       "Přihlášení administrátora",
-      "Veřejné ověření voucheru",
+      "Ověření voucheru · Veřejná stránka",
       "Odeslání rezervace selhalo",
     ]));
     assert.equal(system.items.find((item) => item.description?.startsWith("Neplatný login"))?.severity, "info");
@@ -256,6 +256,34 @@ dbTest("admin logy rozliší submission typy, Pozornost a SALON scope", async ()
     assert.equal(salonAttention.attention.critical, 0);
   } finally {
     await prisma.bookingSubmissionLog.deleteMany({ where: { failureReason: { contains: suffix } } });
+  }
+});
+
+dbTest("jen OWNER dohledá veřejné ověření podle kódu uloženého v metadatech", async () => {
+  const [{ prisma }, { getAdminLogsData }] = await Promise.all([
+    import("@/lib/prisma"),
+    import("./admin-data"),
+  ]);
+  const voucherCode = `Test-${randomUUID()}`;
+  const metadata = { voucherCode, voucherId: "test-id", voucherStatus: "ACTIVE" };
+  const entries = await prisma.bookingSubmissionLog.createManyAndReturn({
+    data: [
+      { outcome: BookingSubmissionOutcome.SUCCESS, failureCode: "PUBLIC_VOUCHER_VERIFY_PUBLIC_BOOKING_SUCCESS", metadata },
+      { outcome: BookingSubmissionOutcome.FAILED, failureCode: "PUBLIC_VOUCHER_VERIFY_PUBLIC_PAGE_NOT_FOUND_OR_INVALID", metadata: { voucherCode } },
+      { outcome: BookingSubmissionOutcome.FAILED, failureCode: "VALIDATION_ERROR", metadata },
+    ],
+  });
+  try {
+    const filters = { view: "system", query: voucherCode.slice(3).toUpperCase() };
+    const owner = await getAdminLogsData({ ...filters, area: "owner" });
+    assert.equal(owner.total, 2);
+    assert.equal(owner.items.find((item) => item.sourceId === entries[0].id)?.voucherVerification?.voucherId, "test-id");
+    assert.equal(owner.items.find((item) => item.sourceId === entries[0].id)?.voucherVerification?.voucherStatus, "Aktivní");
+    assert.equal(owner.items.find((item) => item.sourceId === entries[1].id)?.voucherVerification?.code, voucherCode);
+    const salon = await getAdminLogsData({ ...filters, area: "salon" });
+    assert.equal(salon.items.some((item) => item.sourceType === "submission"), false);
+  } finally {
+    await prisma.bookingSubmissionLog.deleteMany({ where: { id: { in: entries.map((entry) => entry.id) } } });
   }
 });
 

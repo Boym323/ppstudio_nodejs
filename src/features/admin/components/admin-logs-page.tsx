@@ -127,7 +127,7 @@ function LogsToolbar({ data }: { data: AdminLogsData }) {
     : data.view === "emails"
       ? "Hledat e-mail, předmět nebo rezervaci…"
       : data.view === "system"
-        ? "Hledat účet nebo systémovou událost…"
+        ? "Hledat účet, kód voucheru nebo událost…"
         : "Hledat e-mail nebo kritickou chybu…";
   const mobilePreservedFilters = [...buildAdminLogsSearchParams(data.view, data.filters).entries()]
     .filter(([name]) => name !== "view" && name !== "query");
@@ -228,12 +228,24 @@ function LogDescription({ item, view }: { item: AdminLogItem; view: AdminLogView
 }
 
 function TechnicalLogDetails({ item }: { item: AdminLogItem }) {
+  const verification = item.voucherVerification;
   return <>
     {item.entityLabel ? <div className="text-xs text-white/55"><EntityLink item={item} /></div> : null}
     <LogDescription item={item} view="system" />
-    {item.actorLabel ? <p className="mt-1 break-words text-xs text-white/60">Provedl: {item.actorLabel}</p> : null}
+    {verification ? (
+      <div className="mt-2 text-xs leading-5 text-white/70 [overflow-wrap:anywhere]">
+        <p>Kód: <bdi className="whitespace-pre-wrap font-mono">{verification.code || "Prázdný kód"}</bdi></p>
+        {verification.voucherId ? <p>ID: {verification.voucherId}{verification.voucherStatus && <> · {verification.voucherStatus}</>}</p> : null}
+        {verification.stockItemId ? <p>ID kusu: {verification.stockItemId}{verification.stockItemStatus && <> · {verification.stockItemStatus}</>}</p> : null}
+      </div>
+    ) : null}
+    {item.actorLabel || item.ipAddress ? (
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 break-words text-xs text-white/60">
+        {item.actorLabel ? <span>{item.actorLabel}</span> : null}
+        {item.ipAddress ? <span>IP: <code className="text-white/70 [overflow-wrap:anywhere]">{item.ipAddress}</code></span> : null}
+      </div>
+    ) : null}
     {item.technicalCode ? <p className="mt-2 text-xs leading-5 text-white/50">Kód události: <code className="[overflow-wrap:anywhere] text-white/65">{item.technicalCode}</code></p> : null}
-    {item.ipAddress ? <p className="mt-2 text-xs text-white/55">IP adresa: <code className="text-white/70">{item.ipAddress}</code></p> : null}
     {item.emailAddress ? <p className="mt-2 break-all text-xs text-white/55">E-mail: <code className="text-white/70">{item.emailAddress}</code></p> : null}
   </>;
 }

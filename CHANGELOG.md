@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Přidáno
+
+- Vlastník může v systémových logách vyhledat veřejná ověření podle zadaného kódu voucheru. Detail ukazuje kód i při neúspěchu a u nalezeného voucheru nebo předtištěného kusu také ID a stav při ověření.
+
 ### Změněno
 
 - V administraci jsou oba krátké popisy služby vedle sebe. Formuláře služeb a kategorií vysvětlují, jaký text ceník převezme při prázdném poli. Pokud má služba hlavní popis, administrace už neupozorňuje na chybějící vlastní popis do ceníku.

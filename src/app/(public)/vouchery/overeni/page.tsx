@@ -17,6 +17,7 @@ import {
   voucherValidationReasonCodes,
   type PublicVoucherVerificationResult,
   type VoucherValidationReasonCode,
+  type VoucherVerificationAudit,
 } from "@/features/vouchers/lib/voucher-validation";
 import {
   consumeVoucherPublicVerificationRateLimit,
@@ -77,7 +78,7 @@ export default async function VoucherVerificationPage({
   const normalizedCode = normalizeVoucherCode(codeInput ?? "");
   const activationPromise = normalizedCode ? getPublicVoucherAdminActivation(normalizedCode) : Promise.resolve(null);
   const [result, adminActivation, salonProfile] = await Promise.all([
-    normalizedCode ? loadVerificationResult(normalizedCode, requestHeaders, activationPromise) : Promise.resolve(null),
+    normalizedCode ? loadVerificationResult(codeInput ?? "", requestHeaders, activationPromise) : Promise.resolve(null),
     activationPromise,
     getPublicSalonProfile(),
   ]);
@@ -305,6 +306,8 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
       ? { kind: "admin" as const, name: session.name }
       : { kind: "anonymous" as const };
   const source = publicVoucherVerificationSources.publicPage;
+  const audit: VoucherVerificationAudit = {};
+  const attempt = { source, ...requestMetadata, code, audit };
   const rateLimit = await consumeVoucherPublicVerificationRateLimit({
     ipAddress: requestMetadata.ipAddress,
     source,
@@ -314,8 +317,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
   if (rateLimit.failure === "fingerprint-unavailable") {
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "FINGERPRINT_UNAVAILABLE",
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: { source, actor },
     });
     return { ok: false, reason: "UNKNOWN" };
@@ -323,8 +325,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
   if (!rateLimit.allowed) {
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "RATE_LIMITED",
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: {
         ipAttempts,
         source,
@@ -336,17 +337,16 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
   }
 
   try {
-    const verificationResult = await verifyVoucherPublic({ code });
+    const verificationResult = await verifyVoucherPublic({ code }, audit);
     const isAdminActivation = !verificationResult.ok
       && verificationResult.reason === voucherValidationReasonCodes.notActivated
       && (await activationPromise)?.kind === "available";
 
-    if (!isAdminActivation) await writeVoucherPublicVerificationAttemptLog({
+    await writeVoucherPublicVerificationAttemptLog({
       auditOutcome:
         verificationResult.ok ? "SUCCESS" : "NOT_FOUND_OR_INVALID",
       validationReason: verificationResult.ok ? undefined : verificationResult.reason,
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: {
         ipAttempts,
         source,
@@ -363,8 +363,7 @@ async function loadVerificationResult(code: string, requestHeaders: Headers, act
 
     await writeVoucherPublicVerificationAttemptLog({
       auditOutcome: "UNKNOWN_ERROR",
-      source,
-      ...requestMetadata,
+      ...attempt,
       metadata: {
         ipAttempts,
         source,

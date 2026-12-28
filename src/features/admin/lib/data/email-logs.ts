@@ -1,8 +1,10 @@
-import { AdminSecurityEventResult, AdminSecurityEventType, BookingSubmissionOutcome, EmailIncidentResolutionKind, EmailLogStatus, EmailLogType, Prisma } from "@/generated/prisma/client";
+import { AdminSecurityEventResult, AdminSecurityEventType, BookingSubmissionOutcome, EmailIncidentResolutionKind, EmailLogStatus, EmailLogType, Prisma, VoucherStatus, VoucherStockItemStatus } from "@/generated/prisma/client";
 
 import type { AdminArea } from "@/config/navigation";
 import { getAdminBookingHref } from "@/features/admin/lib/booking/booking-display";
 import { formatServicePrice } from "@/features/admin/lib/admin-service-format";
+import { getVoucherStockItemStatusLabel } from "@/features/admin/lib/admin-voucher-stock-paths";
+import { formatVoucherStatus } from "@/features/vouchers/lib/voucher-format";
 import { getEmailWorkerStaleBefore, isEmailWorkerClaimStale } from "@/lib/email/booking-delivery-fence";
 import { deriveTrackingState } from "@/lib/email/resend-webhooks";
 import { getEmailDeliveryFailureWhere, getUnresolvedEmailDeliveryIncidentRootWhere, isEmailDeliveryFailure } from "@/lib/email/incidents";
@@ -39,12 +41,29 @@ export { getEmailDeliveryFailureWhere, getEmailDeliveryIncidentRootWhere, getUnr
 
 const adminLogQueryConcurrency = 4;
 
+export function getVoucherVerificationDetails(metadata: Prisma.JsonValue | null): AdminLogItem["voucherVerification"] {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata) || typeof metadata.voucherCode !== "string") {
+    return undefined;
+  }
+  return {
+    code: metadata.voucherCode,
+    voucherId: typeof metadata.voucherId === "string" ? metadata.voucherId : undefined,
+    voucherStatus: typeof metadata.voucherStatus === "string" && Object.hasOwn(VoucherStatus, metadata.voucherStatus)
+      ? formatVoucherStatus(metadata.voucherStatus as VoucherStatus)
+      : undefined,
+    stockItemId: typeof metadata.stockItemId === "string" ? metadata.stockItemId : undefined,
+    stockItemStatus: typeof metadata.stockItemStatus === "string" && Object.hasOwn(VoucherStockItemStatus, metadata.stockItemStatus)
+      ? getVoucherStockItemStatusLabel(metadata.stockItemStatus as VoucherStockItemStatus)
+      : undefined,
+  };
+}
+
 export function getVoucherVerificationActorLabel(metadata: Prisma.JsonValue | null): string {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return "Přihlášení nebylo zaznamenáno";
   const actor = metadata.actor;
   if (!actor || typeof actor !== "object" || Array.isArray(actor)) return "Přihlášení nebylo zaznamenáno";
-  if (actor.kind === "admin" && typeof actor.name === "string" && actor.name.trim()) return `Přihlášený správce: ${actor.name}`;
-  if (actor.kind === "anonymous") return "Bez platného přihlášení do administrace";
+  if (actor.kind === "admin" && typeof actor.name === "string" && actor.name.trim()) return `Správce: ${actor.name}`;
+  if (actor.kind === "anonymous") return "Bez přihlášení";
   return "Přihlášení se nepodařilo ověřit";
 }
 
@@ -57,37 +76,40 @@ export function getSubmissionLogDescription(failureCode: string | null, failureR
       if (fields.length) return `Formulář potřebuje opravit: ${fields.join(", ")}.`;
     }
   }
-  if (failureCode?.startsWith(publicVoucherSubmissionPrefix) && failureCode.endsWith("_NOT_FOUND_OR_INVALID") && (!failureReason || failureReason === "Veřejné ověření voucheru neprošlo.")) {
-    return "Voucher nebyl nalezen nebo není platný. Přesný důvod není v záznamu uložen.";
+  if (failureCode?.startsWith(publicVoucherSubmissionPrefix)) {
+    if (failureCode.endsWith("_SUCCESS")) return null;
+    if (failureCode.endsWith("_RATE_LIMITED")) return "Příliš mnoho pokusů.";
+    if (failureCode.endsWith("_FINGERPRINT_UNAVAILABLE")) return "Chybí důvěryhodná identita klienta.";
+    if (failureCode.endsWith("_UNKNOWN_ERROR")) return "Interní chyba. Přesná příčina není v záznamu uložena.";
+    if (failureCode.endsWith("_NOT_FOUND_OR_INVALID")) {
+      const reason = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata.validationReason : null;
+      if (typeof reason === "string" && Object.hasOwn(voucherReasonLabels, reason)) return voucherReasonLabels[reason];
+      if (!failureReason || failureReason === "Veřejné ověření voucheru neprošlo.") {
+        return "Voucher nenalezen nebo neplatný. Přesný důvod není v záznamu uložen.";
+      }
+    }
   }
-  if (failureCode === "UNEXPECTED_ERROR" || (failureCode?.startsWith(publicVoucherSubmissionPrefix) && failureCode.endsWith("_UNKNOWN_ERROR"))) {
+  if (failureCode === "UNEXPECTED_ERROR") {
     return `${failureReason ?? "Operace selhala interní chybou."} Přesná příčina není v tomto záznamu uložena.`;
   }
   return failureReason;
 }
 
-export function getVoucherVerificationTechnicalCode(failureCode: string | null, metadata: Prisma.JsonValue | null): string | null {
-  if (!failureCode) return null;
-  const reasonLabels: Record<string, string> = {
-    INVALID_INPUT: "neplatný formát kódu",
-    NOT_FOUND: "voucher nenalezen",
-    DRAFT: "voucher není aktivní",
-    CANCELLED: "voucher zrušen",
-    REDEEMED: "voucher uplatněn",
-    EXPIRED: "platnost vypršela",
-    NO_REMAINING_VALUE: "vyčerpaný zůstatek",
-    SERVICE_MISMATCH: "neodpovídající služba",
-    NOT_ACTIVATED: "neaktivovaný voucher",
-    STOCK_VOID: "zneplatněný voucher",
-  };
-  if (failureCode.startsWith(publicVoucherSubmissionPrefix)) {
-    const reason = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata.validationReason : null;
-    const source = failureCode.includes("_PUBLIC_PAGE_") ? "ověřovací stránka" : failureCode.includes("_PUBLIC_BOOKING_") ? "rezervační formulář" : "veřejná kontrola";
-    if (failureCode.endsWith("_SUCCESS")) return `Ověření voucheru: úspěch (${source})`;
-    if (failureCode.endsWith("_RATE_LIMITED")) return `Ověření voucheru: příliš mnoho pokusů (${source})`;
-    if (failureCode.endsWith("_UNKNOWN_ERROR")) return `Ověření voucheru: interní chyba (${source})`;
-    if (failureCode.endsWith("_NOT_FOUND_OR_INVALID")) return `Ověření voucheru: ${typeof reason === "string" && reasonLabels[reason] ? reasonLabels[reason] : "voucher nenalezen nebo neplatný"} (${source})`;
-  }
+const voucherReasonLabels: Record<string, string> = {
+  INVALID_INPUT: "Prázdný kód nebo neplatný formát.",
+  NOT_FOUND: "Voucher nenalezen.",
+  DRAFT: "Voucher zatím není aktivní.",
+  CANCELLED: "Voucher byl zrušen.",
+  REDEEMED: "Voucher už byl plně uplatněn.",
+  EXPIRED: "Platnost vypršela.",
+  NO_REMAINING_VALUE: "Vyčerpaný zůstatek.",
+  SERVICE_MISMATCH: "Voucher nelze použít na vybranou službu.",
+  NOT_ACTIVATED: "Voucher zatím nebyl aktivován.",
+  STOCK_VOID: "Předtištěný kus byl zneplatněn.",
+};
+
+function getSubmissionTechnicalCode(failureCode: string | null): string | null {
+  if (!failureCode || failureCode.startsWith(publicVoucherSubmissionPrefix)) return null;
   const knownCodes: Record<string, string> = {
     VALIDATION_ERROR: "Neplatné údaje ve formuláři",
     RATE_LIMITED: "Příliš mnoho pokusů",
@@ -561,11 +583,6 @@ export async function getAdminLogsData(input: {
     ...submissions.map((entry) => {
       const presentation = getBookingSubmissionPresentation(entry);
       const voucherCheck = entry.failureCode?.startsWith(publicVoucherSubmissionPrefix);
-      const context = entry.failureCode?.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_BOOKING_`)
-        ? "Ověření v rezervačním formuláři"
-        : entry.failureCode?.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_PAGE_`)
-          ? "Veřejná stránka ověření voucheru"
-          : presentation.entityFallback;
       const description = getSubmissionLogDescription(entry.failureCode, entry.failureReason, entry.metadata) ?? (safeView === "system" ? null : entry.failureCode);
       const systemResult: NonNullable<AdminLogItem["systemResult"]> = entry.outcome === BookingSubmissionOutcome.SUCCESS
         ? { label: "Úspěšné", severity: "success" }
@@ -582,7 +599,7 @@ export async function getAdminLogsData(input: {
         actorLabel: voucherCheck && entry.failureCode?.startsWith(`${publicVoucherSubmissionPrefix}PUBLIC_PAGE_`)
           ? getVoucherVerificationActorLabel(entry.metadata)
           : safeView === "system" ? null : "Systém",
-        entityLabel: entry.booking ? `${entry.booking.clientNameSnapshot} • ${entry.booking.serviceNameSnapshot}` : entry.client?.fullName ?? context,
+        entityLabel: entry.booking ? `${entry.booking.clientNameSnapshot} • ${entry.booking.serviceNameSnapshot}` : entry.client?.fullName ?? presentation.entityFallback,
         entityHref: entry.booking ? bookingHref(entry.booking.id) : null,
         sourceType: "submission" as const,
         sourceId: entry.id,
@@ -590,7 +607,10 @@ export async function getAdminLogsData(input: {
         ipAddress: isOwner && safeView === "system" ? entry.ipAddress : undefined,
         emailAddress: isOwner && safeView === "system" ? entry.emailAddress : undefined,
         systemResult,
-        technicalCode: getVoucherVerificationTechnicalCode(entry.failureCode, entry.metadata),
+        technicalCode: getSubmissionTechnicalCode(entry.failureCode),
+        voucherVerification: isOwner && safeView === "system" && voucherCheck
+          ? getVoucherVerificationDetails(entry.metadata)
+          : undefined,
       };
     }),
     ...securityEvents.map((entry) => ({
