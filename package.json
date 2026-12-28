@@ -90,7 +90,7 @@
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-email": "6.11.20",
+    "react-email": "6.11.23",
     "react-rnd": "^10.5.6",
     "recharts": "^3.11.3",
     "server-only": "^0.0.1",
