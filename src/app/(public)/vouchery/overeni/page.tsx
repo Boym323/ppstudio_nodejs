@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { VoucherType } from "@/generated/prisma/browser";
+import { PublicVoucherResultTracker } from "@/features/analytics/matomo-tracker";
 import { headers } from "next/headers";
 
 import { logSafeServerError } from "@/lib/logging/server-error";
@@ -121,6 +122,7 @@ export default async function VoucherVerificationPage({
               </button>
             </form>
 
+            {result && <PublicVoucherResultTracker ok={result.ok} />}
             <VerificationResult result={result} studioMessageHref={studioMessageHref} adminActivation={adminActivation} />
           </div>
         </div>

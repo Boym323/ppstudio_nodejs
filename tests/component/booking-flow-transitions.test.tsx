@@ -113,6 +113,8 @@ const actionMocks = {
     export async function validatePublicBookingVoucherAction({ code, serviceId }) {
       const state = window.__bookingTest;
       state.voucherCalls.push({ code, serviceId });
+      if (code === "TEST-INVALID") return { ok: false, reason: "NOT_FOUND" };
+      if (code === "TEST-ERROR") throw new Error("Synthetic error");
       return { ok: true, code, displayLabel: "Hodnotový poukaz" };
     }
   `,
@@ -121,6 +123,7 @@ const actionMocks = {
 const browserMocks = {
   "@/features/analytics/matomo": `
     export function trackBookingEvent(...event) { window.__bookingTest.events.push(["booking", ...event]); }
+    export function trackBookingVoucherVerification(action) { window.__bookingTest.events.push(["voucher", action]); }
     export function trackMatomoEvent(...event) { window.__bookingTest.events.push(["matomo", ...event]); }
   `,
   "@/features/analytics/meta-pixel": `
@@ -361,6 +364,30 @@ test("výběr jiného slotu ponechá krok kontaktu a platný voucher a zaznamen�
     assert.equal(effects.timeEvents.length, 2);
     assert.equal(effects.focus, "booking-contact-full-name");
     assert.ok(effects.scrollCalls.length > 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("ověření voucheru měří jen skutečné pokusy bez kódu a bez duplicit při psaní", async () => {
+  const page = await openBookingFlow({ initialSelectedServiceSlug: "lash-lifting" });
+  try {
+    await slotButton(page, "2027-01-11", "10:00").click();
+    const input = page.getByLabel("Kód voucheru");
+    await input.fill("TEST");
+    await input.fill("TEST-INVALID");
+    const invalid = page.getByText("Tento poukaz momentálně nelze použít.").first();
+    await invalid.waitFor();
+    await input.fill("TEST-ERROR");
+    await invalid.waitFor();
+    await input.fill("TEST-VOUCHER");
+    await page.getByText("Poukaz je pro tuto službu ověřený: Hodnotový poukaz.").waitFor();
+    const events = await page.evaluate(() => window.__bookingTest.events.filter(([category]) => category === "voucher"));
+    assert.deepEqual(events, [
+      ["voucher", "Ověření zahájeno"], ["voucher", "Ověření neúspěšné"],
+      ["voucher", "Ověření zahájeno"], ["voucher", "Ověření neúspěšné"],
+      ["voucher", "Ověření zahájeno"], ["voucher", "Ověření úspěšné"],
+    ]);
   } finally {
     await page.close();
   }

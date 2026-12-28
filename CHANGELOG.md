@@ -8,6 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Přidáno
 
+- Matomo měří otevření ověření voucheru přes QR a průběh ověřování na veřejné stránce i v rezervaci. Ověřovací stránka se vykazuje bez parametrů a kód voucheru se do analytiky neposílá.
 - Vlastník může v systémových logách vyhledat veřejná ověření podle zadaného kódu voucheru. Detail ukazuje kód i při neúspěchu a u nalezeného voucheru nebo předtištěného kusu také ID a stav při ověření.
 
 ### Změněno

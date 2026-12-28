@@ -9,7 +9,7 @@ import { refreshPublicBookingCatalogAction } from "@/features/booking/actions/re
 import { validatePublicBookingVoucherAction } from "@/features/booking/actions/validate-public-booking-voucher";
 import { initialPublicBookingActionState } from "@/features/booking/actions/public-booking-action-state";
 import { createIdempotencyKey } from "@/lib/idempotency-key";
-import { trackBookingEvent } from "@/features/analytics/matomo";
+import { trackBookingEvent, trackBookingVoucherVerification } from "@/features/analytics/matomo";
 import {
   trackMetaPixelCustomEvent,
   trackMetaPixelStandardEvent,
@@ -570,23 +570,29 @@ export function BookingFlow({
     const validate = () => {
       setAppliedVoucherCode("");
       setVoucherApplication({ status: "checking" });
+      trackBookingVoucherVerification("Ověření zahájeno");
       void validatePublicBookingVoucherAction({ code: voucherCode, serviceId: selectedServiceId })
         .then((result) => {
           if (voucherValidationRequestRef.current !== requestId) return;
 
           const revalidation = resolveVoucherRevalidation(result);
+          trackBookingVoucherVerification(result.ok ? "Ověření úspěšné" : "Ověření neúspěšné");
           setAppliedVoucherCode(revalidation.appliedVoucherCode);
           setVoucherApplication(revalidation.voucherApplication);
         })
         .catch(() => {
           if (voucherValidationRequestRef.current !== requestId) return;
+          trackBookingVoucherVerification("Ověření neúspěšné");
           setAppliedVoucherCode("");
           setVoucherApplication({ status: "invalid", message: "Voucher se teď nepodařilo ověřit. Zkuste to prosím znovu." });
         });
     };
 
     const timeoutId = window.setTimeout(validate, serviceChanged ? 0 : 350);
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      window.clearTimeout(timeoutId);
+      voucherValidationRequestRef.current += 1;
+    };
   }, [selectedServiceId, voucherCode, voucherValidationVersion]);
 
   const availableSlots = useMemo(() => {

@@ -2,12 +2,14 @@
 
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 
 import {
   buildSafeMatomoPath,
   claimMatomoPageview,
   ensureMatomoTrackingPath,
+  initializeVoucherTracking,
+  trackPublicVoucherResult,
   isMatomoConfigured,
   normalizeMatomoUrl,
   shouldInitializeMatomoTracking,
@@ -26,17 +28,25 @@ export function MatomoTracker({ disabled = false }: MatomoTrackerProps) {
   const shouldTrackPageview = shouldTrackMatomoPath(pathname);
 
   useLayoutEffect(() => {
+    initializeVoucherTracking(pathname, searchParams, disabled);
     if (!shouldInitialize) return;
 
     const safePath = buildSafeMatomoPath(pathname, searchParams);
     ensureMatomoTrackingPath(safePath, {
       trackPageView: claimMatomoPageview(safePath, shouldTrackPageview),
     });
-  }, [pathname, searchParams, shouldInitialize, shouldTrackPageview]);
+  }, [pathname, searchParams, disabled, shouldInitialize, shouldTrackPageview]);
 
   if (!shouldInitialize || !matomoUrl) return null;
 
   return (
     <Script id="matomo-script" src={`${normalizeMatomoUrl(matomoUrl)}matomo.js`} strategy="afterInteractive" />
   );
+}
+
+export function PublicVoucherResultTracker({ ok }: { ok: boolean }) {
+  useEffect(() => {
+    trackPublicVoucherResult(ok);
+  }, [ok]);
+  return null;
 }

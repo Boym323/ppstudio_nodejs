@@ -91,16 +91,35 @@ test("analytika neodesílá voucher URL při klientské navigaci do rezervace a 
   await expect(page).toHaveURL((url) => url.pathname === "/");
 });
 
-test("přímé ověření voucheru nenačte externí analytické SDK", async ({ page }) => {
-  const externalRequests: string[] = [];
+test("přímé ověření voucheru odešle jen bezpečné požadavky Matomo bez externích SDK", async ({ page }) => {
+  const externalRequests: Array<{ url: string; body: string; headers: Record<string, string> }> = [];
+  const matomo: URLSearchParams[] = [];
   await page.route("https://**/*", async (route) => {
-    externalRequests.push(route.request().url());
+    const request = route.request();
+    const body = request.postData() ?? "";
+    const headers = await request.allHeaders();
+    externalRequests.push({ url: request.url(), body, headers });
+    if (request.url() === "https://matomo.example.test/matomo.php") {
+      matomo.push(new URLSearchParams(body));
+      await route.fulfill({ status: 204 });
+      return;
+    }
     await route.abort();
   });
 
-  await page.goto(`/vouchery/overeni?code=${syntheticVoucherCode}`);
+  await page.goto(`/vouchery/overeni?code=${syntheticVoucherCode}&utm_source=${syntheticVoucherCode}#${syntheticVoucherCode}`);
 
   await expect(page.getByRole("heading", { name: "Ověření dárkového poukazu" })).toBeVisible();
-  expect(externalRequests.some((url) => url.includes(syntheticVoucherCode))).toBe(false);
+  await expect.poll(() => matomo.length).toBe(4);
+  expect(matomo.map((body) => body.get("e_a")).sort()).toEqual(
+    [null, "Otevření přes QR", "Ověření zahájeno", "Ověření neúspěšné"].sort(),
+  );
+  for (const body of matomo) {
+    expect(body.get("url")).toBe(new URL("/vouchery/overeni", page.url()).href);
+    expect(body.has("urlref")).toBe(false);
+    expect(body.has("_ref")).toBe(false);
+  }
+  expect(externalRequests.filter((request) => request.url.includes("matomo")).every((request) => !request.headers.referer)).toBe(true);
+  expect(JSON.stringify(externalRequests)).not.toContain(syntheticVoucherCode);
   await expect(page.locator('script[src*="googletagmanager"], script[src*="matomo"], script[src*="connect.facebook.net"], script[src*="clarity.ms/tag"]')).toHaveCount(0);
 });

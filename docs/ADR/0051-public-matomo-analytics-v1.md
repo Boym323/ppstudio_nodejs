@@ -20,6 +20,16 @@ PP Studio potřebuje měřit návštěvnost veřejného webu, rezervační funne
 - Admin, API a Next internals Matomo vůbec neinicializují. Tokenové self-service booking route neinicializují analytická SDK; storno a správu rezervace měří pouze bezpečné serverové eventy přes Matomo Tracking API.
 - Pageview `/rezervace` měří návštěvu stránky. Aktivní rezervaci, kontaktní milníky a jejich interpretaci popisuje [konverzní přehled](../CONVERSION_OPTIMIZATION.md). [Rezervační formulář](../BOOKING_FORM.md) popisuje měření filtru.
 
+## Ověření voucheru
+
+Na `/vouchery/overeni` zůstávají externí SDK vypnutá. Klient posílá přes Matomo Tracking API jeden pageview se statickou cestou bez query a fragmentu. Při přítomnosti parametru `code` přidá jednou událost `Voucher` / `Otevření přes QR`. Stejný parametr používá i ruční odeslání formuláře metodou GET.
+
+Události `Ověření zahájeno`, `Ověření úspěšné` a `Ověření neúspěšné` mají kategorii `Voucher` a název `Veřejná stránka` nebo `Rezervační formulář`. Veřejná stránka vyhodnocuje výsledek serverové validace. Rezervace měří skutečné požadavky po prodlevě při psaní a zahazuje zastaralé odpovědi. Při předvyplnění přes `?voucher=` posílá události přes Tracking API se statickou cestou `/rezervace`. Běžný formulář používá frontu `_paq`.
+
+Přímé POST požadavky vynechávají referrer, cookies a identifikátory návštěvníka. Kód, stav voucheru ani důvod odmítnutí se do Matoma neposílají. Při vypnutém měření nebo admin session se požadavky neposílají.
+
+Cíl ID 2 „Otevření voucher QR“ zatím používá URL obsahující `/vouchery/overeni?code=`. Při nasazení je potřeba u stejného cíle změnit podmínku na událost `Voucher` / `Otevření přes QR`. Původní pravidlo statickou URL nezachytí.
+
 ## Self-service storno a změna termínu (2026-12)
 
 - Platné načtení klientským JavaScriptem, odeslání formuláře a dokončení operace používají serverové eventy; event otevření se neposílá při neplatném, expirovaném nebo nepoužitelném tokenu. Událost otevření potvrzuje validní načtení klientským JavaScriptem, ne osobní otevření klientkou; scanner schopný spouštět JavaScript ji může vytvořit. Opakované načtení stránky se počítá jako další otevření.

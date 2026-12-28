@@ -33,6 +33,8 @@ declare global {
     __matomoTrackerConfigured?: boolean;
     __matomoTrackedPath?: string;
     __matomoLastPageviewPath?: string;
+    __matomoVoucherPath?: "/vouchery/overeni" | "/rezervace";
+    __matomoVoucherResultPending?: boolean;
   }
 }
 
@@ -178,6 +180,7 @@ export function buildSafeMatomoPath(pathname: string, searchParams?: SearchParam
 }
 
 function buildSafeTrackingPath(pathname: string, searchParams: SearchParamsLike | null | undefined, allowMatomoMetaIds: boolean) {
+  if (pathname === "/vouchery/overeni" || pathname === "/vouchery/overeni/") return "/vouchery/overeni";
   if (pathname.startsWith("/rezervace/sprava/")) return "/rezervace/sprava/[token]";
   if (pathname.startsWith("/rezervace/storno/")) return "/rezervace/storno/[token]";
   if (pathname.startsWith("/rezervace/akce/")) return "/rezervace/akce/[intent]/[token]";
@@ -303,6 +306,76 @@ export function trackMatomoEvent(
     if (process.env.NODE_ENV === "development") {
       console.warn("Matomo event failed.", getSafeErrorLogFields(error));
     }
+  }
+}
+
+type VoucherAction = "Ověření zahájeno" | "Ověření úspěšné" | "Ověření neúspěšné";
+
+// Citlivý dokument nesmí načíst SDK. Tracking API dostane pouze pevné hodnoty,
+// bez přístupu k URL dokumentu, jeho titulku, cookies nebo referreru.
+function sendVoucherTracking(action?: VoucherAction | "Otevření přes QR") {
+  const path = window.__matomoVoucherPath;
+  if (!path || !isMatomoConfigured()) return;
+
+  const body = new URLSearchParams({
+    idsite: process.env.NEXT_PUBLIC_MATOMO_SITE_ID ?? "",
+    rec: "1",
+    url: window.location.origin + path,
+  });
+  if (action) {
+    body.set("ca", "1");
+    body.set("e_c", "Voucher");
+    body.set("e_a", action);
+    if (action !== "Otevření přes QR") {
+      body.set("e_n", path === "/rezervace" ? "Rezervační formulář" : "Veřejná stránka");
+    }
+  } else {
+    body.set("action_name", "Ověření dárkového poukazu");
+  }
+
+  void fetch(normalizeMatomoUrl(process.env.NEXT_PUBLIC_MATOMO_URL ?? "") + "matomo.php", {
+    method: "POST",
+    body,
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    keepalive: true,
+    mode: "no-cors",
+  }).catch(() => {
+    // Výpadek analytiky nesmí ovlivnit ověření ani vyvolat opakované odeslání.
+  });
+}
+
+export function initializeVoucherTracking(pathname: string, searchParams: URLSearchParams, disabled: boolean) {
+  window.__matomoVoucherPath = undefined;
+  if (disabled || !isMatomoConfigured()) return;
+
+  const path = pathname.replace(/\/$/, "");
+  if (path === "/rezervace" && searchParams.has("voucher")) {
+    window.__matomoVoucherPath = path;
+    return;
+  }
+  if (path !== "/vouchery/overeni") return;
+
+  window.__matomoVoucherPath = path;
+  if (!claimMatomoPageview(path, true)) return;
+  sendVoucherTracking();
+  if (searchParams.has("code")) sendVoucherTracking("Otevření přes QR");
+  window.__matomoVoucherResultPending = Boolean(searchParams.get("code")?.trim());
+  if (window.__matomoVoucherResultPending) sendVoucherTracking("Ověření zahájeno");
+}
+
+export function trackPublicVoucherResult(ok: boolean) {
+  if (window.__matomoVoucherPath !== "/vouchery/overeni" || !window.__matomoVoucherResultPending) return;
+  window.__matomoVoucherResultPending = false;
+  sendVoucherTracking(ok ? "Ověření úspěšné" : "Ověření neúspěšné");
+}
+
+export function trackBookingVoucherVerification(action: VoucherAction) {
+  if (typeof window === "undefined") return;
+  if (window.__matomoVoucherPath === "/rezervace") {
+    sendVoucherTracking(action);
+  } else {
+    trackMatomoEvent("Voucher", action, "Rezervační formulář");
   }
 }
 

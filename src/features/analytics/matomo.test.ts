@@ -6,6 +6,9 @@ import {
   buildSafeMatomoReferrer,
   claimMatomoPageview,
   ensureMatomoTrackingPath,
+  initializeVoucherTracking,
+  trackPublicVoucherResult,
+  trackBookingVoucherVerification,
   trackBookingEvent,
   trackMatomoEvent,
   shouldInitializeMatomo,
@@ -136,11 +139,75 @@ test("buildSafeMatomoPath removes sensitive query params and rewrites token rout
 
 test("analytická URL odstraní kód poukazu při ověření i při přechodu do rezervace", () => {
   const params = new URLSearchParams("code=PP-2026-ABCDEF&utm_source=mailing");
-  assert.equal(buildSafeMatomoPath("/vouchery/overeni", params), "/vouchery/overeni?utm_source=mailing");
+  assert.equal(buildSafeMatomoPath("/vouchery/overeni", params), "/vouchery/overeni");
+  assert.equal(buildSafeMatomoPath("/vouchery/overeni/", params), "/vouchery/overeni");
 
   const bookingParams = new URLSearchParams("voucher=PP-2026-ABCDEF&source=voucher&service=pece");
   assert.equal(buildSafeMatomoPath("/rezervace", bookingParams), "/rezervace?source=voucher&service=pece");
   assert.equal(bookingParams.get("voucher"), "PP-2026-ABCDEF");
+});
+
+test("Matomo posílá pouze statické údaje a jednou měří otevření a výsledek ověření", async (t) => {
+  setMatomoConfigured();
+  const code = "PP-2026-ABCDEF";
+  const url = new URL(`https://ppstudio.cz/vouchery/overeni?code=${code}&utm_source=${code}&urlref=${code}#${code}`);
+  setMockWindow({ location: url as unknown as Location, document: { referrer: url.href, title: code } as Document });
+  const requests: Request[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    requests.push(new Request(input, init));
+    return new Response();
+  });
+
+  initializeVoucherTracking(url.pathname, url.searchParams, true);
+  trackPublicVoucherResult(true);
+  assert.equal(requests.length, 0);
+  initializeVoucherTracking(url.pathname, url.searchParams, false);
+  initializeVoucherTracking(url.pathname, url.searchParams, false);
+  trackPublicVoucherResult(true);
+  trackPublicVoucherResult(true);
+  assert.equal(requests.length, 4);
+  assert.equal(window._paq, undefined);
+  for (const request of requests) {
+    assert.equal(request.url, "https://matomo.example.com/matomo.php");
+    assert.equal(request.referrerPolicy, "no-referrer");
+    assert.equal(request.credentials, "omit");
+    assert.equal(request.redirect, "follow");
+  }
+  const base = { idsite: "1", rec: "1", url: "https://ppstudio.cz/vouchery/overeni" };
+  const event = { ...base, ca: "1", e_c: "Voucher" };
+  const bodies = await Promise.all(requests.map(async (request) => Object.fromEntries(await request.formData())));
+  assert.deepEqual(bodies, [
+    { ...base, action_name: "Ověření dárkového poukazu" },
+    { ...event, e_a: "Otevření přes QR" },
+    { ...event, e_a: "Ověření zahájeno", e_n: "Veřejná stránka" },
+    { ...event, e_a: "Ověření úspěšné", e_n: "Veřejná stránka" },
+  ]);
+});
+
+test("Prázdná stránka, neúspěšné ověření a předvyplněná rezervace mají odlišné události", (t) => {
+  setMatomoConfigured();
+  setMockWindow({ location: { origin: "https://ppstudio.cz" } as Location });
+  const bodies: URLSearchParams[] = [];
+  t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
+    bodies.push(init.body as URLSearchParams);
+    return new Response();
+  });
+  initializeVoucherTracking("/vouchery/overeni", new URLSearchParams(), false);
+  assert.equal(bodies.length, 1);
+  initializeVoucherTracking("/", new URLSearchParams(), false);
+  claimMatomoPageview("/", true);
+  initializeVoucherTracking("/vouchery/overeni", new URLSearchParams("code=TEST-VOUCHER"), false);
+  trackPublicVoucherResult(false);
+  initializeVoucherTracking("/rezervace", new URLSearchParams("voucher=TEST-VOUCHER"), false);
+  trackBookingVoucherVerification("Ověření zahájeno");
+  trackBookingVoucherVerification("Ověření neúspěšné");
+  assert.deepEqual(bodies.map((body) => body.get("e_a")), [
+    null, null, "Otevření přes QR", "Ověření zahájeno", "Ověření neúspěšné",
+    "Ověření zahájeno", "Ověření neúspěšné",
+  ]);
+  assert.equal(bodies.at(-1)?.get("e_n"), "Rezervační formulář");
+  assert.equal(bodies.at(-1)?.get("url"), "https://ppstudio.cz/rezervace");
+  assert.ok(bodies.every((body) => !body.toString().includes("TEST-VOUCHER")));
 });
 
 test("analytická URL zachová atribuční parametry a vyřadí citlivé hodnoty podle původních pravidel", () => {
