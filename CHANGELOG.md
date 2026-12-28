@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Zabezpečení
+
+- Odstraněna bezpečnostní výjimka pro `domutils`: řetězec React Email používá opravené `domutils` 4.1.2 a audit znovu blokuje všechny nálezy High a Critical.
+
 ### Přidáno
 
 - Matomo měří otevření ověření voucheru přes QR a průběh ověřování na veřejné stránce i v rezervaci. Výsledek se zaznamená i při pozdějším načtení analytiky. Ověřovací stránka se vykazuje bez parametrů a kód voucheru se do analytiky neposílá.
