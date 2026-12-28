@@ -40,7 +40,7 @@ const expectedNodes = new Map([
   ["htmlparser2", { path: "node_modules/htmlparser2", version: "10.1.0", parent: "domutils" }],
   ["html-to-text", { path: "node_modules/html-to-text", version: "10.0.1", parent: "htmlparser2" }],
   ["@react-email/render", { path: "node_modules/@react-email/render", version: "2.3.2", parent: "html-to-text" }],
-  ["react-email", { path: "node_modules/react-email", version: "6.11.20", parent: "@react-email/render" }],
+  ["react-email", { path: "node_modules/react-email", version: "6.11.23", parent: "@react-email/render" }],
 ]);
 
 function hasExpectedNode(name, vulnerability) {
