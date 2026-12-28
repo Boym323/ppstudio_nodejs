@@ -2,7 +2,7 @@
 
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import {
   buildSafeMatomoPath,
@@ -15,6 +15,9 @@ import {
   shouldInitializeMatomoTracking,
   shouldTrackMatomoPath,
 } from "./matomo";
+
+// Výsledek a tracker se mohou hydratovat v libovolném pořadí přes hranici Suspense.
+let reportMountedVoucherResult: (() => void) | undefined;
 
 type MatomoTrackerProps = {
   disabled?: boolean;
@@ -29,6 +32,7 @@ export function MatomoTracker({ disabled = false }: MatomoTrackerProps) {
 
   useLayoutEffect(() => {
     initializeVoucherTracking(pathname, searchParams, disabled);
+    reportMountedVoucherResult?.();
     if (!shouldInitialize) return;
 
     const safePath = buildSafeMatomoPath(pathname, searchParams);
@@ -45,8 +49,13 @@ export function MatomoTracker({ disabled = false }: MatomoTrackerProps) {
 }
 
 export function PublicVoucherResultTracker({ ok }: { ok: boolean }) {
-  useEffect(() => {
-    trackPublicVoucherResult(ok);
+  useLayoutEffect(() => {
+    const report = () => trackPublicVoucherResult(ok);
+    reportMountedVoucherResult = report;
+    report();
+    return () => {
+      if (reportMountedVoucherResult === report) reportMountedVoucherResult = undefined;
+    };
   }, [ok]);
   return null;
 }
