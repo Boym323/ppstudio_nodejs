@@ -8,8 +8,13 @@ source "${SCRIPT_DIR}/release.sh"
 [[ "${RETAIN_RELEASES}" -eq 0 ]]
 validate_node_major 24
 validate_node_major 26
+validate_node_version 26.15.1
 if validate_node_major 25 >/dev/null 2>&1; then
   echo "Nepodporovaný runtime Node.js 25 byl neočekávaně přijat." >&2
+  exit 1
+fi
+if validate_node_version 26.15.0 >/dev/null 2>&1; then
+  echo "Nepovolená verze Node.js 26.15.0 byla neočekávaně přijata." >&2
   exit 1
 fi
 
@@ -40,6 +45,15 @@ if "${SCRIPT_DIR}/release.sh" --allow-dirty >/dev/null 2>&1; then
   echo "Odstraněná volba --allow-dirty byla neočekávaně přijata." >&2
   exit 1
 fi
+if "${SCRIPT_DIR}/release.sh" --node-version >/dev/null 2>&1; then
+  echo "Volba --node-version bez hodnoty byla neočekávaně přijata." >&2
+  exit 1
+fi
+(
+  NODE_VERSION=""
+  parse_args --node-version 26.15.1
+  [[ "${NODE_VERSION}" == 26.15.1 ]]
+)
 
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TEMP_DIR}"' EXIT
@@ -56,6 +70,139 @@ export NEXT_DEPLOYMENT_ID
 mkdir -p "${RELEASES_DIR}/old" "${RELEASES_DIR}/new/node_modules" "${RELEASES_DIR}/new/.next"
 touch "${RELEASES_DIR}/new/package.json"
 ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
+
+# Runtime instalace používá jen oficiální URL, ověřený podpis checksumů a SHA-256.
+# Lokální syntetický archiv pokrývá opakovaný release i fail-closed chyby bez sítě.
+(
+  NODE_RUNTIME_ROOT="${TEMP_DIR}/nodejs"
+  RELEASES_DIR="${TEMP_DIR}/node-runtime-releases"
+  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin"
+  printf '#!/bin/sh\ncase "$1" in --version) printf "v26.15.1\\n" ;; -p) printf "26\\n" ;; *) exit 1 ;; esac\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node"
+  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/npm"
+  chmod 0755 "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/npm"
+  tar -cJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" -C "${TEMP_DIR}/fixture" node-v26.15.1-linux-x64
+  archive_hash="$(sha256sum "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" | cut -d' ' -f1)"
+  printf '%s  node-v26.15.1-linux-x64.tar.xz\n' "${archive_hash}" > "${TEMP_DIR}/checksums"
+  CURL_CALLS=0
+  GPG_FAIL=0
+  CHECKSUM_FAIL=0
+  DOWNLOAD_FAIL=0
+  curl() {
+    local url="" output="" index next
+    for ((index = 1; index <= $#; index++)); do
+      case "${!index}" in
+        https://*) url="${!index}" ;;
+        --output)
+          next=$((index + 1))
+          output="${!next}"
+          ;;
+      esac
+    done
+    CURL_CALLS=$((CURL_CALLS + 1))
+    [[ "${DOWNLOAD_FAIL}" -eq 0 ]] || return 1
+    [[ "${url}" == *node-v26.15.1-linux-x64.tar.xz ]] && { cp "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" "${output}"; return 0; }
+    [[ "${url}" == *SHASUMS256.txt.asc ]] && { touch "${output}"; return 0; }
+    [[ "${url}" == *pubring.kbx ]] && { touch "${output}"; return 0; }
+    return 1
+  }
+  gpgv() {
+    [[ "${GPG_FAIL}" -eq 0 ]] || return 1
+    local output="$3"
+    if [[ "${CHECKSUM_FAIL}" -eq 1 ]]; then
+      printf '%064d  node-v26.15.1-linux-x64.tar.xz\n' 0 > "${output}"
+    else
+      cp "${TEMP_DIR}/checksums" "${output}"
+    fi
+  }
+  uname() { [[ "$1" == -s ]] && printf 'Linux\n' || printf 'x86_64\n'; }
+  stat() {
+    if [[ "$#" -eq 3 && "$1" == -c && "$3" == "${NODE_RUNTIME_ROOT}/26.15.1" ]]; then
+      case "$2" in
+        %u) printf '0\n' ;;
+        %a) printf '755\n' ;;
+        *) command stat "$@" ;;
+      esac
+    else
+      command stat "$@"
+    fi
+  }
+  test_sudo() {
+    if [[ "$1" == install ]]; then
+      shift
+      local -a install_args=() filtered_args=()
+      install_args=("$@")
+      for ((index = 0; index < ${#install_args[@]}; index++)); do
+        case "${install_args[index]}" in
+          -o|-g) index=$((index + 1)) ;;
+          *) filtered_args+=("${install_args[index]}") ;;
+        esac
+      done
+      command install "${filtered_args[@]}"
+    else
+      "$@"
+    fi
+  }
+  sudo() { test_sudo "$@"; }
+  install_node_runtime 26.15.1
+  node_runtime_is_available 26.15.1
+  [[ "${CURL_CALLS}" -eq 3 ]]
+  install_node_runtime 26.15.1
+  [[ "${CURL_CALLS}" -eq 3 ]]
+  [[ ! -e "${NODE_RUNTIME_ROOT}/24.24.0" ]]
+  mkdir -p "${TEMP_DIR}/runtime-release"
+  printf '26.15.1\n' > "${TEMP_DIR}/runtime-release/${RUNTIME_VERSION_FILE}"
+  CURRENT_RELEASE_LINK="${TEMP_DIR}/runtime-current"
+  ln -s "${TEMP_DIR}/runtime-release" "${CURRENT_RELEASE_LINK}"
+  NODE_VERSION=""
+  select_node_runtime
+  [[ "${NODE_VERSION}" == 26.15.1 ]]
+  [[ "${PATH}" == "${NODE_RUNTIME_ROOT}/26.15.1/bin:"* ]]
+
+  CURRENT_RELEASE_LINK="${TEMP_DIR}/legacy-current"
+  mkdir -p "${TEMP_DIR}/legacy-release"
+  ln -s "${TEMP_DIR}/legacy-release" "${CURRENT_RELEASE_LINK}"
+  NODE_VERSION=""
+  legacy_path="${PATH}"
+  select_node_runtime
+  [[ -z "${NODE_VERSION}" && "${PATH}" == "${legacy_path}" ]]
+
+  rm -rf "${NODE_RUNTIME_ROOT}/26.15.1"
+  DOWNLOAD_FAIL=1
+  CURL_CALLS=0
+  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+    echo "Nedostupná Node.js distribuce byla přijata." >&2
+    exit 1
+  fi
+  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && "${CURL_CALLS}" -eq 1 ]]
+  DOWNLOAD_FAIL=0
+
+  GPG_FAIL=1
+  CURL_CALLS=0
+  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+    echo "Neplatný podpis Node.js distribuce byl přijat." >&2
+    exit 1
+  fi
+  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && "${CURL_CALLS}" -eq 3 ]]
+
+  GPG_FAIL=0
+  CHECKSUM_FAIL=1
+  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+    echo "Neplatný SHA-256 Node.js distribuce byl přijat." >&2
+    exit 1
+  fi
+  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
+
+  CHECKSUM_FAIL=0
+  sudo() {
+    [[ "$1" != tar ]] || return 1
+    test_sudo "$@"
+  }
+  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+    echo "Selhání extrakce Node.js distribuce bylo ignorováno." >&2
+    exit 1
+  fi
+  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
+)
 
 # Instalační recovery musí fungovat i pro tar warningy s úspěšným exit kódem.
 for install_scenario in clean recover-warning recover-error repeated-warning unrelated-error retry-error; do
@@ -589,6 +736,7 @@ grep -Fq 'npm run voucher:templates:bootstrap' "${SCRIPT_DIR}/release.sh"
 typecheck_line="$(grep -n 'npm run typecheck' "${SCRIPT_DIR}/release.sh" | tail -1 | cut -d: -f1)"
 test_line="$(grep -n 'npm run test:release' "${SCRIPT_DIR}/release.sh" | tail -1 | cut -d: -f1)"
 build_line="$(grep -n 'npm run build' "${SCRIPT_DIR}/release.sh" | tail -1 | cut -d: -f1)"
+runtime_select_line="$(grep -n 'run_timed_step "výběr a ověření Node.js runtime" select_node_runtime' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 stop_line="$(grep -n 'run_timed_step "zastavení a ověření writerů" stop_release_writers' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 migrate_line="$(grep -n 'npx prisma migrate deploy (writeři jsou ověřeně zastavení)' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 bootstrap_line="$(grep -n 'run_timed_step "voucher template bootstrap" run_voucher_template_bootstrap' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
@@ -596,9 +744,15 @@ activate_line="$(grep -n 'activate_release "\${release_dir}"' "${SCRIPT_DIR}/rel
 activate_swap_line="$(grep -n 'set_release_link "\${CURRENT_RELEASE_LINK}" "\${release_dir}"' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 activate_start_line="$(grep -n 'if start_release_services && wait_for_web_listener' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 sync_line="$(grep -n 'run_timed_step "synchronizace systemd unitů"' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+runtime_config_line="$(grep -n 'run_timed_step "aktivace systemd Node.js runtime"' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 storage_line="$(grep -n 'run_timed_step "příprava runtime storage"' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 permissions_line="$(grep -n 'run_timed_step "runtime oprávnění release"' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 [[ "${build_line}" -lt "${permissions_line}" && "${permissions_line}" -lt "${stop_line}" ]]
+[[ "${runtime_select_line}" -lt "${build_line}" && "${runtime_config_line}" -gt "${stop_line}" ]]
+grep -Fq 'run_timed_step "zápis verze Node.js release" write_runtime_version_file' "${SCRIPT_DIR}/release.sh"
+grep -Fq 'Environment=PATH=${runtime_bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin' "${SCRIPT_DIR}/release.sh"
+grep -Fq 'ExecStart=/usr/bin/env npm run start' "${SCRIPT_DIR}/systemd/ppstudio-web.service"
+grep -Fq 'ExecStart=/usr/bin/env npm run email:worker' "${SCRIPT_DIR}/systemd/ppstudio-email-worker.service"
   grep -Fq 'run_timed_step "build" run_build_with_cache_recovery' "${SCRIPT_DIR}/release.sh"
   grep -Fq 'npm --ignore-scripts run build' "${SCRIPT_DIR}/build-cache.sh"
 [[ "${stop_line}" -lt "${sync_line}" && "${sync_line}" -lt "${storage_line}" && "${storage_line}" -lt "${migrate_line}" ]]
@@ -606,6 +760,7 @@ permissions_line="$(grep -n 'run_timed_step "runtime oprávnění release"' "${S
 
 # Bootstrap je fail-closed krok: jeho neúspěch nesmí pokračovat do aktivace.
 ACTIVATE_CALLED=0
+ACTIVATE_RELEASE_FUNCTION="$(declare -f activate_release)"
 npm() {
   if [[ "$1" == "run" && "$2" == "voucher:templates:bootstrap" ]]; then
     return 1
@@ -628,6 +783,7 @@ npm() {
 }
 RUN_DB_INTEGRATION_TESTS=1 run_release_tests
 unset -f npm activate_release
+eval "${ACTIVATE_RELEASE_FUNCTION}"
 
 WEB_ACTIVE=1
 WORKER_ACTIVE=1
@@ -658,7 +814,34 @@ done
   mkdir -p "${SYSTEMD_DIR}"
   printf 'původní web\n' > "${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service"
   ln -s /missing/vendor-worker.service "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service"
+  mkdir -p "${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service.d"
+  printf '[Service]\nEnvironment=PATH=/opt/ppstudio/nodejs/24.24.0/bin:/usr/bin\n' > "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
   backup_systemd_units
+  NODE_VERSION=26.15.1
+  NODE_RUNTIME_ROOT=/opt/ppstudio/nodejs
+  START_FAIL="${WEB_UNIT_NAME}"
+  WEB_ACTIVE=0
+  WORKER_ACTIVE=0
+  systemctl() {
+    case "$1" in
+      daemon-reload) return 0 ;;
+      show) printf 'inactive\n' ;;
+      start) [[ "$2" != "${START_FAIL}" ]] ;;
+      stop) WEB_ACTIVE=0; WORKER_ACTIVE=0 ;;
+      *) return 0 ;;
+    esac
+  }
+  sudo() { "$@"; }
+  configure_systemd_node_runtime
+  grep -Fq 'PATH=/opt/ppstudio/nodejs/26.15.1/bin:' "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
+  grep -Fq 'PATH=/opt/ppstudio/nodejs/26.15.1/bin:' "$(node_runtime_dropin_path "${WORKER_UNIT_NAME}")"
+  [[ "$({ grep -E '^(NoNewPrivileges|PrivateTmp|ProtectHome|ProtectSystem|ProtectControlGroups|ProtectKernelModules|ProtectKernelTunables|RestrictSUIDSGID)=' "${SCRIPT_DIR}/systemd/ppstudio-web.service"; } | wc -l)" -eq 8 ]]
+  if activate_release "${RELEASES_DIR}/new"; then
+    echo "Selhání aktivace runtime nevyvolalo rollback." >&2
+    exit 1
+  fi
+  [[ "$(readlink -f "${CURRENT_RELEASE_LINK}")" == "${RELEASES_DIR}/old" ]]
+  [[ "${WEB_ACTIVE}" -eq 0 && "${WORKER_ACTIVE}" -eq 0 ]]
   rm "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service"
   printf 'nový web\n' > "${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service"
   touch "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service"
@@ -666,6 +849,8 @@ done
   restore_systemd_units
   [[ "$(<"${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service")" == 'původní web' ]]
   [[ "$(readlink "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service")" == /missing/vendor-worker.service ]]
+  [[ "$(<"$(node_runtime_dropin_path "${WEB_UNIT_NAME}")")" == $'[Service]\nEnvironment=PATH=/opt/ppstudio/nodejs/24.24.0/bin:/usr/bin' ]]
+  [[ ! -e "$(node_runtime_dropin_path "${WORKER_UNIT_NAME}")" ]]
   rm -rf "${SYSTEMD_BACKUP_DIR}"
   rm "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service"
   backup_systemd_units
@@ -739,7 +924,7 @@ fi
 
 # Celý orchestrátor s nahrazenými kroky: žádné npm, DB ani systémové služby.
 # Samostatný subshell + wait zachová errexit (volání v if by jej vypnulo).
-for scenario in install-failure build-failure permissions-failure activation-failure cleanup-failure; do
+for scenario in install-failure build-failure permissions-failure migration-failure activation-failure cleanup-failure; do
   scenario_dir="${TEMP_DIR}/${scenario}"
   mkdir -p "${scenario_dir}/repo/releases"
   touch "${scenario_dir}/repo/package.json"
@@ -777,6 +962,7 @@ for scenario in install-failure build-failure permissions-failure activation-fai
           ;;
         build) [[ "${scenario}" != build-failure ]] ;;
         "runtime oprávnění release") [[ "${scenario}" != permissions-failure ]] ;;
+        "Prisma migrate deploy") [[ "${scenario}" != migration-failure ]] ;;
         "aktivace release") [[ "${scenario}" != activation-failure ]] ;;
         *) return 0 ;;
       esac
@@ -795,10 +981,14 @@ for scenario in install-failure build-failure permissions-failure activation-fai
         [[ "$(find "${scenario_dir}/repo/releases" -name 'attempt-*.log' | wc -l)" -eq 2 ]]
       fi
       ;;
-    activation-failure)
+      migration-failure|activation-failure)
       [[ "${scenario_status}" -ne 0 ]]
       grep -q '^restore$' "${scenario_dir}/steps"
       grep -q '^systemctl stop ' "${scenario_dir}/steps"
+        if [[ "${scenario}" == migration-failure ]]; then
+          grep -q '^Prisma migrate deploy$' "${scenario_dir}/steps"
+          ! grep -q '^aktivace release$' "${scenario_dir}/steps"
+        fi
       ;;
     cleanup-failure)
       [[ "${scenario_status}" -eq 0 ]]

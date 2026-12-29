@@ -8,6 +8,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Změněno
 
+- Produkční release může jedním příkazem bezpečně přejít na Node.js 26.15.1: ověří oficiálně podepsanou distribuci a SHA-256, použije runtime ve všech release krocích a spravuje systemd PATH s automatickým obnovením konfigurace při chybě. Další releasy přebírají runtime aktivního release. Node.js 24 zůstává zachovaný a rollback po neúspěšné aktivaci ponechává služby zastavené.
+
 - Node.js 26.15.1 je aktivní runtime DEV; produkční runtime zůstává beze změny do řízeného release. Node.js 24.24.0 je zachovaná a ověřená rollback verze. CI zatím ověřuje obě verze.
 
 - Aktualizovány kompatibilní patch a minor verze React/Radix, e-mailových a serverových knihoven, Tailwind a Next.js ESLint konfigurace; typy Node.js odpovídají cílovému Node.js 26. Bezpečnostní audit zůstává bez nálezů.
