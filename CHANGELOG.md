@@ -8,6 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Změněno
 
+- Produkční instalace nyní obsahuje `tsx` a `dotenv`, které vyžaduje samostatný e-mailový worker. Odstraněn byl zastaralý `sharp` záznam v `allowScripts` a neaktivní React Email override; Prisma používá ověřený upstream `deepmerge-ts@8.0.2` a bezpečnostní override `test-exclude → glob@14.0.7` zůstává.
 - Voucherová PDF nadále používají stejné subsety, metriky a české znaky, ale nyní vkládají validované statické TTF oddělené od webových WOFF2; Fontsource Noto Sans je připnutý na 6.0.1.
 - Node.js 26.x je jediná podporovaná řada; přesnou verzi výhradně určuje `.nvmrc`, který používá CI i `release.sh`. Konzistenční kontrola hlídá `.nvmrc`, `engines` a workflow. Release ověřený runtime vybere před kontrolou aplikačního `node`, takže systémová starší verze v `PATH` neovlivní nasazení; podpis, SHA-256, integrita runtime, DB ochrany a atomický rollback zůstávají zachované.
 
