@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.54.0] - 2026-12-29
+
 ### Změněno
 
 - Produkční release může jedním příkazem bezpečně přejít na Node.js 26.15.1: ověří oficiálně podepsanou distribuci a SHA-256, použije runtime ve všech release krocích a spravuje systemd PATH s automatickým obnovením konfigurace při chybě. Další releasy přebírají runtime aktivního release. Node.js 24 zůstává zachovaný a rollback po neúspěšné aktivaci ponechává služby zastavené.
