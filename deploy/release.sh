@@ -242,7 +242,7 @@ load_target_node_version() {
     echo "Chybí běžný soubor .nvmrc; cílový runtime nelze určit." >&2
     return 1
   }
-  while IFS= read -r version || [[ -n "${version}" ]]; do
+  while IFS= read -r version && version="${version%$'\r'}" || [[ -n "${version}" ]]; do
     line_count=$((line_count + 1))
     if [[ "${line_count}" -ne 1 || ! "${version}" =~ ^26\.[0-9]+\.[0-9]+$ ]]; then
       echo "Soubor .nvmrc musí obsahovat právě jednu přesnou verzi Node.js 26 ve tvaru 26.x.y." >&2
@@ -296,7 +296,7 @@ runtime_tree_is_secure() {
   canonical_root="$(realpath -e -- "${root}")" || { echo "Nelze bezpečně určit cestu Node.js runtime: ${root}." >&2; return 1; }
   root_device="$(stat -Lc '%d' -- "${root}")" || { echo "Nelze ověřit filesystem Node.js runtime: ${root}." >&2; return 1; }
   manifest="$(mktemp)" || { echo "Nelze vytvořit manifest Node.js runtime: ${root}." >&2; return 1; }
-  if ! find -P "${root}" -printf '%U\t%m\t%y\t%D\t%n\t%p\0' >"${manifest}" 2>/dev/null; then
+  if ! find -P "${root}" -xdev -printf '%U\t%m\t%y\t%D\t%n\t%p\0' >"${manifest}" 2>/dev/null; then
     rm -f -- "${manifest}"
     echo "Průchod soubory Node.js runtime selhal: ${root}." >&2
     return 1

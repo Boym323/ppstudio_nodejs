@@ -33,7 +33,7 @@ const grep = take("--grep", "");
 const repeatEach = take("--repeat-each", "");
 const allowedArgs = new Set(["--clean-build", "--fresh-env", "--smoke", "--instances", "--project", "--file", "--grep", "--repeat-each"]);
 for (let i = 0; i < args.length; i += 1) {
-  if (!allowedArgs.has(args[i])) throw new Error(`Neznámý argument: ${args[i]}`);
+  if (!allowedArgs.has(args[i])) throw new Error("Neznámý argument lokálního E2E runneru.");
   if (["--instances", "--project", "--file", "--grep", "--repeat-each"].includes(args[i])) i += 1;
 }
 if (!Number.isInteger(requestedInstances) || requestedInstances < 1 || requestedInstances > 4) {
@@ -51,7 +51,6 @@ try { adminUrl = new URL(process.env.PPSTUDIO_E2E_ADMIN_URL); } catch { throw ne
 if (!["postgres:", "postgresql:"].includes(adminUrl.protocol) || !isLoopbackAddress(adminUrl.hostname) || adminUrl.pathname !== "/postgres" || !adminUrl.port || !adminUrl.username || !adminUrl.password || adminUrl.searchParams.has("host") || adminUrl.searchParams.getAll("schema").length > 1) {
   throw new Error("PPSTUDIO_E2E_ADMIN_URL smí mířit pouze na lokální maintenance DB postgres.");
 }
-const adminClient = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 2500 });
 const runId = `${new Date().toISOString().replaceAll(/[-:.TZ]/g, "").slice(0, 14)}-${randomBytes(3).toString("hex")}`;
 const rootOutput = path.join(root, ".e2e-local", runId);
 const dbPrefix = freshEnvironment ? `ppstudio_e2e_${runId.replaceAll("-", "").toLowerCase()}` : "ppstudio_e2e";
@@ -64,9 +63,9 @@ function withDb(raw, database) {
 
 function run(command, commandArgs, env, label) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, commandArgs, { cwd: root, env, stdio: "inherit" });
-    child.once("error", reject);
-    child.once("exit", (code, signal) => code === 0 ? resolve() : reject(new Error(`${label} selhal (code=${code ?? "null"}, signal=${signal ?? "none"}).`)));
+    const child = spawn(command, commandArgs, { cwd: root, env, stdio: "ignore" });
+    child.once("error", () => reject(new E2ESafeError(`${label} se nepodařilo spustit.`)));
+    child.once("close", (code, signal) => code === 0 ? resolve() : reject(new E2ESafeError(`${label} selhal (code=${code ?? "null"}, signal=${signal ?? "none"}).`)));
   });
 }
 
@@ -191,11 +190,11 @@ function runtimeEnv(index, total, dir) {
 
 async function sourceFingerprint(env) {
   const listed = await new Promise((resolve, reject) => {
-    const child = spawn("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
+    const child = spawn("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] });
     const chunks = [];
     child.stdout.on("data", (part) => chunks.push(part));
     child.once("error", reject);
-    child.once("exit", (code) => code === 0 ? resolve(Buffer.concat(chunks).toString("utf8").split("\0").filter(Boolean).sort()) : reject(new Error("git ls-files selhal.")));
+    child.once("close", (code) => code === 0 ? resolve(Buffer.concat(chunks).toString("utf8").split("\0").filter(Boolean).sort()) : reject(new Error("git ls-files selhal.")));
   });
   const hash = createHash("sha256");
   const buildInputs = listed.filter((relative) => relative.startsWith("src/") || relative.startsWith("public/")
@@ -223,6 +222,7 @@ async function sourceFingerprint(env) {
 }
 
 async function ensureDatabases(count) {
+  const adminClient = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 2500 });
   await adminClient.connect();
   try {
     const adminIdentity = await readDatabaseIdentity(adminClient);
@@ -297,18 +297,18 @@ async function assertPortAvailable(port) {
   }).finally(() => new Promise((resolve) => server.close(resolve)));
 }
 
-class E2EPreflightError extends Error {}
+class E2ESafeError extends Error {}
 
 async function assertPlaywrightBrowsers() {
   const playwrightVersion = require("playwright/package.json").version;
   const testVersion = require("@playwright/test/package.json").version;
-  if (playwrightVersion !== testVersion) throw new E2EPreflightError("Verze balíčků playwright a @playwright/test se liší.");
+  if (playwrightVersion !== testVersion) throw new E2ESafeError("Verze balíčků playwright a @playwright/test se liší.");
   const { chromium, webkit } = await import("playwright");
   const engines = smoke || project === "chromium" || project === "mobile-chrome" ? [chromium]
     : project === "mobile-safari" ? [webkit] : [chromium, webkit];
   for (const engine of engines) {
     const executable = engine.executablePath();
-    try { await fs.access(executable); } catch { throw new E2EPreflightError(engine === chromium ? "Chybí prohlížeč Chromium pro Playwright." : "Chybí prohlížeč WebKit pro Playwright."); }
+    try { await fs.access(executable); } catch { throw new E2ESafeError(engine === chromium ? "Chybí prohlížeč Chromium pro Playwright." : "Chybí prohlížeč WebKit pro Playwright."); }
   }
 }
 
@@ -322,7 +322,7 @@ async function main() {
   const quota = cpuQuota.trim().split(/\s+/).map(Number);
   const cpuCount = quota[0] > 0 && quota[1] > 0 ? quota[0] / quota[1] : (await import("node:os")).availableParallelism();
   const safeInstanceLimit = Math.min(4, Math.max(1, Math.floor(cpuCount)), Math.max(1, Math.floor(memBytes / (4 * 1024 ** 3))));
-  if (requestedInstances > safeInstanceLimit) throw new E2EPreflightError(`Bezpečný limit DEV LXC je ${safeInstanceLimit} instance/instancí (${cpuCount} CPU, ${Math.round(memBytes / 1024 ** 3)} GiB RAM bez swapu); ${requestedInstances} odmítnuto.`);
+  if (requestedInstances > safeInstanceLimit) throw new E2ESafeError(`Bezpečný limit DEV LXC je ${safeInstanceLimit} instance/instancí (${cpuCount} CPU, ${Math.round(memBytes / 1024 ** 3)} GiB RAM bez swapu); ${requestedInstances} odmítnuto.`);
   await assertPlaywrightBrowsers();
   for (let index = 0; index < requestedInstances; index += 1) {
     await assertPortAvailable(Number(process.env.PPSTUDIO_E2E_PORT_BASE ?? "3210") + index);
@@ -431,7 +431,10 @@ async function main() {
   await fs.writeFile(path.join(rootOutput, "run-summary.json"), `${JSON.stringify({ runId, requestedInstances, incompleteReports, totals, stages, resourceMetrics, failedInstances: failures.length }, null, 2)}\n`, { mode: 0o600 });
   console.info(`Testy: ${totals.passed} PASS, ${totals.failed} FAIL, ${totals.skipped} SKIP, ${totals.flaky} flaky. CPU peak ${resourceMetrics.peakCpuPercentOfAvailable}%, RAM peak ${resourceMetrics.peakMemoryMiB} MiB, swap ${resourceMetrics.peakSwapMiB} MiB, I/O ${resourceMetrics.cgroupIoReadWriteMiB} MiB.`);
   console.info(`Detaily: ${rootOutput}.`);
-  if (failures.length) throw new Error(failures.map((result) => result.reason.message).join("\n"));
+  if (failures.length) {
+    const messages = failures.map(({ reason }) => reason instanceof E2ESafeError ? reason.message : "Instance Playwrightu selhala.");
+    throw new E2ESafeError(messages.join("\n"));
+  }
 }
 
 // Linux abstract sockets are released by the kernel even after an abrupt exit.
@@ -439,7 +442,7 @@ const lock = createServer((socket) => socket.destroy());
 async function runExclusive() {
   await new Promise((resolve, reject) => {
     lock.once("error", (error) => reject(error.code === "EADDRINUSE"
-      ? new E2EPreflightError("Jiný lokální E2E běh již používá sdílené databáze a buildy.")
+      ? new E2ESafeError("Jiný lokální E2E běh již používá sdílené databáze a buildy.")
       : error));
     lock.listen("\0ppstudio-e2e-local", resolve);
   });
@@ -447,7 +450,7 @@ async function runExclusive() {
 }
 
 runExclusive().catch((error) => {
-  console.error(error instanceof E2EPreflightError
+  console.error(error instanceof E2ESafeError
     ? error.message
     : "Lokální E2E běh selhal. Podrobnosti mohou obsahovat citlivé údaje a nebyly vypsány.");
   process.exitCode = 1;
