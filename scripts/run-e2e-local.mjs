@@ -54,7 +54,6 @@ if (!["postgres:", "postgresql:"].includes(adminUrl.protocol) || !["localhost", 
 const adminClient = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 2500 });
 const runId = `${new Date().toISOString().replaceAll(/[-:.TZ]/g, "").slice(0, 14)}-${randomBytes(3).toString("hex")}`;
 const rootOutput = path.join(root, ".e2e-local", runId);
-const buildDir = path.join(root, ".next-e2e");
 const dbPrefix = freshEnvironment ? `ppstudio_e2e_${runId.replaceAll("-", "").toLowerCase()}` : "ppstudio_e2e";
 
 function withDb(raw, database) {
@@ -313,30 +312,26 @@ async function main() {
   }
   stages.databaseAndFixturesSeconds = (Date.now() - prepStart) / 1000;
 
-  const buildEnv = { ...envs[0], NODE_ENV: "production", PPSTUDIO_NEXT_DIST_DIR: ".next-e2e" };
-  const buildKey = await sourceFingerprint(buildEnv);
-  const keyFile = path.join(buildDir, ".ppstudio-e2e-build-key");
-  let cached = false;
-  if (!cleanBuild) {
-    try { cached = (await fs.readFile(keyFile, "utf8")).trim() === buildKey; } catch {}
-  }
-  if (!cached) {
+  for (const env of envs) {
+    const buildEnv = { ...env, NODE_ENV: "production" };
+    const buildDir = path.join(root, env.PPSTUDIO_NEXT_DIST_DIR);
+    const buildKey = await sourceFingerprint(buildEnv);
+    const keyFile = path.join(buildDir, ".ppstudio-e2e-build-key");
     if (cleanBuild) await fs.rm(buildDir, { recursive: true, force: true });
-    const started = Date.now();
-    await run("npm", ["run", "pretest:e2e"], buildEnv, "E2E build");
-    stages.buildSeconds = (Date.now() - started) / 1000;
-    await fs.writeFile(keyFile, `${buildKey}\n`, { mode: 0o600 });
-    console.info(`Build: ${stages.buildSeconds.toFixed(1)} s (nový)`);
-  } else console.info("Build: bezpečně znovu použit (shoda zdrojů, lockfile a všech stabilních env hodnot).");
-
-  if (requestedInstances > 1) {
-    for (let index = 1; index < requestedInstances; index += 1) {
-      const target = path.join(root, `.next-e2e-${index + 1}`);
-      await fs.rm(target, { recursive: true, force: true });
-      await fs.cp(buildDir, target, { recursive: true, filter: (source) => !source.includes(`${path.sep}cache${path.sep}`) });
+    if ((await readCounterFile(keyFile)).trim() === buildKey) {
+      console.info(`Build ${env.PLAYWRIGHT_BASE_URL}: použit z cache.`);
+      continue;
     }
+    await fs.rm(keyFile, { force: true });
+    const started = Date.now();
+    await run("npm", ["run", "build"], buildEnv, `E2E build ${env.PLAYWRIGHT_BASE_URL}`);
+    const seconds = (Date.now() - started) / 1000;
+    stages.buildSeconds += seconds;
+    await fs.writeFile(keyFile, `${buildKey}\n`, { mode: 0o600 });
+    console.info(`Build ${env.PLAYWRIGHT_BASE_URL}: ${seconds.toFixed(1)} s (nový)`);
   }
 
+  const instanceStarts = [];
   const results = await Promise.allSettled(envs.map(async (env, index) => {
     const cli = ["playwright", "test", "--fully-parallel", "--shard", `${index + 1}/${requestedInstances}`];
     if (smoke) cli.push(
@@ -352,9 +347,13 @@ async function main() {
     if (grep) cli.push("--grep", grep);
     if (repeatEach) cli.push("--repeat-each", repeatEach);
     const started = Date.now();
-    await run("npx", cli, env, `Playwright instance ${index + 1}`);
-    const elapsed = (Date.now() - started) / 1000;
-    stages.instanceSeconds[index] = elapsed;
+    instanceStarts[index] = started;
+    try {
+      await run("npx", cli, env, `Playwright instance ${index + 1}`);
+    } finally {
+      stages.instanceSeconds[index] = (Date.now() - started) / 1000;
+    }
+    const elapsed = stages.instanceSeconds[index];
     console.info(`Instance ${index + 1}: ${elapsed.toFixed(1)} s`);
   }));
   const failures = results.filter((result) => result.status === "rejected");
@@ -370,7 +369,7 @@ async function main() {
       const instanceIndex = dirs.indexOf(dir);
       const elapsed = stages.instanceSeconds[instanceIndex] ?? 0;
       stages.serverStartupSeconds ??= [];
-      stages.serverStartupSeconds[instanceIndex] = Math.max(0, (marker.timestamp - (Date.now() - elapsed * 1000)) / 1000);
+      stages.serverStartupSeconds[instanceIndex] = Math.max(0, (marker.timestamp - instanceStarts[instanceIndex]) / 1000);
       stages.testDurationSeconds ??= [];
       stages.testDurationSeconds[instanceIndex] = (report.stats?.duration ?? 0) / 1000;
       stages.reportGenerationEstimateSeconds ??= [];

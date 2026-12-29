@@ -195,17 +195,19 @@ validate_node_version() {
 }
 
 node_runtime_is_available() {
-  local version="$1" bin_dir expected_node_version runtime_dir
-  bin_dir="$(node_runtime_bin "${version}")"
-  runtime_dir="${NODE_RUNTIME_ROOT}/${version}"
-  expected_node_version="v${version}"
+  local version="$1" runtime_dir="${NODE_RUNTIME_ROOT}/$1"
   [[ ! -L "${runtime_dir}" && -d "${runtime_dir}" ]] || return 1
   runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
   runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
-  runtime_tree_is_secure "${runtime_dir}" || return 1
+  verify_node_runtime "${runtime_dir}" "${version}"
+}
+
+verify_node_runtime() {
+  local bin_dir="$1/bin" expected_node_version="v$2"
+  runtime_tree_is_secure "$1" || return 1
   [[ -x "${bin_dir}/node" && -x "${bin_dir}/npm" ]] || return 1
   [[ "$("${bin_dir}/node" --version 2>/dev/null)" == "${expected_node_version}" ]] || return 1
-  "${bin_dir}/npm" --version >/dev/null 2>&1
+  PATH="${bin_dir}:${PATH}" "${bin_dir}/npm" --version >/dev/null 2>&1
 }
 
 runtime_tree_is_secure() {
@@ -238,8 +240,12 @@ runtime_parent_is_secure() {
 
 install_node_runtime() {
   local version="$1" platform arch archive base_url download_dir keyring checksum_file archive_path staging_dir target_dir
-  local node_version_bin
+  local node_version_bin runtime_parent
   validate_node_version "${version}" || return 1
+  runtime_parent="$(dirname -- "${NODE_RUNTIME_ROOT}")"
+  if [[ ! -e "${runtime_parent}" && ! -L "${runtime_parent}" ]]; then
+    sudo mkdir -m 0755 -- "${runtime_parent}" || return 1
+  fi
   runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
   if [[ -e "${NODE_RUNTIME_ROOT}" || -L "${NODE_RUNTIME_ROOT}" ]]; then
     runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
@@ -298,8 +304,8 @@ install_node_runtime() {
   staging_dir="${NODE_RUNTIME_ROOT}/.${version}.install.$$"
   if ! sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}" \
     || ! sudo install -d -o root -g root -m 0755 "${staging_dir}" \
-    || ! sudo tar -xJf "${archive_path}" --strip-components=1 -C "${staging_dir}" \
-    || ! sudo test -x "${staging_dir}/bin/node" \
+    || ! sudo tar --no-same-owner -xJf "${archive_path}" --strip-components=1 -C "${staging_dir}" \
+    || ! verify_node_runtime "${staging_dir}" "${version}" \
     || ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
     sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
     rm -rf -- "${download_dir}"
@@ -1062,7 +1068,6 @@ run_release() {
     echo "PPSTUDIO_RELEASES_DIR nesmí obsahovat pracovní checkout." >&2
     exit 1
   fi
-  mkdir -p -- "${RELEASES_DIR}"
 
   load_runtime_env
   prepare_runtime_storage --validate-only
@@ -1085,6 +1090,9 @@ run_release() {
   confirm_or_exit
   RELEASE_STARTED_AT=${SECONDS}
   check_root_permissions_hint
+  mkdir -p -- "${RELEASES_DIR}"
+  sudo chgrp "${RUNTIME_GROUP}" "${RELEASES_DIR}"
+  sudo chmod g+x "${RELEASES_DIR}"
 
   if [[ "${SKIP_PULL}" -ne 1 ]]; then
     log "git pull --ff-only"

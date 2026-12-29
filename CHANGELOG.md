@@ -6,6 +6,11 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- První nasazení vytvoří chybějící adresář `/opt/ppstudio` a zajistí webu i workeru průchod do adresáře s releasy. Instalace Node.js ověří oprávnění a funkčnost runtime ještě před přesunem do cílového adresáře.
+- Lokální E2E instance používají build pro vlastní port a čas spuštění každé instance se měří nezávisle na ostatních.
+
 ### Zabezpečení
 
 - E2E runner před migracemi ověřuje skutečný PostgreSQL host, port a název databáze a odmítá nejednoznačná či neizolovaná připojení.

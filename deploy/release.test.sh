@@ -93,7 +93,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
 # Runtime instalace používá jen oficiální URL, ověřený podpis checksumů a SHA-256.
 # Lokální syntetický archiv pokrývá opakovaný release i fail-closed chyby bez sítě.
 (
-  NODE_RUNTIME_ROOT="${TEMP_DIR}/nodejs"
+  NODE_RUNTIME_ROOT="${TEMP_DIR}/ppstudio/nodejs"
   RELEASES_DIR="${TEMP_DIR}/node-runtime-releases"
   mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin"
   printf '#!/bin/sh\ncase "$1" in --version) printf "v26.15.1\\n" ;; -p) printf "26\\n" ;; *) exit 1 ;; esac\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node"
@@ -241,6 +241,18 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
 
   CHECKSUM_FAIL=0
+  sudo() {
+    test_sudo "$@" || return 1
+    if [[ "$1" == tar ]]; then
+      chmod 0775 "${NODE_RUNTIME_ROOT}/.26.15.1.install.$$/bin/node"
+    fi
+  }
+  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+    echo "Neplatný staging Node.js byl přijat." >&2
+    exit 1
+  fi
+  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && ! -e "${NODE_RUNTIME_ROOT}/.26.15.1.install.$$" ]]
+
   sudo() {
     [[ "$1" != tar ]] || return 1
     test_sudo "$@"
@@ -978,6 +990,7 @@ for scenario in install-failure build-failure permissions-failure migration-fail
   touch "${scenario_dir}/repo/package.json"
   (
     source "${SCRIPT_DIR}/release.sh"
+    RUNTIME_GROUP="$(id -gn)"
     REPO_DIR="${scenario_dir}/repo"
     RELEASES_DIR="${REPO_DIR}/releases"
     SKIP_PULL=1
