@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="${PPSTUDIO_REPO_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 SYSTEMD_DIR="${PPSTUDIO_SYSTEMD_DIR:-/etc/systemd/system}"
+NODE_RUNTIME_ROOT="/opt/ppstudio/nodejs"
 RELEASES_DIR="${PPSTUDIO_RELEASES_DIR:-${REPO_DIR}/releases}"
 CURRENT_RELEASE_LINK="${REPO_DIR}/current"
 PREVIOUS_RELEASE_LINK="${REPO_DIR}/previous"
@@ -14,6 +15,9 @@ TMPFILES_FILE="ppstudio.tmpfiles.conf"
 RUNTIME_USER="ppstudio"
 RUNTIME_GROUP="ppstudio"
 RUNTIME_RELEASE_ENV_FILE=".release-env"
+RUNTIME_VERSION_FILE=".release-node-version"
+NODE_RUNTIME_DROPIN_NAME="50-ppstudio-node-runtime.conf"
+NODE_26_RELEASE_KEY_FINGERPRINT="890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4"
 HEALTH_URL="${PPSTUDIO_HEALTH_URL:-http://127.0.0.1:3000/api/health}"
 LIVENESS_URL="${PPSTUDIO_LIVENESS_URL:-http://127.0.0.1:3000/api/health/live}"
 SMOKE_URL="${PPSTUDIO_SMOKE_URL:-http://127.0.0.1:3000/}"
@@ -39,6 +43,8 @@ RELEASE_WRITERS_STOPPED=0
 RELEASE_STARTED_AT=""
 SYSTEMD_BACKUP_DIR=""
 SYSTEMD_UNITS_CHANGED=0
+NODE_VERSION=""
+NODE_VERSION_PREVIOUS=""
 RELEASE_STEP_DURATIONS=()
 
 usage() {
@@ -50,6 +56,7 @@ Volby:
   --skip-pull        Přeskočit 'git pull --ff-only'
   --skip-lint        Přeskočit 'npm run lint'
   --no-cache         Build bez obnovení a uložení kompilační cache
+  --node-version V   Použít nebo nainstalovat přesnou verzi Node.js (26.15.1)
   --keep-releases N  Ponechat N posledních dalších release (výchozí: 0)
   --yes              Přeskočit interaktivní potvrzení
   -h, --help         Zobrazit nápovědu
@@ -170,6 +177,133 @@ validate_node_major() {
       return 1
       ;;
   esac
+}
+
+node_runtime_bin() {
+  printf '%s/%s/bin' "${NODE_RUNTIME_ROOT}" "$1"
+}
+
+validate_node_version() {
+  case "$1" in
+    26.15.1) return 0 ;;
+    *)
+      echo "Volba --node-version podporuje pouze ověřený migrační cíl 26.15.1 (zjištěno '$1')." >&2
+      return 1
+      ;;
+  esac
+}
+
+node_runtime_is_available() {
+  local version="$1" bin_dir expected_node_version runtime_dir runtime_mode
+  bin_dir="$(node_runtime_bin "${version}")"
+  runtime_dir="${NODE_RUNTIME_ROOT}/${version}"
+  expected_node_version="v${version}"
+  [[ ! -L "${runtime_dir}" && -d "${runtime_dir}" ]] || return 1
+  [[ "$(stat -c '%u' "${runtime_dir}" 2>/dev/null)" == 0 ]] || return 1
+  runtime_mode="$(stat -c '%a' "${runtime_dir}" 2>/dev/null)" || return 1
+  (( (8#${runtime_mode} & 0022) == 0 )) || return 1
+  [[ -x "${bin_dir}/node" && -x "${bin_dir}/npm" ]] || return 1
+  [[ "$("${bin_dir}/node" --version 2>/dev/null)" == "${expected_node_version}" ]] || return 1
+  "${bin_dir}/npm" --version >/dev/null 2>&1
+}
+
+install_node_runtime() {
+  local version="$1" platform arch archive base_url download_dir keyring checksum_file archive_path staging_dir target_dir
+  local node_version_bin
+  validate_node_version "${version}" || return 1
+  if node_runtime_is_available "${version}"; then
+    log "Node.js ${version} už je ověřený v $(node_runtime_bin "${version}"); instalaci přeskakuji."
+    return 0
+  fi
+
+  target_dir="${NODE_RUNTIME_ROOT}/${version}"
+  if [[ -e "${target_dir}" || -L "${target_dir}" ]]; then
+    echo "Cílový runtime ${target_dir} existuje, ale není kompletní/platný; odmítám jej přepsat." >&2
+    return 1
+  fi
+  platform="$(uname -s)"
+  arch="$(uname -m)"
+  [[ "${platform}" == Linux ]] || { echo "Instalace runtime podporuje pouze Linux." >&2; return 1; }
+  case "${arch}" in
+    x86_64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) echo "Nepodporovaná architektura pro Node.js: ${arch}." >&2; return 1 ;;
+  esac
+
+  require_cmd gpgv
+  require_cmd sha256sum
+  require_cmd tar
+  require_cmd xz
+  require_cmd curl
+  download_dir="$(mktemp -d -p "${RELEASES_DIR}" '.node-runtime.XXXXXX')" || return 1
+  base_url="https://nodejs.org/dist/v${version}"
+  archive="node-v${version}-linux-${arch}.tar.xz"
+  archive_path="${download_dir}/${archive}"
+  checksum_file="${download_dir}/SHASUMS256.txt"
+  keyring="${download_dir}/nodejs-release-keys.kbx"
+
+  log "Ověřuji dostupnost Node.js ${version} na nodejs.org."
+  if ! curl --fail --silent --show-error --location --max-filesize 100000000 "${base_url}/${archive}" --output "${archive_path}" \
+    || ! curl --fail --silent --show-error --location "${base_url}/SHASUMS256.txt.asc" --output "${download_dir}/SHASUMS256.txt.asc" \
+    || ! curl --fail --silent --show-error --location "https://github.com/nodejs/release-keys/raw/refs/heads/main/gpg/pubring.kbx" --output "${keyring}"; then
+    echo "Node.js ${version} nebo oficiální ověřovací materiál není dostupný; runtime nebyl změněn." >&2
+    rm -rf -- "${download_dir}"
+    return 1
+  fi
+
+  local signature_status
+  if ! signature_status="$(gpgv --status-fd=1 --keyring="${keyring}" --output "${checksum_file}" "${download_dir}/SHASUMS256.txt.asc" 2>/dev/null)" \
+    || ! awk -v expected="${NODE_26_RELEASE_KEY_FINGERPRINT}" '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $3 == expected { found = 1 } END { exit !found }' <<<"${signature_status}" \
+    || ! grep -Eq "^[[:xdigit:]]{64}[[:space:]]+\*?${archive//./\\.}$" "${checksum_file}" \
+    || ! (cd "${download_dir}" && sha256sum --check --status <(grep -E "^[[:xdigit:]]{64}[[:space:]]+\*?${archive//./\\.}$" "${checksum_file}")); then
+    echo "Podpis nebo SHA-256 distribuce Node.js ${version} není platný; instalaci odmítám." >&2
+    rm -rf -- "${download_dir}"
+    return 1
+  fi
+
+  staging_dir="${NODE_RUNTIME_ROOT}/.${version}.install.$$"
+  if ! sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}" \
+    || ! sudo install -d -o root -g root -m 0755 "${staging_dir}" \
+    || ! sudo tar -xJf "${archive_path}" --strip-components=1 -C "${staging_dir}" \
+    || ! sudo test -x "${staging_dir}/bin/node" \
+    || ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
+    sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
+    rm -rf -- "${download_dir}"
+    echo "Instalace Node.js ${version} selhala; Node.js 24 ani jiný runtime nebyl odstraněn." >&2
+    return 1
+  fi
+  rm -rf -- "${download_dir}"
+  node_version_bin="$(node_runtime_bin "${version}")"
+  if ! node_runtime_is_available "${version}"; then
+    echo "Nainstalovaný runtime ${version} neprošel kontrolou node/npm; adresář zachovávám pro diagnostiku." >&2
+    return 1
+  fi
+  log "Node.js ${version} je nainstalovaný a ověřený v ${node_version_bin}."
+}
+
+select_node_runtime() {
+  local current_version current_release_target recorded_version
+  if [[ -z "${NODE_VERSION}" && -L "${CURRENT_RELEASE_LINK}" ]]; then
+    current_release_target="$(readlink -f "${CURRENT_RELEASE_LINK}")" || return 1
+    if [[ -f "${current_release_target}/${RUNTIME_VERSION_FILE}" ]]; then
+      recorded_version="$(<"${current_release_target}/${RUNTIME_VERSION_FILE}")"
+      if [[ "${recorded_version}" == 26.15.1 ]]; then
+        NODE_VERSION="${recorded_version}"
+        log "Přebírám Node.js ${NODE_VERSION} z aktivního release; zachovám runtime napříč celým dalším releasem."
+      fi
+    fi
+  fi
+  if [[ -z "${NODE_VERSION}" ]]; then
+    current_version="$(node --version | sed 's/^v//')"
+    NODE_VERSION_PREVIOUS="${current_version}"
+    return 0
+  fi
+  validate_node_version "${NODE_VERSION}" || return 1
+  NODE_VERSION_PREVIOUS="$(node --version | sed 's/^v//')"
+  install_node_runtime "${NODE_VERSION}" || return 1
+  export PATH="$(node_runtime_bin "${NODE_VERSION}"):${PATH}"
+  check_node_runtime || return 1
+  [[ "$(node --version)" == "v${NODE_VERSION}" ]] || return 1
 }
 
 check_node_runtime() {
@@ -324,6 +458,10 @@ NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID}
 DEPLOYMENT_VERSION=${DEPLOYMENT_VERSION}
 GIT_HASH=${GIT_HASH}
 EOF
+}
+
+write_runtime_version_file() {
+  printf '%s\n' "$(node --version | sed 's/^v//')" > "$1"
 }
 
 create_release_workspace() {
@@ -569,6 +707,28 @@ rollback_release() {
   return 1
 }
 
+node_runtime_dropin_path() {
+  printf '%s/%s.service.d/%s' "${SYSTEMD_DIR}" "$1" "${NODE_RUNTIME_DROPIN_NAME}"
+}
+
+configure_systemd_node_runtime() {
+  local unit_name dropin_dir dropin_path runtime_bin
+  [[ -n "${NODE_VERSION}" ]] || return 0
+  runtime_bin="$(node_runtime_bin "${NODE_VERSION}")"
+  for unit_name in "${WEB_UNIT_NAME}" "${WORKER_UNIT_NAME}"; do
+    dropin_path="$(node_runtime_dropin_path "${unit_name}")"
+    dropin_dir="$(dirname "${dropin_path}")"
+    sudo install -d -m 0755 "${dropin_dir}" || return 1
+    sudo tee "${dropin_path}" >/dev/null <<EOF
+[Service]
+Environment=PATH=${runtime_bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+EOF
+    sudo chmod 0644 "${dropin_path}" || return 1
+  done
+  sudo systemctl daemon-reload || return 1
+  SYSTEMD_UNITS_CHANGED=1
+}
+
 activate_release() {
   local release_dir="$1"
   local previous_target=""
@@ -617,23 +777,35 @@ ensure_unit_installed() {
 }
 
 backup_systemd_units() {
-  local unit_name unit_file
+  local unit_name unit_file dropin_path dropin_name
   SYSTEMD_BACKUP_DIR="$(mktemp -d)"
   for unit_name in "${WEB_UNIT_NAME}" "${WORKER_UNIT_NAME}"; do
     unit_file="$(unit_file_name "${unit_name}")"
     if sudo test -e "${SYSTEMD_DIR}/${unit_file}" || sudo test -L "${SYSTEMD_DIR}/${unit_file}"; then
       sudo cp -a -- "${SYSTEMD_DIR}/${unit_file}" "${SYSTEMD_BACKUP_DIR}/${unit_file}"
     fi
+    dropin_path="$(node_runtime_dropin_path "${unit_name}")"
+    if sudo test -e "${dropin_path}" || sudo test -L "${dropin_path}"; then
+      dropin_name="${unit_name}.service.d-${NODE_RUNTIME_DROPIN_NAME}"
+      sudo cp -a -- "${dropin_path}" "${SYSTEMD_BACKUP_DIR}/${dropin_name}"
+    fi
   done
 }
 
 restore_systemd_units() {
-  local unit_name unit_file
+  local unit_name unit_file dropin_path dropin_name
   for unit_name in "${WEB_UNIT_NAME}" "${WORKER_UNIT_NAME}"; do
     unit_file="$(unit_file_name "${unit_name}")"
     sudo rm -f -- "${SYSTEMD_DIR}/${unit_file}" || return 1
     if [[ -e "${SYSTEMD_BACKUP_DIR}/${unit_file}" || -L "${SYSTEMD_BACKUP_DIR}/${unit_file}" ]]; then
       sudo cp -a -- "${SYSTEMD_BACKUP_DIR}/${unit_file}" "${SYSTEMD_DIR}/${unit_file}" || return 1
+    fi
+    dropin_path="$(node_runtime_dropin_path "${unit_name}")"
+    dropin_name="${unit_name}.service.d-${NODE_RUNTIME_DROPIN_NAME}"
+    sudo rm -f -- "${dropin_path}" || return 1
+    if [[ -e "${SYSTEMD_BACKUP_DIR}/${dropin_name}" || -L "${SYSTEMD_BACKUP_DIR}/${dropin_name}" ]]; then
+      sudo install -d -m 0755 "$(dirname "${dropin_path}")" || return 1
+      sudo cp -a -- "${SYSTEMD_BACKUP_DIR}/${dropin_name}" "${dropin_path}" || return 1
     fi
   done
   sudo systemctl daemon-reload || return 1
@@ -786,6 +958,14 @@ parse_args() {
         USE_BUILD_CACHE=0
         shift
         ;;
+      --node-version)
+        if [[ $# -lt 2 ]]; then
+          echo "Volba --node-version vyžaduje hodnotu." >&2
+          exit 1
+        fi
+        NODE_VERSION="$2"
+        shift 2
+        ;;
       --keep-releases)
         RETAIN_RELEASES="$2"
         shift 2
@@ -878,6 +1058,8 @@ run_release() {
     log "Přeskakuji git pull (--skip-pull)."
   fi
 
+  run_timed_step "výběr a ověření Node.js runtime" select_node_runtime
+
   run_timed_step "kontrola lokálních migrací" check_local_migration_directories
 
   run_timed_step "příprava deployment environmentu" prepare_deployment_env
@@ -921,6 +1103,7 @@ run_release() {
   run_timed_step "uložení kompilační cache" save_build_cache
 
   run_timed_step "zápis runtime release environmentu" write_runtime_release_env_file "${RELEASE_BUILD_DIR}/${RUNTIME_RELEASE_ENV_FILE}"
+  run_timed_step "zápis verze Node.js release" write_runtime_version_file "${RELEASE_BUILD_DIR}/${RUNTIME_VERSION_FILE}"
 
   local release_name
   local release_dir
@@ -936,6 +1119,7 @@ run_release() {
   run_timed_step "záloha systemd unitů" backup_systemd_units
   SYSTEMD_UNITS_CHANGED=1
   run_timed_step "synchronizace systemd unitů" sync_systemd_units
+  run_timed_step "aktivace systemd Node.js runtime" configure_systemd_node_runtime
   run_timed_step "příprava runtime storage" prepare_runtime_storage
 
   cd "${release_dir}"
