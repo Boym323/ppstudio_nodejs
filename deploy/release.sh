@@ -209,13 +209,23 @@ node_runtime_is_available() {
 }
 
 runtime_tree_is_secure() {
-  local root="$1"
+  local root="$1" entry owner mode
   [[ -d "${root}" && ! -L "${root}" ]] || return 1
   [[ "$(stat -c '%u' "${root}" 2>/dev/null)" == 0 ]] || return 1
-  if find "${root}" -xdev \( ! -uid 0 -o \( \( -type f -o -type d \) -a -perm /0022 \) \) -print -quit 2>/dev/null | grep -q .; then
-    echo "Node.js runtime obsahuje položku mimo vlastnictví root nebo zapisovatelnou skupinou/ostatními: ${root}." >&2
-    return 1
-  fi
+  while IFS= read -r -d '' entry; do
+    owner="$(stat -c '%u' "${entry}" 2>/dev/null)" || return 1
+    if [[ "${owner}" != 0 ]]; then
+      echo "Node.js runtime obsahuje položku mimo vlastnictví root: ${entry}." >&2
+      return 1
+    fi
+    if [[ ! -L "${entry}" && ( -f "${entry}" || -d "${entry}" ) ]]; then
+      mode="$(stat -c '%a' "${entry}" 2>/dev/null)" || return 1
+      if (( (8#${mode} & 0022) != 0 )); then
+        echo "Node.js runtime obsahuje položku zapisovatelnou skupinou/ostatními: ${entry}." >&2
+        return 1
+      fi
+    fi
+  done < <(find "${root}" -xdev -print0 2>/dev/null)
 }
 
 runtime_parent_is_secure() {

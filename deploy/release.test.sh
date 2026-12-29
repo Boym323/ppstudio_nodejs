@@ -146,12 +146,8 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   }
   uname() { [[ "$1" == -s ]] && printf 'Linux\n' || printf 'x86_64\n'; }
   stat() {
-    if [[ "$#" -eq 3 && "$1" == -c && "$3" == "${NODE_RUNTIME_ROOT}/26.15.1" ]]; then
-      case "$2" in
-        %u) printf '0\n' ;;
-        %a) printf '755\n' ;;
-        *) command stat "$@" ;;
-      esac
+    if [[ "$#" -eq 3 && "$1" == -c && ( "$3" == "${NODE_RUNTIME_ROOT}"* || "$3" == "$(dirname "${NODE_RUNTIME_ROOT}")" ) && "$2" == %u ]]; then
+      printf '0\n'
     else
       command stat "$@"
     fi
