@@ -217,6 +217,79 @@ Referenční `--print-config` inventář zahrnuje TSX/TS soubory (114 aktivních
 - Desktopové detaily `Služby` a `Kategorie služeb` nyní používají Radix Dialog/drawer primitives vedle lokálních React komponent a Tailwind stylů; viz `docs/RADIX_UI_MIGRATION.md`.
 - Lokální media storage vrstva zůstává na stávajícím stacku Next.js, Prisma a Node filesystemu; `sharp` přidává jen lehkou upload-time normalizaci a varianty bez CDN a bez komplexního responsive image systému.
 
+## DEP-04 – inventura, bezpečnost a optimalizace (2026-12-29)
+
+Audit byl proveden nad čistým `origin/main`/HEAD `58b70bcffebe30ad7055e5f98d67f77f3fb3dee3` na DEV hostu `zl-dev-web-ppstudio` (Node.js 26.15.1, npm 11.21.3). Pracovní větev je `codex/dep-02-eslint-10`; její HEAD je shodný s `origin/main`. DEV ani produkční databáze nebyly kontaktovány. DEP-01 (Noto Sans), DEP-02 (ESLint peer kompatibilita) a předchozí rozhodnutí o Prisma 8 se neopakují. Samostatný výsledek označený DEP-03 nebyl v lokální dokumentaci, Git historii ani vyhledání DokuWiki nalezen; proto nebyla připsána neověřená rozhodnutí a audit vychází z doložených aktualizací PR #229/#230/#235 a aktuálního lockfilu.
+
+### Výchozí inventura a bezpečnost
+
+| Metrika | Výsledek |
+|---|---|
+| Přímé balíčky | 31 produkčních a 19 vývojových záznamů v manifestu včetně typových balíčků |
+| Lockfile | 885 instalovatelných záznamů, 805 jmen, 867 unikátních kombinací jméno/verze; 56 jmen má více verzí |
+| Peer a integrita | `npm ls --all` bez problémů; 0 chybějících `integrity` u balíčků z registru; čisté `npm ci` uspělo |
+| Registry a zdroje | Všech 885 záznamů používá `registry.npmjs.org`; žádné Git dependency ani vlastní registry |
+| npm audit | Kompletní i `--omit=dev`: 0 zranitelností; čisté instalace rovněž 0 |
+| Podpisy | `npm audit signatures`: `invalid: []`, `missing: []` |
+| Licence | Lockfile uvádí licenci pro všech 885 záznamů. 10 variant `@img/sharp-libvips-*` (z toho osm pro Linux/glibc/musl) je `LGPL-3.0-or-later`; další platformní balíčky sharp obsahují LGPL ve složených licencích. Nejde o právní závěr; ověřit podmínky distribuce release archivu. |
+| Install skripty | `npm install-scripts ls` v izolované instalaci nevrátil nezkontrolované přímé skripty; `npm ci` oběma režimy prošlo. Lockfile označuje hooky pro Prisma, esbuild, unrs-resolver a volitelné fsevents. fsevents není whitelisted, protože se na Linuxu neinstaluje; macOS scénář nebyl měřen. |
+| Nativní soubory | V plné linuxové instalaci nalezeno 6 souborů `.node`; navíc jsou přítomné platformní SWC, Prisma a libvips binárky. |
+
+`npm outdated` na přímých závislostech vrací pouze ESLint 9.39.5 a Prisma 7.10.1 jako zastaralé vůči aktuálním major verzím. Jde o výslovně odložené DEP-02/Prisma 8 oblasti, a proto zde nejsou znovu analyzovány. Ostatní přímé závislosti nemají novější verzi v rámci deklarovaného rozsahu.
+
+Lockfile neobsahuje historii změn správců balíčků, takže z něj nelze spolehlivě vyhodnotit převody vlastnictví npm účtů. Tato změna správců nebyla auditována samostatným historickým registry reportem; ověřené registry podpisy potvrzují integritu publikovaných artefaktů, nikoli stabilitu vlastnictví.
+
+### Overrides – účel, stav a rozhodnutí
+
+| Override | Původní důvod a aktuální důkaz | Potřebnost / doporučení |
+|---|---|---|
+| `@prisma/config → effect@3.22.1` | Bezpečnostní oprava; Prisma config 7.10.1 deklaruje `effect@3.20.0`, lockfile vynucuje opravenou 3.22.1. Historie změny a changelog potvrzují bezpečnostní původ. | **Ponechat.** Odstranění bez ověření advisory by mohlo vrátit zranitelnou verzi. |
+| `@eslint/config-array`, `@eslint/eslintrc`, `@typescript-eslint/typescript-estree`, `eslint`, `eslint-config-next → eslint-plugin-import`, `eslint-plugin-jsx-a11y`, `eslint-plugin-react` → `minimatch@11.0.10` | Bezpečnostní override GHSA-g3hv-75wg-m249; tyto větve dosud deklarují starší rozsahy. Lockfile potvrzuje 11.0.10; aktuální audit je čistý. | **Ponechat všechny uvedené větve.** Bezpečnou upstream náhradu rodičů nebylo doloženo. |
+| `react-email → glob@14.0.7` | Původní bezpečnostní oprava pro starší React Email strom. `npm explain glob` v aktuálním lockfile ukazuje pouze `test-exclude@8.0.0`; `react-email@6.11.23` nemá větev glob. | **Doloženě neaktivní override.** Samostatný policy PR může odstranit pouze tuto větev; není zde balíček, kterému by se obnovila zranitelná verze. |
+| `test-exclude → glob@14.0.7` | Oprava GHSA-3g3m-2fjr-6pw4 v test/coverage řetězci; `npm explain glob` potvrzuje tuto aktivní větev. | **Ponechat.** API kompatibilita byla v DEP-02 ověřena, audit je čistý. |
+| `test-exclude → minimatch@11.0.10` | Stejný bezpečnostní důvod jako výše; `test-exclude` má vlastní větev nezávislou na ESLint. | **Ponechat.** Nepokrývá ji override jiných rodičů. |
+| `postcss@8.5.23` | Transitivní CSS toolchain; historie dokládá explicitní pin, ale původní commit nepřiřazuje konkrétní advisory. Lockfile řeší 8.5.23 a aktuální audit je čistý. | **Ponechat do ověření rodičovských rozsahů.** Není přímá závislost; důvod nepřepisovat jako doloženou security opravu. |
+| `next@16.5.3` | Shoduje se s přesně připnutou přímou závislostí Next. | V aktuálním stromu neduplikuje balíček; **ponechat jako pojistku verze**. Odstranění nemá změřený přínos. |
+| `find-my-way@9.7.0` | Historie dokládá změnu tranzitivní verze 9.6.0 → 9.7.0, nikoli konkrétní důvod/advisory. Aktuální strom i audit jsou čisté. | **Ponechat do ověření rodičovských rozsahů.** Bez dalšího důkazu neoznačovat za bezpečnostní opravu. |
+| `sharp: "$sharp"` | Sjednocuje tranzitivní sharp na přímé `sharp@0.35.6`, aby se zabránilo rozdílným nativním binárkám. | **Ponechat.** Současný strom obsahuje jednu verzi. |
+| `deepmerge-ts@8.0.1` | Bezpečnostní oprava původní zranitelné řady v Prisma config. Aktuální `@prisma/config@7.10.1` však deklaruje `deepmerge-ts@8.0.2`, zatímco override vynucuje starší 8.0.1; audit současného stromu je čistý. | **Podmíněný kandidát na odstranění.** Nejdřív izolovaně ověřit 8.0.2, npm audit, Prisma generate/validate a build; zatím neměnit. |
+| `mysql2@3.26.0` | Historický changelog potvrzuje bezpečnostní opravu Prisma/CLI řetězce. | **Ponechat** bez nové kontroly upstream rodičů a advisories. |
+| `js-yaml@4.3.2` | Historie potvrzuje bezpečnostní opravu ve vývojových e-mailových nástrojích. | **Ponechat**; jde o dev větev. |
+| `@react-email/render → html-to-text → htmlparser2@^12.0.0` | Řeší React Email parserovou větev: opravený `domutils@4.1.2` nebyl dostupný v původním rozsahu. Lockfile potvrzuje htmlparser2 12.0.0 a kompatibilní domutils 4.1.2. | **Ponechat.** Neodstraňovat bezpečnostní řešení bez opraveného upstream rozsahu a čistého auditu. |
+
+### Nálezy a plán
+
+| ID | Nález, důkaz a soubory | Priorita | Doporučení / přínos | Riziko, regrese a odhad |
+|---|---|---|---|---|
+| DEP-04-01 | `tsx` je v `devDependencies`, ale `deploy/systemd/ppstudio-email-worker.service` spouští produkční `npm run email:worker`, jehož script je `tsx scripts/email-delivery-worker.ts`. Release dnes instaluje `--include=dev`, takže aktuální provoz tím není rozbitý. | P2 | Samostatný malý PR přesune `tsx` do `dependencies`; opraví klasifikaci produkčního workeru, bez očekávané úspory instalace. | Ověřit čisté CI/release install, `email:worker:check-imports`, worker start a release test. 1–2 h. |
+| DEP-04-02 | `allowScripts` stále obsahuje `sharp@0.34.5`, zatímco manifest a lockfile mají `sharp@0.35.6`. `npm install-scripts ls` nehlásí nezkontrolované hooky; aktuální sharp balíček nemá lifecycle script. | P3 | V samostatném policy-only PR odstranit zastaralý pin; přínos je přesnější evidence, 0 B a 0 s očekávané úspory. | Před změnou znovu ověřit manifest tarballu a čisté `npm ci`, `npm install-scripts ls`, media testy. <1 h. |
+| DEP-04-03 | `deepmerge-ts` override 8.0.1 přepisuje rozsah/verzi deklarovanou `@prisma/config` 7.10.1 (8.0.2). Současný audit je 0, ale nelze z toho odvodit bezpečnost alternativní verze bez nového izolovaného auditu. | P3 | Kandidát k samostatnému ověření a případnému odstranění; možná aktualizace na upstream patch, žádná doložená úspora velikosti. | Zachovat Prisma config/generate/validate a celý audit; 2–4 h. |
+| DEP-04-04 | Lockfile zahrnuje LGPL libvips runtime přes `sharp`; manifesty uvádějí licence, ale repo neobsahuje strojový compliance report. | P2 | Zkontrolovat, zda interní release archivy a případné další šíření splňují požadavky LGPL; nejde o doloženou nekompatibilitu aplikace. | Právní/provozní review, bez regresních testů; 1–3 h. |
+| DEP-04-05 | `overrides.react-email.glob` už neodpovídá aktuálnímu stromu: `npm explain glob` ukazuje jen `test-exclude → glob@14.0.7`. | P3 | V samostatném policy PR odstranit pouze neaktivní React Email větev; bezpečnostní override `test-exclude → glob` zachovat. Přínos: méně mrtvé policy konfigurace, 0 B a 0 s. | Ověřit lockfile diff, npm audit (včetně dev), `npm ls glob`, e-mail preview. <1 h. |
+
+Nepoužitou přímou závislost se nepodařilo prokázat. `temporal-polyfill` se neimportuje přímo ze zdrojů PP Studio, ale je požadovaným peerem FullCalendar 7.2.0 a `@full-ui/headless-calendar` jej skutečně importuje; odstranit jej nelze. `@react-email/ui` dynamicky řeší CLI `react-email dev`; `esbuild` sdílí `tsx` a React Email CLI. Další velké runtime knihovny (`sharp`, `@napi-rs/canvas`, `pdfjs-dist`, `pdf-lib`, React Email, FullCalendar, tabulky, grafy, auth a validace) mají doloženou roli. Některé nástroje (typy, Playwright, axe, Prisma CLI) jsou používány kompilátorem, testy nebo release workflow; jejich odstranění z manifestu nemá doloženou úsporu.
+
+### Měřený baseline
+
+Všechny instalační/build metriky pochází z čistého `git archive` HEAD v `/tmp`, bez `.env` a bez přístupu k DEV/produkční DB. Full install použil `npm ci --include=dev`; prod install `npm ci --omit=dev`. Časy jsou jednorázová DEV host měření a závisejí na cache/IO.
+
+| Metrika | Plný strom | `--omit=dev` |
+|---|---:|---:|
+| Instalace | 735 balíčků, 35 s | 405 balíčků, 28 s |
+| `node_modules` (alokované místo) | 1,2 GB | 953 MB |
+| `node_modules` (apparent bytes) | 1 048 139 772 B | 888 009 008 B |
+| Max RSS npm ci | 1 445 436 kB | 1 258 432 kB |
+
+Čistý `npm run build` s validními syntetickými env hodnotami a fiktivním `DATABASE_URL` na `127.0.0.1:1` skončil PASS za 142 s, max RSS 1 394 968 kB. Výstup `.next` 218 MB, `.next/server` 73 MB, `.next/static` 3,7 MB. 50 klientských JS souborů má 2 634 027 B (2,51 MiB) raw; gzip stream concatenovaných souborů měří 787 765 B, což je kompresní odhad, ne přesná velikost konkrétní HTTP navigace. Velikost `node_modules` se nesmí zaměnit se serverovým buildem ani staženým JS.
+
+Max RSS z `npm ci` a buildu je vrchol procesu nástroje, nikoli dopad jednotlivé knihovny na běžící web. Per-package provozní paměť nebyla spolehlivě izolovatelná ani změřena; bez reprodukovatelného route workloadu by samostatné hodnoty byly zavádějící.
+
+Největší fyzické adresáře plné instalace: `next` 213 MiB; `@prisma` 169 MiB; `@next` 108 MiB; `@typescript` 58 MiB; `@react-email` 50 MiB; `prisma` 40 MiB; `pdfjs-dist` 37 MiB; `@napi-rs` 34 MiB; `effect` 33 MiB; `@electric-sql` 25 MiB; `pdf-lib` 23 MiB; `@img` 19 MiB; `es-toolkit` 18 MiB; `playwright-core` 14 MiB; `prettier` 11 MiB; `@esbuild` 11 MiB; `recharts` 11 MiB; `es-abstract` 10 MiB; `@babel` 10 MiB; `@tailwindcss` 9 MiB. Jde o velikosti adresářů/branches, ne o velikosti jednotlivých npm tarballů. Z klientského JS je velká instalace hlavně serverová/vývojová; tyto počty nepředstavují payload jedné stránky.
+
+### Závěr optimalizace
+
+Nebyla prokázána bezpečná změna, která by zmenšila klientský JS, produkční build nebo provozní paměť bez změny funkce. Všechny velké runtime balíčky mají doloženou přímou roli; platformní nativní varianty se na Linuxu neinstalují všechny. Drobné policy údržby jsou neaktivní React Email glob override a zastaralý sharp `allowScripts` pin; `tsx` je klasifikační oprava a `deepmerge-ts` je podmíněný bezpečnostní/kompatibilitní experiment. Potenciál úspory pro běžící aplikaci je proto nyní **0 B prokázaných**. Doporučené pořadí dalších PR: 1) `tsx` classification, 2) odstranit neaktivní React Email glob větev, 3) odstranit zastaralý sharp policy pin, 4) izolovaně prověřit deepmerge override, 5) samostatně uzavřít LGPL distribuci podle skutečného release modelu. ESLint 10 a Prisma 8 zůstávají mimo tento plán.
+
 ## Pravidla aktualizací
 - Minimálně 1x měsíčně zkontrolovat bezpečnostní a major update.
 - Před major updatem ověřit kompatibilitu a sepsat dopad.
