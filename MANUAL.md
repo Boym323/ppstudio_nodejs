@@ -91,7 +91,7 @@ OWNER spravuje šablony v `/admin/vouchery/sablony`. Draft lze nahrát a upravit
 - Pro širší booking regresi nově počítej i s `src/features/booking/lib/booking-public-voucher.integration.test.ts` (vytvoření veřejné rezervace, obsazený slot, snapshot služby/ceny/délky) a `src/features/booking/lib/booking-email-worker.integration.test.ts` (24h reminder scheduler + e-mail worker delivery).
 
 ## Setup projektu krok za krokem
-1. Připrav Node.js 24 LTS, npm 10+ a PostgreSQL 15+.
+1. Připrav Node.js 26 LTS, npm 10+ a PostgreSQL 15+.
 2. Naklonuj repozitář a v rootu vytvoř `.env` z `.env.example`.
 3. Nastav aspoň `DATABASE_URL`, `SHADOW_DATABASE_URL`, `ADMIN_SESSION_SECRET`, `NEXT_PUBLIC_APP_URL` a lokální `MEDIA_STORAGE_ROOT`.
 4. Pro lokální vývoj preferuj `EMAIL_DELIVERY_MODE=log`, aby se neposílaly reálné e-maily.
@@ -103,7 +103,7 @@ OWNER spravuje šablony v `/admin/vouchery/sablony`. Draft lze nahrát a upravit
 
 Poznámka k runtime:
 
-- Repo nově cílí na `Node 24 LTS`.
+- Repo podporuje pouze `Node 26 LTS`.
 - Lokálně použij `nvm use` podle [`.nvmrc`](.nvmrc#L1) nebo jiný ekvivalentní version manager.
 - V CI i produkci drž stejnou major verzi Node, aby `npm ci`, build a nativní balíčky (`sharp`, Prisma) běžely nad stejným ABI.
 
@@ -425,7 +425,7 @@ Browser E2E vrstva používá Playwright a spouští se samostatně:
 npm run test:e2e
 ```
 
-E2E testy nejdřív vytvoří produkční build, startují lokální `next start` server na samostatném portu, přepínají e-mail delivery do `log` režimu a seedují izolovaná data pro veřejnou rezervaci, storno, přesun termínu a admin potvrzení rezervace. Booking fixture rozkládá termíny podle `runId` do širšího rozpětí budoucích dní a časů, aby stale aktivní E2E rezervace ze staršího nedočištěného běhu náhodně neobsadily stejný veřejný čas. Self-service přesun termínu má v Playwrightu cíleně o něco širší timeout, protože čeká na plný server action roundtrip nad produkčním buildem; pokud je i „úspěšný“ náhradní slot mezitím obsazený paralelním během, test fallbackově zkusí další dostupné sloty a čeká na skutečný success heading. Při prvním spuštění na novém stroji může být potřeba doinstalovat Playwright browser přes `npx playwright install chromium`. Na Node 24 držíme Playwright alespoň na řadě `1.60+`; starší `1.59.1` se v GitHub Actions uměla zaseknout při rozbalování browser downloadu po dosažení `100 %`.
+E2E testy nejdřív vytvoří produkční build, startují lokální `next start` server na samostatném portu, přepínají e-mail delivery do `log` režimu a seedují izolovaná data pro veřejnou rezervaci, storno, přesun termínu a admin potvrzení rezervace. Booking fixture rozkládá termíny podle `runId` do širšího rozpětí budoucích dní a časů, aby stale aktivní E2E rezervace ze staršího nedočištěného běhu náhodně neobsadily stejný veřejný čas. Self-service přesun termínu má v Playwrightu cíleně o něco širší timeout, protože čeká na plný server action roundtrip nad produkčním buildem; pokud je i „úspěšný“ náhradní slot mezitím obsazený paralelním během, test fallbackově zkusí další dostupné sloty a čeká na skutečný success heading. Při prvním spuštění na novém stroji může být potřeba doinstalovat Playwright browser přes `npx playwright install chromium`. Playwright drž na podporované verzi odpovídající lockfile; starší `1.59.1` se v GitHub Actions uměla zaseknout při rozbalování browser downloadu po dosažení `100 %`.
 Build pro Playwright musí běžet se stejným `NEXT_PUBLIC_APP_URL` jako následný `PLAYWRIGHT_BASE_URL`/`next start` (`http://127.0.0.1:3100`, pokud nenastavíte jinak). `NEXT_PUBLIC_*` hodnoty se inlinují už při buildu; když se build udělá třeba na interním hostu serveru a test běží na `127.0.0.1:3100`, admin login redirect pošle browser na špatný origin a E2E skončí `ERR_CONNECTION_REFUSED`. Stejně tak musí build dostat testovací `NEXT_PUBLIC_MATOMO_*` hodnoty, protože Playwright smoke kontroluje Matomo `_paq` ve výsledném klientském bundle. Veřejné canonical URL přitom dál držíme přes `NEXT_PUBLIC_SITE_URL=https://ppstudio.cz`.
 Admin smoke scénáře pro OWNER/SALON role mají záměrně vyšší timeout `90_000 ms`, protože kontrolují více admin sekcí za sebou a v CI mohou čistě kvůli délce průchodu přesáhnout výchozích `45_000 ms`.
 Reschedule E2E scénář po ověření runtime kolize přepíná na předem určený nekolizní slot z fixture, ne na "další" tlačítko podle pořadí. Při rozšiřování fixture proto drž explicitní cílové labely nebo ISO start časy a zachovej run-specific rozptyl termínů, aby test zůstal order-independent a stabilní v CI i lokálně.

@@ -4,19 +4,27 @@ set -euo pipefail
 # Izolované regresní scénáře release mechanismu; nespouštějí npm, Prisma ani systemd.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/release.sh"
+TARGET_NODE_VERSION="$(<"${SCRIPT_DIR}/../.nvmrc")"
+load_target_node_version
+[[ "${NODE_VERSION}" == "${TARGET_NODE_VERSION}" ]]
+
+(
+  REPO_DIR="$(mktemp -d)"
+  trap 'rm -rf "${REPO_DIR}"' EXIT
+  for invalid_node_version in 26 26.x 27.1.0 ""; do
+    printf '%s\n' "${invalid_node_version}" > "${REPO_DIR}/.nvmrc"
+    NODE_VERSION=""
+    if load_target_node_version >/dev/null 2>&1; then
+      echo "Neplatná cílová verze Node.js byla načtena z .nvmrc: ${invalid_node_version}." >&2
+      exit 1
+    fi
+  done
+  printf '%s\n' "${TARGET_NODE_VERSION}" > "${REPO_DIR}/.nvmrc"
+  load_target_node_version
+  [[ "${NODE_VERSION}" == "${TARGET_NODE_VERSION}" ]]
+)
 
 [[ "${RETAIN_RELEASES}" -eq 0 ]]
-validate_node_major 24
-validate_node_major 26
-validate_node_version 26.15.1
-if validate_node_major 25 >/dev/null 2>&1; then
-  echo "Nepodporovaný runtime Node.js 25 byl neočekávaně přijat." >&2
-  exit 1
-fi
-if validate_node_version 26.15.0 >/dev/null 2>&1; then
-  echo "Nepovolená verze Node.js 26.15.0 byla neočekávaně přijata." >&2
-  exit 1
-fi
 
 grep -q '^User=ppstudio$' "${SCRIPT_DIR}/systemd/ppstudio-web.service"
 grep -q '^Group=ppstudio$' "${SCRIPT_DIR}/systemd/ppstudio-email-worker.service"
@@ -49,11 +57,10 @@ if "${SCRIPT_DIR}/release.sh" --node-version >/dev/null 2>&1; then
   echo "Volba --node-version bez hodnoty byla neočekávaně přijata." >&2
   exit 1
 fi
-(
-  NODE_VERSION=""
-  parse_args --node-version 26.15.1
-  [[ "${NODE_VERSION}" == 26.15.1 ]]
-)
+if (parse_args --node-version "${TARGET_NODE_VERSION}") >/dev/null 2>&1; then
+  echo "Odstraněná volba --node-version byla neočekávaně přijata." >&2
+  exit 1
+fi
 
 # Ověř přes pevný historický commit, který prokazatelně neobsahuje --node-version.
 # Skript se spustí v minimálním validním checkoutu a musí odmítnout volbu parserem.
@@ -66,7 +73,7 @@ git -C "${SCRIPT_DIR}/.." show "${legacy_release_ref}:deploy/release.sh" > "${le
 git -C "${SCRIPT_DIR}/.." show "${legacy_release_ref}:deploy/build-cache.sh" > "${legacy_dir}/deploy/build-cache.sh"
 printf '{"name":"legacy-release-regression","private":true}\n' >"${legacy_dir}/package.json"
 set +e
-bash "${legacy_dir}/deploy/release.sh" --node-version 26.15.1 >"${legacy_output}" 2>&1
+bash "${legacy_dir}/deploy/release.sh" --node-version "${TARGET_NODE_VERSION}" >"${legacy_output}" 2>&1
 legacy_status=$?
 set -e
 if [[ "${legacy_status}" -ne 1 ]]; then
@@ -113,14 +120,14 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
 (
   NODE_RUNTIME_ROOT="${TEMP_DIR}/ppstudio/nodejs"
   RELEASES_DIR="${TEMP_DIR}/node-runtime-releases"
-  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin"
-  printf '#!/bin/sh\ncase "$1" in --version) printf "v26.15.1\\n" ;; -p) printf "26\\n" ;; *) exit 1 ;; esac\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node"
-  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
-  ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/npm"
-  chmod 0755 "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
-  tar --owner=1001 --group=1001 -cJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" -C "${TEMP_DIR}/fixture" node-v26.15.1-linux-x64
-  archive_hash="$(sha256sum "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" | cut -d' ' -f1)"
-  printf '%s  node-v26.15.1-linux-x64.tar.xz\n' "${archive_hash}" > "${TEMP_DIR}/checksums"
+  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin" "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin"
+  printf '#!/bin/sh\ncase "$1" in --version) printf "v%s\\n" ;; -p) printf "26\\n" ;; *) exit 1 ;; esac\n' "${TARGET_NODE_VERSION}" > "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node"
+  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+  ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/npm"
+  chmod 0755 "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node" "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+  tar --owner=1001 --group=1001 -cJf "${TEMP_DIR}/node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz" -C "${TEMP_DIR}/fixture" node-v${TARGET_NODE_VERSION}-linux-x64
+  archive_hash="$(sha256sum "${TEMP_DIR}/node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz" | cut -d' ' -f1)"
+  printf "%s  node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz\n" "${archive_hash}" > "${TEMP_DIR}/checksums"
   CURL_CALLS=0
   GPG_FAIL=0
   GPG_FINGERPRINT="890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4"
@@ -139,7 +146,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     done
     CURL_CALLS=$((CURL_CALLS + 1))
     [[ "${DOWNLOAD_FAIL}" -eq 0 ]] || return 1
-    [[ "${url}" == *node-v26.15.1-linux-x64.tar.xz ]] && { cp "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" "${output}"; return 0; }
+    [[ "${url}" == *node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz ]] && { cp "${TEMP_DIR}/node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz" "${output}"; return 0; }
     [[ "${url}" == *SHASUMS256.txt.asc ]] && { touch "${output}"; return 0; }
     [[ "${url}" == *pubring.kbx ]] && { touch "${output}"; return 0; }
     return 1
@@ -156,7 +163,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
       esac
     done
     if [[ "${CHECKSUM_FAIL}" -eq 1 ]]; then
-      printf '%064d  node-v26.15.1-linux-x64.tar.xz\n' 0 > "${output}"
+      printf "%064d  node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz\n" 0 > "${output}"
     else
       cp "${TEMP_DIR}/checksums" "${output}"
     fi
@@ -204,76 +211,76 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     return 0
   }
   mkdir -p "${NODE_RUNTIME_ROOT}"
-  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}" --no-same-owner
+  tar -xJf "${TEMP_DIR}/node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}" --no-same-owner
   # Vytvoř stav instalátoru 97d1f1b4af25: sudo tar zachoval vlastníka 1001 z oficiálního archivu.
-  rm -rf "${NODE_RUNTIME_ROOT}/26.15.1"
-  install -d -m 0755 "${NODE_RUNTIME_ROOT}/26.15.1"
-  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1" --no-same-owner
+  rm -rf "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}"
+  install -d -m 0755 "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}"
+  tar -xJf "${TEMP_DIR}/node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" --no-same-owner
   FIND_TEST_OWNER=1001
-  install_node_runtime 26.15.1
-  node_runtime_is_available 26.15.1
+  install_node_runtime ${TARGET_NODE_VERSION}
+  node_runtime_is_available ${TARGET_NODE_VERSION}
   [[ "${FIND_TEST_OWNER}" == 0 ]]
   [[ "${CURL_CALLS}" -eq 3 ]]
   # Změněný legacy runtime se nikdy neopravuje in-place.
   FIND_TEST_OWNER=1001
-  original_runtime_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)"
-  printf '#!/bin/sh\nexit 9\n' >"${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
-  install_node_runtime 26.15.1
-  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${original_runtime_hash}" ]]
+  original_runtime_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" | cut -d' ' -f1)"
+  printf '#!/bin/sh\nexit 9\n' >"${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node"
+  install_node_runtime ${TARGET_NODE_VERSION}
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" | cut -d' ' -f1)" == "${original_runtime_hash}" ]]
   [[ "${FIND_TEST_OWNER}" == 0 ]]
   legacy_backup_changed=0
   while IFS= read -r legacy_backup; do
     if [[ "$(sha256sum "${legacy_backup}/bin/node" | cut -d' ' -f1)" != "${original_runtime_hash}" ]]; then
       legacy_backup_changed=1
     fi
-  done < <(find "$(node_runtime_archive_root)" -maxdepth 1 -type d -name '.26.15.1.legacy.*')
+  done < <(find "$(node_runtime_archive_root)" -maxdepth 1 -type d -name ".${TARGET_NODE_VERSION}.legacy.*")
   [[ "${legacy_backup_changed}" -eq 1 ]]
   unset -f runtime_tree_is_secure
   eval "${original_runtime_security}"
   if [[ "$(id -u)" == 0 ]]; then
-    ln "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" "${NODE_RUNTIME_ROOT}/26.15.1/bin/node-hardlink"
-    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/26.15.1" >/dev/null 2>&1; then
+    ln "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node-hardlink"
+    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" >/dev/null 2>&1; then
       echo "Hardlinkovaný Node.js soubor byl přijat." >&2
       exit 1
     fi
-    rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/node-hardlink"
-    ln -s /etc/passwd "${NODE_RUNTIME_ROOT}/26.15.1/bin/external"
-    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/26.15.1" >/dev/null 2>&1; then
+    rm "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node-hardlink"
+    ln -s /etc/passwd "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/external"
+    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" >/dev/null 2>&1; then
       echo "Externí symlink v Node.js runtime byl přijat." >&2
       exit 1
     fi
-    rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/external"
+    rm "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/external"
     mountpoint() { return 0; }
-    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/26.15.1" >/dev/null 2>&1; then
+    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" >/dev/null 2>&1; then
       echo "Mountpoint Node.js runtime byl přijat." >&2
       exit 1
     fi
     unset -f mountpoint
   fi
-  chmod 0775 "${NODE_RUNTIME_ROOT}/26.15.1"
-  if node_runtime_is_available 26.15.1 >/dev/null 2>&1; then
+  chmod 0775 "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}"
+  if node_runtime_is_available ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Zapisovatelný Node.js runtime byl přijat." >&2
     exit 1
   fi
-  chmod 0755 "${NODE_RUNTIME_ROOT}/26.15.1"
-  chmod 0775 "${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
-  if node_runtime_is_available 26.15.1 >/dev/null 2>&1; then
+  chmod 0755 "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}"
+  chmod 0775 "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node"
+  if node_runtime_is_available ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Zapisovatelný Node.js binární soubor byl přijat." >&2
     exit 1
   fi
-  chmod 0755 "${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
-  ln -s /etc/passwd "${NODE_RUNTIME_ROOT}/26.15.1/bin/escape"
+  chmod 0755 "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node"
+  ln -s /etc/passwd "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/escape"
   if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
     echo "Symlink z runtime stromu mířící mimo strom byl přijat." >&2
     exit 1
   fi
-  rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/escape"
-  ln -s missing-target "${NODE_RUNTIME_ROOT}/26.15.1/bin/broken"
+  rm "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/escape"
+  ln -s missing-target "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/broken"
   if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
     echo "Neplatný symlink v runtime stromu byl přijat." >&2
     exit 1
   fi
-  rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/broken"
+  rm "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/broken"
   find() { printf '0\t755\td\t%s' "${NODE_RUNTIME_ROOT}"; }
   if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
     echo "Neúplný výstup find v runtime kontrole byl přijat." >&2
@@ -294,86 +301,90 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     exit 1
   fi
   FIND_TEST_OWNER=0
-  install_node_runtime 26.15.1
+  install_node_runtime ${TARGET_NODE_VERSION}
   [[ "${CURL_CALLS}" -eq 6 ]]
-  install_node_runtime 26.15.1
+  install_node_runtime ${TARGET_NODE_VERSION}
   [[ "${CURL_CALLS}" -eq 6 ]]
-  [[ ! -e "${NODE_RUNTIME_ROOT}/24.24.0" ]]
   mkdir -p "${TEMP_DIR}/runtime-release"
-  printf '26.15.1\n' > "${TEMP_DIR}/runtime-release/${RUNTIME_VERSION_FILE}"
+  printf '%s\n' "${TARGET_NODE_VERSION}" > "${TEMP_DIR}/runtime-release/${RUNTIME_VERSION_FILE}"
   CURRENT_RELEASE_LINK="${TEMP_DIR}/runtime-current"
   ln -s "${TEMP_DIR}/runtime-release" "${CURRENT_RELEASE_LINK}"
-  NODE_VERSION=""
+  mkdir -p "${TEMP_DIR}/system-node24"
+  printf '#!/bin/sh\nprintf "v24.24.0\\n"\n' > "${TEMP_DIR}/system-node24/node"
+  chmod 0755 "${TEMP_DIR}/system-node24/node"
+  PATH="${TEMP_DIR}/system-node24:${PATH}"
+  [[ "$(node --version)" == v24.24.0 ]]
   select_node_runtime
-  [[ "${NODE_VERSION}" == 26.15.1 ]]
-  [[ "${PATH}" == "${NODE_RUNTIME_ROOT}/26.15.1/bin:"* ]]
+  [[ "${NODE_VERSION}" == ${TARGET_NODE_VERSION} ]]
+  [[ "${PATH}" == "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin:"* ]]
+  [[ "$(node --version)" == v${TARGET_NODE_VERSION} ]]
+  check_node_runtime
 
   CURRENT_RELEASE_LINK="${TEMP_DIR}/legacy-current"
   mkdir -p "${TEMP_DIR}/legacy-release"
   ln -s "${TEMP_DIR}/legacy-release" "${CURRENT_RELEASE_LINK}"
-  NODE_VERSION=""
   legacy_path="${PATH}"
   select_node_runtime
-  [[ -z "${NODE_VERSION}" && "${PATH}" == "${legacy_path}" ]]
+  [[ "${NODE_VERSION}" == ${TARGET_NODE_VERSION} && "${PATH}" == "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin:${legacy_path}" ]]
 
-  rm -rf "${NODE_RUNTIME_ROOT}/26.15.1"
+  rm -rf "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}"
   rm -rf "${RELEASES_DIR}"
   DOWNLOAD_FAIL=1
   CURL_CALLS=0
-  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+  if install_node_runtime ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Nedostupná Node.js distribuce byla přijata." >&2
     exit 1
   fi
-  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && "${CURL_CALLS}" -eq 1 ]]
+  [[ ! -e "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" && "${CURL_CALLS}" -eq 1 ]]
   [[ -d "${RELEASES_DIR}" ]]
   DOWNLOAD_FAIL=0
 
   GPG_FAIL=1
   CURL_CALLS=0
-  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+  if install_node_runtime ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Neplatný podpis Node.js distribuce byl přijat." >&2
     exit 1
   fi
-  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && "${CURL_CALLS}" -eq 3 ]]
+  [[ ! -e "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" && "${CURL_CALLS}" -eq 3 ]]
 
   GPG_FAIL=0
   GPG_FINGERPRINT="FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
-  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+  if install_node_runtime ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Podpis neautorizovaným Node.js releaserem byl přijat." >&2
     exit 1
   fi
-  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
+  [[ ! -e "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" ]]
   GPG_FINGERPRINT="890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4"
 
   CHECKSUM_FAIL=1
-  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+  if install_node_runtime ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Neplatný SHA-256 Node.js distribuce byl přijat." >&2
     exit 1
   fi
-  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
+  [[ ! -e "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" ]]
 
   CHECKSUM_FAIL=0
   sudo() {
     test_sudo "$@" || return 1
     if [[ "$1" == tar ]]; then
-      chmod 0775 "${NODE_RUNTIME_ROOT}/.26.15.1.verify.$$/bin/node"
+      chmod 0775 "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.verify.$$/bin/node"
     fi
   }
-  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+  if install_node_runtime ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Neplatný staging Node.js byl přijat." >&2
     exit 1
   fi
-  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && ! -e "${NODE_RUNTIME_ROOT}/.26.15.1.install.$$" ]]
+  [[ ! -e "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" && ! -e "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.install.$$" ]]
 
   sudo() {
     [[ "$1" != tar ]] || return 1
     test_sudo "$@"
   }
-  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+  if install_node_runtime ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
     echo "Selhání extrakce Node.js distribuce bylo ignorováno." >&2
     exit 1
   fi
-  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
+  [[ ! -e "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" ]]
 )
 
 # Integrační regrese používá skutečné UID/GID 1001 a ostrou runtime_tree_is_secure.
@@ -381,15 +392,15 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   NODE_RUNTIME_ROOT="${TEMP_DIR}/uid-runtime/nodejs"
   RELEASES_DIR="${TEMP_DIR}/uid-runtime-releases"
   archive_root="$(node_runtime_archive_root)"
-  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin" "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin"
-  printf '#!/bin/sh\ncase "$1" in --version) printf "v26.15.1\\n" ;; *) exit 1 ;; esac\n' > "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin/node"
-  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
-  ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin/npm"
+  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin" "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin"
+  printf '#!/bin/sh\ncase "$1" in --version) printf "v%s\\n" ;; *) exit 1 ;; esac\n' "${TARGET_NODE_VERSION}" > "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node"
+  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+  ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/npm"
   find "${TEMP_DIR}/uid-fixture" -type d -exec chmod 0755 {} +
-  chmod 0755 "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin/node" "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
-  tar --owner=0 --group=0 -cJf "${TEMP_DIR}/uid-node.tar.xz" -C "${TEMP_DIR}/uid-fixture" node-v26.15.1-linux-x64
+  chmod 0755 "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node" "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+  tar --owner=0 --group=0 -cJf "${TEMP_DIR}/uid-node.tar.xz" -C "${TEMP_DIR}/uid-fixture" node-v${TARGET_NODE_VERSION}-linux-x64
   archive_hash="$(sha256sum "${TEMP_DIR}/uid-node.tar.xz" | cut -d' ' -f1)"
-  printf '%s  node-v26.15.1-linux-x64.tar.xz\n' "${archive_hash}" > "${TEMP_DIR}/uid-checksums"
+  printf "%s  node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz\n" "${archive_hash}" > "${TEMP_DIR}/uid-checksums"
   CURL_CALLS=0
   curl() {
     local url="" output="" index next
@@ -400,7 +411,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
       esac
     done
     CURL_CALLS=$((CURL_CALLS + 1))
-    [[ "${url}" == *node-v26.15.1-linux-x64.tar.xz ]] && { cp "${TEMP_DIR}/uid-node.tar.xz" "${output}"; return 0; }
+    [[ "${url}" == *node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz ]] && { cp "${TEMP_DIR}/uid-node.tar.xz" "${output}"; return 0; }
     [[ "${url}" == *SHASUMS256.txt.asc || "${url}" == *pubring.kbx ]] && { : > "${output}"; return 0; }
     return 1
   }
@@ -416,39 +427,39 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   sudo() {
     if [[ "$(id -u)" == 0 ]]; then "$@"; else command sudo -n "$@"; fi
   }
-  sudo install -d -o root -g root -m 0755 "${TEMP_DIR}/uid-runtime" "${NODE_RUNTIME_ROOT}/26.15.1/bin"
+  sudo install -d -o root -g root -m 0755 "${TEMP_DIR}/uid-runtime" "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin"
   printf 'stará instalace UID 1001\n' > "${TEMP_DIR}/uid-original-owner"
-  sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-original-owner" "${NODE_RUNTIME_ROOT}/26.15.1/original-owner"
-  [[ "$(sudo stat -c '%u:%g' "${NODE_RUNTIME_ROOT}/26.15.1/original-owner")" == 1001:1001 ]]
+  sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-original-owner" "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/original-owner"
+  [[ "$(sudo stat -c '%u:%g' "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/original-owner")" == 1001:1001 ]]
 
-  if ! install_node_runtime 26.15.1 >"${TEMP_DIR}/uid-install.log" 2>&1; then
+  if ! install_node_runtime ${TARGET_NODE_VERSION} >"${TEMP_DIR}/uid-install.log" 2>&1; then
     cat "${TEMP_DIR}/uid-install.log" >&2
     echo "Instalace runtime v regresi UID/GID 1001 selhala." >&2
     exit 1
   fi
-  [[ "$(node_runtime_is_available 26.15.1; echo $?)" == 0 ]]
+  [[ "$(node_runtime_is_available ${TARGET_NODE_VERSION}; echo $?)" == 0 ]]
   [[ "${CURL_CALLS}" -eq 3 ]]
-  legacy_count="$(find "${archive_root}" -maxdepth 1 -type d -name '.26.15.1.legacy.*' | wc -l)"
+  legacy_count="$(find "${archive_root}" -maxdepth 1 -type d -name ".${TARGET_NODE_VERSION}.legacy.*" | wc -l)"
   [[ "${legacy_count}" -eq 1 ]]
   legacy_file="$(sudo find "${archive_root}" -maxdepth 2 -name original-owner -print -quit)"
   [[ "$(sudo stat -c '%u:%g' "${legacy_file}")" == 1001:1001 ]]
-  [[ -f "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" ]]
+  [[ -f "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" ]]
 
-  active_node_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)"
-  install_node_runtime 26.15.1
+  active_node_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" | cut -d' ' -f1)"
+  install_node_runtime ${TARGET_NODE_VERSION}
   [[ "${CURL_CALLS}" -eq 3 ]]
-  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
 
   # Simulace produkčního stavu po přerušeném releasu: nevalidní UID 1001 .legacy.* zůstává zachováno.
-  sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin"
+  sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin"
   printf 'zachovat předchozí legacy obsah\n' > "${TEMP_DIR}/uid-legacy-marker"
-  sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-legacy-marker" "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin/marker"
-  sudo chown -R 1001:1001 "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous"
-  legacy_marker_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin/marker" | cut -d' ' -f1)"
-  install_node_runtime 26.15.1
+  sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-legacy-marker" "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin/marker"
+  sudo chown -R 1001:1001 "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous"
+  legacy_marker_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin/marker" | cut -d' ' -f1)"
+  install_node_runtime ${TARGET_NODE_VERSION}
   [[ "${CURL_CALLS}" -eq 3 ]]
-  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
-  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin/marker" | cut -d' ' -f1)" == "${legacy_marker_hash}" ]]
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin/marker" | cut -d' ' -f1)" == "${legacy_marker_hash}" ]]
   sudo rm -rf -- "${TEMP_DIR}/uid-runtime"
 )
 
@@ -1125,6 +1136,8 @@ storage_line="$(grep -n 'run_timed_step "příprava runtime storage"' "${SCRIPT_
 permissions_line="$(grep -n 'run_timed_step "runtime oprávnění release"' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 [[ "${build_line}" -lt "${permissions_line}" && "${permissions_line}" -lt "${stop_line}" ]]
 [[ "${runtime_select_line}" -lt "${build_line}" && "${runtime_config_line}" -gt "${stop_line}" ]]
+node_require_line="$(grep -n '^  require_cmd node$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+[[ "${runtime_select_line}" -lt "${node_require_line}" ]]
 grep -Fq 'run_timed_step "zápis verze Node.js release" write_runtime_version_file' "${SCRIPT_DIR}/release.sh"
 grep -Fq 'Environment=PATH=${runtime_bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin' "${SCRIPT_DIR}/release.sh"
 grep -Fq 'ExecStart=/usr/bin/env npm run start' "${SCRIPT_DIR}/systemd/ppstudio-web.service"
@@ -1193,7 +1206,7 @@ done
   mkdir -p "${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service.d"
   printf '[Service]\nEnvironment=PATH=/opt/ppstudio/nodejs/24.24.0/bin:/usr/bin\n' > "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
   backup_systemd_units
-  NODE_VERSION=26.15.1
+  NODE_VERSION=${TARGET_NODE_VERSION}
   NODE_RUNTIME_ROOT=/opt/ppstudio/nodejs
   START_FAIL="${WEB_UNIT_NAME}"
   WEB_ACTIVE=0
@@ -1209,8 +1222,8 @@ done
   }
   sudo() { "$@"; }
   configure_systemd_node_runtime
-  grep -Fq 'PATH=/opt/ppstudio/nodejs/26.15.1/bin:' "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
-  grep -Fq 'PATH=/opt/ppstudio/nodejs/26.15.1/bin:' "$(node_runtime_dropin_path "${WORKER_UNIT_NAME}")"
+  grep -Fq "PATH=/opt/ppstudio/nodejs/${TARGET_NODE_VERSION}/bin:" "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
+  grep -Fq "PATH=/opt/ppstudio/nodejs/${TARGET_NODE_VERSION}/bin:" "$(node_runtime_dropin_path "${WORKER_UNIT_NAME}")"
   [[ "$({ grep -E '^(NoNewPrivileges|PrivateTmp|ProtectHome|ProtectSystem|ProtectControlGroups|ProtectKernelModules|ProtectKernelTunables|RestrictSUIDSGID)=' "${SCRIPT_DIR}/systemd/ppstudio-web.service"; } | wc -l)" -eq 8 ]]
   if activate_release "${RELEASES_DIR}/new"; then
     echo "Selhání aktivace runtime nevyvolalo rollback." >&2
@@ -1304,6 +1317,7 @@ for scenario in install-failure build-failure permissions-failure migration-fail
   scenario_dir="${TEMP_DIR}/${scenario}"
   mkdir -p "${scenario_dir}/repo/releases"
   touch "${scenario_dir}/repo/package.json"
+  cp "${SCRIPT_DIR}/../.nvmrc" "${scenario_dir}/repo/.nvmrc"
   (
     source "${SCRIPT_DIR}/release.sh"
     RUNTIME_GROUP="$(id -gn)"

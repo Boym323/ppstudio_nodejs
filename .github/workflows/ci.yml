@@ -43,9 +43,6 @@ jobs:
   lint:
     name: lint
     runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 15
 
     steps:
@@ -57,11 +54,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Runtime consistency
+        run: npm run runtime:check
 
       - name: Lint
         run: npm run lint
@@ -116,9 +116,6 @@ jobs:
   typecheck:
     name: typecheck
     runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 15
 
     steps:
@@ -128,7 +125,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -146,9 +143,6 @@ jobs:
   typecheck-ts6:
     name: typecheck (TypeScript 6 compatibility)
     runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 15
 
     steps:
@@ -158,7 +152,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -173,9 +167,6 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 20
 
     services:
@@ -200,7 +191,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -238,16 +229,13 @@ jobs:
         if: always() && hashFiles('coverage/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: coverage-report-node-${{ matrix.node-version }}
+          name: coverage-report
           path: coverage/
           retention-days: 14
 
   booking-flow-characterization:
     name: booking-flow characterization
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
@@ -263,7 +251,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -278,9 +266,6 @@ jobs:
   build:
     name: build
     runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 20
 
     services:
@@ -305,7 +290,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -321,9 +306,6 @@ jobs:
   e2e-build:
     name: e2e build
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 20
 
     services:
@@ -348,7 +330,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -364,7 +346,7 @@ jobs:
       - name: Upload E2E distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: next-e2e-build-node-${{ matrix.node-version }}
+          name: next-e2e-build
           path: |
             .next-e2e/
             !.next-e2e/cache/**
@@ -376,9 +358,6 @@ jobs:
     name: e2e
     needs: e2e-build
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
@@ -408,7 +387,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -417,7 +396,7 @@ jobs:
       - name: Download E2E distribution
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: next-e2e-build-node-${{ matrix.node-version }}
+          name: next-e2e-build
           path: .next-e2e
 
       - name: Prepare database
@@ -439,7 +418,7 @@ jobs:
         if: always() && hashFiles('playwright-report/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: playwright-report-chromium-shard-1-node-${{ matrix.node-version }}
+          name: playwright-report-chromium-shard-1
           path: playwright-report/
           retention-days: 14
 
@@ -447,9 +426,6 @@ jobs:
     name: e2e chromium shard 2
     needs: e2e-build
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
@@ -479,7 +455,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -488,7 +464,7 @@ jobs:
       - name: Download E2E distribution
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: next-e2e-build-node-${{ matrix.node-version }}
+          name: next-e2e-build
           path: .next-e2e
 
       - name: Prepare database
@@ -510,7 +486,7 @@ jobs:
         if: always() && hashFiles('playwright-report/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: playwright-report-chromium-shard-2-node-${{ matrix.node-version }}
+          name: playwright-report-chromium-shard-2
           path: playwright-report/
           retention-days: 14
 
@@ -529,7 +505,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [24, 26]
         browser:
           - project: mobile-chrome
             engine: chromium
@@ -556,7 +531,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -565,7 +540,7 @@ jobs:
       - name: Download E2E distribution
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: next-e2e-build-node-${{ matrix.node-version }}
+          name: next-e2e-build
           path: .next-e2e
 
       - name: Prepare database
@@ -587,7 +562,7 @@ jobs:
         if: always() && hashFiles('playwright-report/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: playwright-report-${{ matrix.browser.project }}-shard-1-node-${{ matrix.node-version }}
+          name: playwright-report-${{ matrix.browser.project }}-shard-1
           path: playwright-report/
           retention-days: 14
 
@@ -606,7 +581,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [24, 26]
         browser:
           - project: mobile-chrome
             engine: chromium
@@ -633,7 +607,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -642,7 +616,7 @@ jobs:
       - name: Download E2E distribution
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: next-e2e-build-node-${{ matrix.node-version }}
+          name: next-e2e-build
           path: .next-e2e
 
       - name: Prepare database
@@ -664,6 +638,6 @@ jobs:
         if: always() && hashFiles('playwright-report/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: playwright-report-${{ matrix.browser.project }}-shard-2-node-${{ matrix.node-version }}
+          name: playwright-report-${{ matrix.browser.project }}-shard-2
           path: playwright-report/
           retention-days: 14

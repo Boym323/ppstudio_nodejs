@@ -122,7 +122,7 @@ Projekt už pokrývá hlavní provozní entity:
 
 ### 1. Požadavky
 
-- Node.js 26 LTS (Node 24 zůstává podporovaný pro rollback)
+- Node.js 26 LTS
 - npm 10+
 - PostgreSQL 15+
 - lokální přístup k zapisovatelnému adresáři pro `MEDIA_STORAGE_ROOT`

@@ -25,9 +25,6 @@ jobs:
   npm-audit:
     name: npm audit
     runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 15
 
     steps:
@@ -37,7 +34,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -50,9 +47,6 @@ jobs:
     name: Report all dependency vulnerabilities
     if: github.event_name == 'schedule'
     runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node-version: [24, 26]
     timeout-minutes: 15
 
     steps:
@@ -62,7 +56,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies

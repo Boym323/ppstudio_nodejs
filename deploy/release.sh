@@ -45,7 +45,6 @@ RELEASE_STARTED_AT=""
 SYSTEMD_BACKUP_DIR=""
 SYSTEMD_UNITS_CHANGED=0
 NODE_VERSION=""
-NODE_VERSION_PREVIOUS=""
 RELEASE_STEP_DURATIONS=()
 ORIGINAL_ARGS=()
 
@@ -58,7 +57,6 @@ Volby:
   --skip-pull        Přeskočit 'git pull --ff-only'
   --skip-lint        Přeskočit 'npm run lint'
   --no-cache         Build bez obnovení a uložení kompilační cache
-  --node-version V   Použít nebo nainstalovat přesnou verzi Node.js (26.15.1)
   --keep-releases N  Ponechat N posledních dalších release (výchozí: 0)
   --yes              Přeskočit interaktivní potvrzení
   -h, --help         Zobrazit nápovědu
@@ -229,16 +227,6 @@ install_release_dependencies() {
   done
 }
 
-validate_node_major() {
-  case "$1" in
-    24|26) return 0 ;;
-    *)
-      echo "Release vyžaduje Node.js 24 nebo 26 LTS (zjištěno major $1)." >&2
-      return 1
-      ;;
-  esac
-}
-
 node_runtime_bin() {
   printf '%s/%s/bin' "${NODE_RUNTIME_ROOT}" "$1"
 }
@@ -247,14 +235,24 @@ node_runtime_archive_root() {
   printf '%s.archive' "${NODE_RUNTIME_ROOT}"
 }
 
-validate_node_version() {
-  case "$1" in
-    26.15.1) return 0 ;;
-    *)
-      echo "Volba --node-version podporuje pouze ověřený migrační cíl 26.15.1 (zjištěno '$1')." >&2
+load_target_node_version() {
+  local nvmrc="${REPO_DIR}/.nvmrc" line_count=0 version
+  [[ -f "${nvmrc}" && ! -L "${nvmrc}" ]] || {
+    echo "Chybí běžný soubor .nvmrc; cílový runtime nelze určit." >&2
+    return 1
+  }
+  while IFS= read -r version || [[ -n "${version}" ]]; do
+    line_count=$((line_count + 1))
+    if [[ "${line_count}" -ne 1 || ! "${version}" =~ ^26\.[0-9]+\.[0-9]+$ ]]; then
+      echo "Soubor .nvmrc musí obsahovat právě jednu přesnou verzi Node.js 26 ve tvaru 26.x.y." >&2
       return 1
-      ;;
-  esac
+    fi
+    NODE_VERSION="${version}"
+  done < "${nvmrc}"
+  if [[ "${line_count}" -ne 1 ]]; then
+    echo "Soubor .nvmrc je prázdný nebo obsahuje více řádků." >&2
+    return 1
+  fi
 }
 
 node_runtime_is_available() {
@@ -390,7 +388,10 @@ runtime_root_is_secure_path() {
 install_node_runtime() {
   local version="$1" platform arch archive base_url download_dir keyring checksum_file archive_path staging_dir target_dir
   local node_version_bin runtime_parent archive_root legacy_backup failed_runtime
-  validate_node_version "${version}" || return 1
+  [[ "${version}" == "${NODE_VERSION}" && "${version}" =~ ^26\.[0-9]+\.[0-9]+$ ]] || {
+    echo "Release podporuje pouze Node.js ${NODE_VERSION}." >&2
+    return 1
+  }
   runtime_parent="$(dirname -- "${NODE_RUNTIME_ROOT}")"
   if [[ ! -e "${runtime_parent}" && ! -L "${runtime_parent}" ]]; then
     sudo mkdir -m 0755 -- "${runtime_parent}" || return 1
@@ -485,7 +486,7 @@ install_node_runtime() {
   if [[ -n "${staging_failure_reason}" ]]; then
     sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
     rm -rf -- "${download_dir}"
-    echo "Instalace Node.js ${version} selhala (${staging_failure_reason}); Node.js 24 ani jiný runtime nebyl odstraněn." >&2
+    echo "Instalace Node.js ${version} selhala (${staging_failure_reason}); existující runtimy nebyly odstraněny." >&2
     return 1
   fi
   legacy_backup=""
@@ -507,7 +508,7 @@ install_node_runtime() {
   elif ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
     sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
     rm -rf -- "${download_dir}"
-    echo "Instalace Node.js ${version} selhala; Node.js 24 ani jiný runtime nebyl odstraněn." >&2
+    echo "Instalace Node.js ${version} selhala; existující runtimy nebyly odstraněny." >&2
     return 1
   fi
   rm -rf -- "${download_dir}"
@@ -529,26 +530,10 @@ install_node_runtime() {
 }
 
 select_node_runtime() {
-  local current_version current_release_target recorded_version
-  if [[ -z "${NODE_VERSION}" && -L "${CURRENT_RELEASE_LINK}" ]]; then
-    current_release_target="$(readlink -f "${CURRENT_RELEASE_LINK}")" || return 1
-    if [[ -f "${current_release_target}/${RUNTIME_VERSION_FILE}" ]]; then
-      recorded_version="$(<"${current_release_target}/${RUNTIME_VERSION_FILE}")"
-      if [[ "${recorded_version}" == 26.15.1 ]]; then
-        NODE_VERSION="${recorded_version}"
-        log "Přebírám Node.js ${NODE_VERSION} z aktivního release; zachovám runtime napříč celým dalším releasem."
-      fi
-    fi
-  fi
-  if [[ -z "${NODE_VERSION}" ]]; then
-    current_version="$(node --version | sed 's/^v//')"
-    NODE_VERSION_PREVIOUS="${current_version}"
-    return 0
-  fi
-  validate_node_version "${NODE_VERSION}" || return 1
-  NODE_VERSION_PREVIOUS="$(node --version | sed 's/^v//')"
+  local runtime_bin
   install_node_runtime "${NODE_VERSION}" || return 1
-  export PATH="$(node_runtime_bin "${NODE_VERSION}"):${PATH}"
+  runtime_bin="$(node_runtime_bin "${NODE_VERSION}")"
+  export PATH="${runtime_bin}:${PATH}"
   check_node_runtime || return 1
   [[ "$(node --version)" == "v${NODE_VERSION}" ]] || return 1
 }
@@ -556,7 +541,10 @@ select_node_runtime() {
 check_node_runtime() {
   local node_major
   node_major="$(node -p 'process.versions.node.split(".")[0]')" || return 1
-  validate_node_major "$node_major"
+  [[ "${node_major}" == 26 ]] || {
+    echo "Release vyžaduje ověřený Node.js 26 (zjištěno major ${node_major})." >&2
+    return 1
+  }
 }
 
 require_cmd() {
@@ -705,9 +693,7 @@ NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID}
 DEPLOYMENT_VERSION=${DEPLOYMENT_VERSION}
 GIT_HASH=${GIT_HASH}
 EOF
-  if [[ -n "${NODE_VERSION}" ]]; then
-    printf 'PATH=%s:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin\n' "$(node_runtime_bin "${NODE_VERSION}")" >> "$1"
-  fi
+  printf 'PATH=%s:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin\n' "$(node_runtime_bin "${NODE_VERSION}")" >> "$1"
 }
 
 write_runtime_version_file() {
@@ -976,7 +962,6 @@ node_runtime_dropin_path() {
 
 configure_systemd_node_runtime() {
   local unit_name dropin_dir dropin_path runtime_bin
-  [[ -n "${NODE_VERSION}" ]] || return 0
   runtime_bin="$(node_runtime_bin "${NODE_VERSION}")"
   for unit_name in "${WEB_UNIT_NAME}" "${WORKER_UNIT_NAME}"; do
     dropin_path="$(node_runtime_dropin_path "${unit_name}")"
@@ -1221,14 +1206,6 @@ parse_args() {
         USE_BUILD_CACHE=0
         shift
         ;;
-      --node-version)
-        if [[ $# -lt 2 ]]; then
-          echo "Volba --node-version vyžaduje hodnotu." >&2
-          exit 1
-        fi
-        NODE_VERSION="$2"
-        shift 2
-        ;;
       --keep-releases)
         RETAIN_RELEASES="$2"
         shift 2
@@ -1265,15 +1242,16 @@ run_release() {
   require_cmd flock
   require_cmd tar
   require_cmd mktemp
-  require_cmd node
-  require_cmd npm
   require_cmd tee
   require_cmd npx
   require_cmd systemctl
   require_cmd systemd-sysusers
   require_cmd systemd-tmpfiles
   require_cmd curl
-  check_node_runtime || exit 1
+  load_target_node_version || exit 1
+  run_timed_step "výběr a ověření Node.js runtime" select_node_runtime
+  require_cmd node
+  require_cmd npm
 
   if [[ ! -f "${REPO_DIR}/package.json" ]]; then
     echo "Nenašel jsem package.json v ${REPO_DIR}." >&2
@@ -1333,8 +1311,6 @@ run_release() {
     log "Přeskakuji git pull (--skip-pull)."
   fi
 
-  run_timed_step "výběr a ověření Node.js runtime" select_node_runtime
-
   run_timed_step "kontrola lokálních migrací" check_local_migration_directories
 
   run_timed_step "příprava deployment environmentu" prepare_deployment_env
@@ -1346,6 +1322,8 @@ run_release() {
 
   log "npm ci --include=dev"
   run_timed_step "npm ci" install_release_dependencies
+
+  run_timed_step "kontrola konzistence runtime" npm run runtime:check
 
   log "npm run db:generate"
   run_timed_step "Prisma generate" npm run db:generate

@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Změněno
+
+- Node.js 26.x je jediná podporovaná řada; přesnou verzi výhradně určuje `.nvmrc`, který používá CI i `release.sh`. Konzistenční kontrola hlídá `.nvmrc`, `engines` a workflow. Release ověřený runtime vybere před kontrolou aplikačního `node`, takže systémová starší verze v `PATH` neovlivní nasazení; podpis, SHA-256, integrita runtime, DB ochrany a atomický rollback zůstávají zachované.
+
 ### Opraveno
 
 - Node.js runtime se při výměně archivuje mimo aktivní strom; validace kontroluje celý aktivní runtime a opakovaný release ponechá platnou instalaci beze změny.

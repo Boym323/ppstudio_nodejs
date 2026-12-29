@@ -3,7 +3,7 @@
   "version": "3.54.1",
   "private": true,
   "engines": {
-    "node": "^24.0.0 || ^26.0.0",
+    "node": "^26.0.0",
     "npm": ">=10"
   },
   "scripts": {
@@ -50,6 +50,7 @@
     "db:check-migrations": "node scripts/check-migration-history.mjs",
     "changelog:check": "node scripts/check-changelog.mjs",
     "version:check": "node scripts/check-version-consistency.mjs",
+    "runtime:check": "node scripts/check-runtime-consistency.mjs",
     "test:changelog": "node --test scripts/check-changelog.test.mjs",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
