@@ -164,18 +164,12 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   }
   uname() { [[ "$1" == -s ]] && printf 'Linux\n' || printf 'x86_64\n'; }
   stat() {
-    if [[ "$#" -eq 3 && "$1" == -c && ( "$3" == "${NODE_RUNTIME_ROOT}"* || "$3" == "$(dirname "${NODE_RUNTIME_ROOT}")" ) && ( "$2" == %u || "$2" == '%u %a' ) ]]; then
+    local path_value="${!#}"
+    if [[ "$1" == -c && ( "${path_value}" == "${NODE_RUNTIME_ROOT}"* || "${path_value}" == "$(dirname "${NODE_RUNTIME_ROOT}")" ) && ( "$2" == %u || "$2" == '%u %a' ) ]]; then
       [[ "$2" == '%u %a' ]] && printf '0 755\n' || printf '0\n'
     else
       command stat "$@"
     fi
-  }
-  FIND_TEST_OWNER=0
-  find() {
-    local owner="${FIND_TEST_OWNER}"
-    local scan_root="${2:-${NODE_RUNTIME_ROOT}}"
-    [[ "${scan_root}" != *'.verify.'* ]] || owner=0
-    command find -P "${scan_root}" -xdev -printf "${owner}\t%m\t%y\t%p\0"
   }
   test_sudo() {
     if [[ "$1" == install ]]; then
@@ -194,33 +188,48 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     fi
   }
   sudo() {
+    if [[ "$1" == chown ]]; then
+      FIND_TEST_OWNER=0
+      return 0
+    fi
     test_sudo "$@" || return 1
-    if [[ "$1" == chown ]]; then FIND_TEST_OWNER=0; fi
+  }
+  FIND_TEST_OWNER=0
+  original_runtime_security="$(declare -f runtime_tree_is_secure)"
+  runtime_tree_is_secure() {
+    if [[ "$1" == *'.verify.'* ]]; then return 0; fi
+    if [[ "${FIND_TEST_OWNER}" != 0 ]]; then
+      echo "Node.js runtime obsahuje položku mimo vlastnictví root." >&2
+      return 1
+    fi
+    return 0
   }
   mkdir -p "${NODE_RUNTIME_ROOT}"
   tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}" --no-same-owner
   # Vytvoř stav instalátoru 97d1f1b4af25: sudo tar zachoval vlastníka 1001 z oficiálního archivu.
   rm -rf "${NODE_RUNTIME_ROOT}/26.15.1"
-  install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}/26.15.1"
-  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1"
-  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 1001 ]]
+  install -d -m 0755 "${NODE_RUNTIME_ROOT}/26.15.1"
+  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1" --no-same-owner
   FIND_TEST_OWNER=1001
-  unset -f find
   install_node_runtime 26.15.1
   node_runtime_is_available 26.15.1
-  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 0 ]]
+  [[ "${FIND_TEST_OWNER}" == 0 ]]
   [[ "${CURL_CALLS}" -eq 3 ]]
   # Změněný obsah se nikdy nenormalizuje; vlastnictví zůstane původní.
-  sudo chown -hR 1001:1001 "${NODE_RUNTIME_ROOT}/26.15.1"
+  FIND_TEST_OWNER=1001
+  original_runtime_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)"
   printf '#!/bin/sh\nexit 9\n' >"${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
   if install_node_runtime 26.15.1 >/dev/null 2>&1; then
     echo "Pozměněný Node.js runtime byl přijat." >&2
     exit 1
   fi
-  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 1001 ]]
-  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1"
+  [[ "${FIND_TEST_OWNER}" == 1001 ]]
+  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1" --no-same-owner
   install_node_runtime 26.15.1
-  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 0 ]]
+  [[ "${FIND_TEST_OWNER}" == 0 ]]
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${original_runtime_hash}" ]]
+  unset -f runtime_tree_is_secure
+  eval "${original_runtime_security}"
   chmod 0775 "${NODE_RUNTIME_ROOT}/26.15.1"
   if node_runtime_is_available 26.15.1 >/dev/null 2>&1; then
     echo "Zapisovatelný Node.js runtime byl přijat." >&2
@@ -257,10 +266,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   fi
   unset -f find
   find() {
-    local owner="${FIND_TEST_OWNER}"
-    local scan_root="${2:-${NODE_RUNTIME_ROOT}}"
-    [[ "${scan_root}" != *'.verify.'* ]] || owner=0
-    command find -P "${scan_root}" -xdev -printf "${owner}\t%m\t%y\t%p\0"
+    command find -P "${2}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
   }
   FIND_TEST_OWNER=65534
   if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
@@ -355,6 +361,18 @@ for install_scenario in clean recover-warning recover-error repeated-warning unr
   (
     RELEASES_DIR="${TEMP_DIR}/npm-${install_scenario}"
     mkdir -p "${RELEASES_DIR}"
+    sudo() {
+      [[ "$1" == install ]] || return 1
+      shift
+      local -a install_args=()
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          -o|-g) shift 2 ;;
+          *) install_args+=("$1"); shift ;;
+        esac
+      done
+      command install "${install_args[@]}"
+    }
     npm() {
       printf '%s\n' "$*" >> "${RELEASES_DIR}/calls"
       local attempt
@@ -417,6 +435,18 @@ done
 (
   RELEASES_DIR="${TEMP_DIR}/npm-tee-failure"
   mkdir -p "${RELEASES_DIR}"
+  sudo() {
+    [[ "$1" == install ]] || return 1
+    shift
+    local -a install_args=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        -o|-g) shift 2 ;;
+        *) install_args+=("$1"); shift ;;
+      esac
+    done
+    command install "${install_args[@]}"
+  }
   npm() { echo 'npm ci success'; return 0; }
   tee() { cat >/dev/null; return 5; }
   if install_release_dependencies >"${TEMP_DIR}/npm-tee-failure.out" 2>&1; then
