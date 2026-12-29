@@ -8,6 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Node.js runtime se při výměně archivuje mimo aktivní strom; validace kontroluje celý aktivní runtime a opakovaný release ponechá platnou instalaci beze změny.
 - Starší Node.js runtime se nahrazuje stagingem z ověřené podepsané distribuce; původní soubory se nerekurzivně nemění a zůstávají odložené pro diagnostiku. Zámek při re-exec po `git pull` potvrzuje zděděný file descriptor i stav skutečného `flock`, ne pouze proměnná prostředí.
 - Logování `npm ci` bezpečně zakládá soukromý adresář pod vlastníkem deploy procesu; chyby přípravy, zápisu logu a npm vypisují oddělenou diagnostiku.
 

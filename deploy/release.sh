@@ -243,6 +243,10 @@ node_runtime_bin() {
   printf '%s/%s/bin' "${NODE_RUNTIME_ROOT}" "$1"
 }
 
+node_runtime_archive_root() {
+  printf '%s.archive' "${NODE_RUNTIME_ROOT}"
+}
+
 validate_node_version() {
   case "$1" in
     26.15.1) return 0 ;;
@@ -256,28 +260,46 @@ validate_node_version() {
 node_runtime_is_available() {
   local version="$1" runtime_dir="${NODE_RUNTIME_ROOT}/$1" tree_checked="${2:-0}"
   [[ ! -L "${runtime_dir}" && -d "${runtime_dir}" ]] || return 1
+  runtime_root_is_secure || return 1
   runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
-  [[ "${tree_checked}" == 1 ]] || runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
+  [[ "${tree_checked}" == 1 ]] || runtime_tree_is_secure "${runtime_dir}" || return 1
   verify_node_runtime "${runtime_dir}" "${version}" 1
 }
 
 verify_node_runtime() {
-  local bin_dir="$1/bin" expected_node_version="v$2" tree_checked="${3:-0}"
-  [[ "${tree_checked}" == 1 ]] || runtime_tree_is_secure "$1" || return 1
-  [[ -x "${bin_dir}/node" && -x "${bin_dir}/npm" ]] || return 1
-  [[ "$("${bin_dir}/node" --version 2>/dev/null)" == "${expected_node_version}" ]] || return 1
-  PATH="${bin_dir}:${PATH}" "${bin_dir}/npm" --version >/dev/null 2>&1
+  local bin_dir="$1/bin" expected_node_version="v$2" tree_checked="${3:-0}" actual_node_version
+  if [[ "${tree_checked}" != 1 ]] && ! runtime_tree_is_secure "$1"; then
+    echo "Node.js runtime neprošel bezpečnostní kontrolou: $1." >&2
+    return 1
+  fi
+  if [[ ! -x "${bin_dir}/node" || ! -x "${bin_dir}/npm" ]]; then
+    echo "Node.js runtime nemá spustitelné binárky node a npm: $1." >&2
+    return 1
+  fi
+  actual_node_version="$("${bin_dir}/node" --version 2>/dev/null)" || {
+    echo "Node.js runtime nedokáže spustit binárku node: $1." >&2
+    return 1
+  }
+  if [[ "${actual_node_version}" != "${expected_node_version}" ]]; then
+    echo "Node.js runtime hlásí ${actual_node_version:-prázdnou verzi}, očekáváno ${expected_node_version}: $1." >&2
+    return 1
+  fi
+  if ! PATH="${bin_dir}:${PATH}" "${bin_dir}/npm" --version >/dev/null 2>&1; then
+    echo "Node.js runtime nedokáže spustit npm: $1." >&2
+    return 1
+  fi
 }
 
 runtime_tree_is_secure() {
   local root="$1" canonical_root root_device manifest owner mode kind entry device links resolved entries=0 read_status
-  [[ -d "${root}" && ! -L "${root}" ]] || return 1
+  [[ -d "${root}" && ! -L "${root}" ]] || { echo "Node.js runtime není běžný adresář: ${root}." >&2; return 1; }
   mountpoint -q -- "${root}" && { echo "Node.js runtime je mountpoint; odmítám jej použít." >&2; return 1; }
-  canonical_root="$(realpath -e -- "${root}")" || return 1
-  root_device="$(stat -Lc '%d' -- "${root}")" || return 1
-  manifest="$(mktemp)" || return 1
+  canonical_root="$(realpath -e -- "${root}")" || { echo "Nelze bezpečně určit cestu Node.js runtime: ${root}." >&2; return 1; }
+  root_device="$(stat -Lc '%d' -- "${root}")" || { echo "Nelze ověřit filesystem Node.js runtime: ${root}." >&2; return 1; }
+  manifest="$(mktemp)" || { echo "Nelze vytvořit manifest Node.js runtime: ${root}." >&2; return 1; }
   if ! find -P "${root}" -printf '%U\t%m\t%y\t%D\t%n\t%p\0' >"${manifest}" 2>/dev/null; then
     rm -f -- "${manifest}"
+    echo "Průchod soubory Node.js runtime selhal: ${root}." >&2
     return 1
   fi
   while true; do
@@ -291,6 +313,7 @@ runtime_tree_is_secure() {
       if [[ -n "${owner}${mode}${kind}${device}${links}${entry}" ]]; then
         rm -f -- "${manifest}"
         exec 3<&-
+        echo "Manifest Node.js runtime je neúplný: ${root}." >&2
         return 1
       fi
       break
@@ -329,16 +352,17 @@ runtime_tree_is_secure() {
       fi
     elif [[ "${kind}" == l ]]; then
       # Symlinky jsou potřebné pro npm; jejich cíle musí zůstat uvnitř runtime.
-      resolved="$(realpath -e -- "${entry}")" || { rm -f -- "${manifest}"; exec 3<&-; return 1; }
-      [[ "${resolved}" == "${canonical_root}"/* ]] || { rm -f -- "${manifest}"; exec 3<&-; return 1; }
+      resolved="$(realpath -e -- "${entry}")" || { echo "Node.js runtime obsahuje neplatný symlink: ${entry}." >&2; rm -f -- "${manifest}"; exec 3<&-; return 1; }
+      [[ "${resolved}" == "${canonical_root}"/* ]] || { echo "Node.js runtime obsahuje symlink mimo strom: ${entry}." >&2; rm -f -- "${manifest}"; exec 3<&-; return 1; }
     else
       rm -f -- "${manifest}"
       exec 3<&-
+      echo "Node.js runtime obsahuje nepovolený typ položky (${kind}): ${entry}." >&2
       return 1
     fi
   done 3<"${manifest}"
   rm -f -- "${manifest}"
-  (( entries > 0 ))
+  (( entries > 0 )) || { echo "Node.js runtime je prázdný: ${root}." >&2; return 1; }
 }
 
 runtime_parent_is_secure() {
@@ -352,16 +376,20 @@ runtime_parent_is_secure() {
 }
 
 runtime_root_is_secure() {
-  local owner mode
-  [[ -d "${NODE_RUNTIME_ROOT}" && ! -L "${NODE_RUNTIME_ROOT}" ]] || return 1
-  read -r owner mode < <(stat -c '%u %a' -- "${NODE_RUNTIME_ROOT}") || return 1
+  runtime_root_is_secure_path "${NODE_RUNTIME_ROOT}"
+}
+
+runtime_root_is_secure_path() {
+  local root="$1" owner mode
+  [[ -d "${root}" && ! -L "${root}" ]] || return 1
+  read -r owner mode < <(stat -c '%u %a' -- "${root}") || return 1
   [[ "${owner}" == 0 && "${mode}" =~ ^[0-7]{3,4}$ ]] || return 1
   (( (8#${mode} & 0022) == 0 ))
 }
 
 install_node_runtime() {
   local version="$1" platform arch archive base_url download_dir keyring checksum_file archive_path staging_dir target_dir
-  local node_version_bin runtime_parent
+  local node_version_bin runtime_parent archive_root legacy_backup failed_runtime
   validate_node_version "${version}" || return 1
   runtime_parent="$(dirname -- "${NODE_RUNTIME_ROOT}")"
   if [[ ! -e "${runtime_parent}" && ! -L "${runtime_parent}" ]]; then
@@ -389,6 +417,20 @@ install_node_runtime() {
     mountpoint -q -- "${target_dir}" && { echo "Cílový runtime ${target_dir} je mountpoint; odmítám jej nahradit." >&2; return 1; }
     [[ "$(stat -Lc '%d' -- "${target_dir}")" == "$(stat -Lc '%d' -- "${NODE_RUNTIME_ROOT}")" ]] || { echo "Cílový runtime leží na jiném filesystemu; odmítám jej nahradit." >&2; return 1; }
   fi
+  archive_root="$(node_runtime_archive_root)"
+  if [[ -e "${archive_root}" || -L "${archive_root}" ]]; then
+    mountpoint -q -- "${archive_root}" && { echo "Archiv runtime ${archive_root} je mountpoint; odmítám pokračovat." >&2; return 1; }
+    runtime_root_is_secure_path "${archive_root}" || {
+      echo "Archiv runtime ${archive_root} není bezpečný adresář vlastněný root; odmítám pokračovat." >&2
+      return 1
+    }
+  else
+    sudo install -d -o root -g root -m 0755 "${archive_root}" || return 1
+  fi
+  [[ "$(stat -Lc '%d' -- "${archive_root}")" == "$(stat -Lc '%d' -- "${NODE_RUNTIME_ROOT}")" ]] || {
+    echo "Archiv runtime leží na jiném filesystemu; odmítám jej použít." >&2
+    return 1
+  }
   mkdir -p -- "${RELEASES_DIR}"
   platform="$(uname -s)"
   arch="$(uname -m)"
@@ -410,6 +452,7 @@ install_node_runtime() {
   archive_path="${download_dir}/${archive}"
   checksum_file="${download_dir}/SHASUMS256.txt"
   keyring="${download_dir}/nodejs-release-keys.kbx"
+  local staging_failure_reason=""
 
   log "Ověřuji dostupnost Node.js ${version} na nodejs.org."
   if ! curl --fail --silent --show-error --location --max-filesize 100000000 "${base_url}/${archive}" --output "${archive_path}" \
@@ -432,16 +475,22 @@ install_node_runtime() {
 
   staging_dir="${NODE_RUNTIME_ROOT}/.${version}.verify.$$"
   if ! sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}" \
-    || ! sudo install -d -o root -g root -m 0755 "${staging_dir}" \
-    || ! sudo tar --no-same-owner -xJf "${archive_path}" --strip-components=1 -C "${staging_dir}" \
-    || ! verify_node_runtime "${staging_dir}" "${version}"; then
+    || ! sudo install -d -o root -g root -m 0755 "${staging_dir}"; then
+    staging_failure_reason="nelze bezpečně připravit staging adresář"
+  elif ! sudo tar --no-same-owner -xJf "${archive_path}" --strip-components=1 -C "${staging_dir}"; then
+    staging_failure_reason="rozbalení podepsaného archivu selhalo"
+  elif ! verify_node_runtime "${staging_dir}" "${version}"; then
+    staging_failure_reason="staging runtime neprošel bezpečnostní kontrolou nebo kontrolou node/npm"
+  fi
+  if [[ -n "${staging_failure_reason}" ]]; then
     sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
     rm -rf -- "${download_dir}"
-    echo "Instalace Node.js ${version} selhala; Node.js 24 ani jiný runtime nebyl odstraněn." >&2
+    echo "Instalace Node.js ${version} selhala (${staging_failure_reason}); Node.js 24 ani jiný runtime nebyl odstraněn." >&2
     return 1
   fi
+  legacy_backup=""
   if [[ -d "${target_dir}" ]]; then
-    local legacy_backup="${NODE_RUNTIME_ROOT}/.${version}.legacy.$(date +%s%N).$$"
+    legacy_backup="${archive_root}/.${version}.legacy.$(date +%s%N).$$"
     if [[ -e "${legacy_backup}" || -L "${legacy_backup}" ]] || ! sudo mv -T -- "${target_dir}" "${legacy_backup}"; then
       sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
       rm -rf -- "${download_dir}"
@@ -464,7 +513,16 @@ install_node_runtime() {
   rm -rf -- "${download_dir}"
   node_version_bin="$(node_runtime_bin "${version}")"
   if ! node_runtime_is_available "${version}"; then
-    echo "Nainstalovaný runtime ${version} neprošel kontrolou node/npm; adresář zachovávám pro diagnostiku." >&2
+    failed_runtime="${archive_root}/.${version}.failed.$(date +%s%N).$$"
+    if ! sudo mv -T -- "${target_dir}" "${failed_runtime}"; then
+      echo "Nainstalovaný runtime ${version} neprošel kontrolou a nelze jej bezpečně odsunout; stav ponechávám beze změny." >&2
+      return 1
+    fi
+    if [[ -n "${legacy_backup}" ]] && ! sudo mv -T -- "${legacy_backup}" "${target_dir}"; then
+      echo "Nainstalovaný runtime ${version} neprošel kontrolou; původní runtime zůstal archivovaný v ${legacy_backup}." >&2
+      return 1
+    fi
+    echo "Nainstalovaný runtime ${version} neprošel kontrolou; neplatná instalace je zachována v ${failed_runtime}." >&2
     return 1
   fi
   log "Node.js ${version} je nainstalovaný a ověřený v ${node_version_bin}."
