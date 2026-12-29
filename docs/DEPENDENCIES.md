@@ -25,7 +25,7 @@ Ochrana DB health alertu nepřidává žádnou závislost ani persistentní stor
 
 Ošetření detailních DB dotazů health snapshotu nepřidává žádnou závislost; používá stávající `Response.json`, Prisma klient a serverový `console.error` pro neveřejnou diagnostiku a degradovaný health stav.
 
-Explicitní `turbopack.root` nepřidává závislost; používá vestavěný Node.js modul `node:path`, který je součástí podporovaného Node 24/26 runtime.
+Explicitní `turbopack.root` nepřidává závislost; používá vestavěný Node.js modul `node:path`, který je součástí podporovaného Node 26 runtime.
 
 Podrobnější release health diagnostika nepřidává závislost; používá stávající `curl`, Bash a dočasné soubory pro oddělené ověření health JSON a homepage.
 
@@ -35,7 +35,7 @@ Tichý startup readiness probe nepřidává závislost; používá stejný `curl
 
 Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 29. 12. 2026 (příprava PP Studio `3.54.1`); pro přesné resolved verze platí `package-lock.json`. Po dalších aktualizacích ověř oba soubory.
 - Zdroj pravdy je `package.json` v kořeni projektu.
-- Projektový runtime cíl je `Node 26 LTS`; `Node 24` zůstává podporovaný pro rollback; repozitář to explicitně deklaruje přes [`.nvmrc`](../.nvmrc#L1) a `package.json.engines`.
+- Jedinou podporovanou řadou je Node.js 26.x; konkrétní verzi autoritativně určuje [`.nvmrc`](../.nvmrc#L1), zatímco `package.json.engines` povoluje pouze `^26.0.0`. Konzistenci CI a deployment skriptu ověřuje `npm run runtime:check`.
 - `next`: `16.5.3`
 - `zod`: `^4.6.6` (lockfile: `4.6.7`, bezpečnostní oprava validace kolekcí).
 - `nodemailer`: `^11.4.1` (lockfile: `11.4.1`; další upgrady ověř podle manifestu a lockfilu).
@@ -50,7 +50,7 @@ Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 29. 
 - `@prisma/adapter-pg`: `7.10.1`
 - `@fullcalendar/react`: `^7.2.0` (lockfile: `7.2.0`) – jediný produkční planner dostupnosti s autosave.
 - `react-email`: `6.11.23` a `@react-email/ui`: `6.11.23` – HTML e-maily a vývojové preview.
-- `domutils`: `4.1.2` přes `htmlparser2` `12.0.0` v závislostním řetězci `@react-email/render` → `html-to-text`; úzký npm override aktualizuje parser pouze pro tuto větev. Node 24 i 26 podporují její ESM parser při volání z CommonJS `html-to-text`.
+- `domutils`: `4.1.2` přes `htmlparser2` `12.0.0` v závislostním řetězci `@react-email/render` → `html-to-text`; úzký npm override aktualizuje parser pouze pro tuto větev. Node 26 podporuje její ESM parser při volání z CommonJS `html-to-text`.
 - `glob`: npm override na `14.0.7` opravuje GHSA-3g3m-2fjr-6pw4 v tranzitivních závislostech `react-email` a `c8` → `test-exclude`; jejich dosavadní rozsahy `^13.0.6` zatím opravený major neumožňují. Používaná API (`glob`, `glob.sync`, `glob.glob`) zůstávají dostupná.
 - `minimatch`: npm `overrides` na `11.0.10` jsou omezené na větve ESLint, TypeScript-ESLint a `test-exclude`. Tyto rodiče připínají starší major verze (`^3` nebo `^10`), přestože oprava GHSA-g3hv-75wg-m249 je dostupná od `11.0.1`; ověřené použití spoléhá jen na funkci `minimatch` a třídu `Minimatch`, které verze 11 zachovává.
 - `@radix-ui/react-dialog`, `@radix-ui/react-alert-dialog`, `@radix-ui/react-dropdown-menu`, `@radix-ui/react-toast` – dialogy, drawery, menu a toast notifikace.
@@ -59,7 +59,7 @@ Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 29. 
 - `package.json.allowScripts` na npm 11 vědomě whitelisuje install hooky pro `prisma`, `@prisma/engines`, `sharp`, `esbuild` a `unrs-resolver`. Záznamy jsou připnuté na konkrétní verze, aby se při upgradu znovu explicitně zrevidovalo, které postinstall/preinstall skripty repo pouští.
 - Historický lokální `npm audit` z 2. 7. 2026 hlásil `1 low` a `6 moderate` nálezů bez `high` / `critical`. **Jde o archivní výsledek**, nikoliv o aktuální bezpečnostní stav závislostí. Audit CI z 24. 10. 2026 na předchozím lockfilu odhalil `zod` (high), `nodemailer` (moderate) a `fast-uri` (moderate); opravy jsou zaznamenány výše. Aktuální nálezy ověř pomocí `npm audit --omit=dev --audit-level=high` v CI.
 - `npm audit fix` nespouštěj bez kontroly navržených změn manifestu a lockfilu; starší audit vracel i nekompatibilní návrhy zásahu do `next` a `prisma`. Případné upgrady ověř samostatným dependency passem.
-- `@playwright/test`: browser E2E test runner pro hlavní rezervační a admin flow; manifest drží `^1.66.1`, lockfile řeší `1.66.1`. Verze `1.59.1` v CI na Node 24 dříve způsobovala problém při instalaci browseru.
+- `@playwright/test`: browser E2E test runner pro hlavní rezervační a admin flow; manifest drží `^1.66.1`, lockfile řeší `1.66.1`. Starší `1.59.1` dříve způsobovala problém při instalaci browseru v CI.
 - `@axe-core/playwright`: automatizovaná axe kontrola přístupnosti v reprezentativních Playwright scénářích veřejného webu, rezervace a administrace.
 - `c8`: V8 coverage reporter nad stávajícím `node --test` setupem; generuje HTML/LCOV/JSON reporty bez nutnosti přechodu na jiný test runner.
 - `react` a `react-dom` drž vždy na přesně stejné patch verzi. U Next.js/React serverového renderu repo nesmí přijmout jednostranný bump jen `react`, protože CI pak spadne na runtime kontrolu `Incompatible React versions`.
