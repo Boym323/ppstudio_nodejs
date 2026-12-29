@@ -157,14 +157,14 @@ Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 20. 
 - Provozní editace a ruční zrušení voucheru nepřidává žádnou novou knihovnu; server actions a formuláře používají stávající Next.js App Router, React `useActionState`, Prisma a Zod.
 
 ## Kvalita kódu
-- `@typescript/native` `7.0.2` (`npm:typescript@7.0.2`): nativní CLI pro výchozí projektovou typovou kontrolu.
+- `@typescript/native` `7.1.2` (`npm:typescript@7.1.2`): nativní CLI pro výchozí projektovou typovou kontrolu.
 - `typescript` je alias `npm:@typescript/typescript6@6.0.2`; kompatibilitní balíček poskytuje `tsc6` a Compiler API, které lockfile připíná na TypeScript 6.0.3. TypeScript 6 má výchozí `types: []`, proto konfigurace explicitně načítá Node.js globální typy používané aplikací i nástroji.
 - `eslint`: linting.
 - `eslint-config-next`: pravidla lintu pro Next.js.
 - `tsx`: lehký TypeScript runtime pro Node test runner a background worker skript.
 - `@playwright/test`: end-to-end ověření v reálném browseru nad lokálním Next.js serverem; testy používají izolované Prisma fixture data a nejsou součástí běžného `npm test`.
 
-`npm run typecheck` a `npm run typecheck:ts7` spouštějí TypeScript 7.0.2; `npm run typecheck:ts6` spouští TypeScript 6.0.3. CI oba kompilátory povinně ověřuje v samostatných souběžných jobech. TypeScript 6.0.3 je kompatibilní s Prisma 7.10.1 (peer dependency `typescript >=5.4.0`) a `typescript-eslint` 8.72.0 (rozsah `>=4.8.4 <6.1.0`); ESLint proto přes jméno balíčku `typescript` dál načítá jeho Compiler API.
+`npm run typecheck` a `npm run typecheck:ts7` spouštějí TypeScript Native 7.1.2; `npm run typecheck:ts6` spouští TypeScript 6.0.3. CI oba kompilátory povinně ověřuje v samostatných souběžných jobech. TypeScript 6.0.3 je kompatibilní s Prisma 7.10.1 (peer dependency `typescript >=5.4.0`) a `typescript-eslint` 8.72.0 (rozsah `>=4.8.4 <6.1.0`); ESLint proto přes jméno balíčku `typescript` dál načítá jeho Compiler API.
 
 Chování Next.js CLI popsané při ověření verze 16.4.3: výchozí typová kontrola přes projektové CLI při tehdejším aliasovém rozložení spouštěla `tsc6` (TypeScript 6.0.3); samostatný `typecheck` a CI job používaly TypeScript 7.0.2. Přímé použití TypeScriptu 7 v Next.js CLI tehdy prošlo v produkčním i E2E buildu. Po upgradu Next.js na 16.5.2 tyto podrobnosti znovu ověř před změnou konfigurace; `tsx` spouští TypeScript přes transpiler.
 
