@@ -1,7 +1,5 @@
 import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { inflateSync } from "node:zlib";
 
 import fontkit from "@pdf-lib/fontkit";
 import { VoucherType } from "@/generated/prisma/browser";
@@ -18,6 +16,7 @@ import { getVoucherQrRenderGeometry, VOUCHER_PRINT_GEOMETRY, VOUCHER_QR_QUIET_ZO
 import { fitVoucherTextToArea, VOUCHER_TEXT_HORIZONTAL_INSET_MM } from "@/features/vouchers/lib/voucher-text-fit";
 import { getPersistedVoucherRenderMode } from "@/features/vouchers/lib/voucher-render-policy";
 import { ensurePrintPdfMetadata } from "@/features/vouchers/lib/voucher-pdf-prepress";
+import { requireVoucherFontFamily } from "@/features/vouchers/lib/voucher-font-registry";
 
 type VoucherPdfData = NonNullable<Awaited<ReturnType<typeof getVoucherDetail>>>;
 type VoucherStockBatchPdfItem = Pick<VoucherPdfData, "code">;
@@ -39,12 +38,6 @@ export const VOUCHER_TRIM_X_PT = mm(VOUCHER_TRIM_X_MM);
 export const VOUCHER_TRIM_Y_PT = mm(VOUCHER_TRIM_Y_MM);
 export const VOUCHER_TRIM_WIDTH_PT = mm(VOUCHER_TRIM_WIDTH_MM);
 export const VOUCHER_TRIM_HEIGHT_PT = mm(VOUCHER_TRIM_HEIGHT_MM);
-
-const FONT_ROOT = path.join(process.cwd(), "node_modules/@fontsource/noto-sans/files");
-const fontRegularLatinPath = path.join(FONT_ROOT, "noto-sans-latin-400-normal.woff");
-const fontRegularLatinExtPath = path.join(FONT_ROOT, "noto-sans-latin-ext-400-normal.woff");
-const fontBoldLatinPath = path.join(FONT_ROOT, "noto-sans-latin-700-normal.woff");
-const fontBoldLatinExtPath = path.join(FONT_ROOT, "noto-sans-latin-ext-700-normal.woff");
 
 const dateFormatter = new Intl.DateTimeFormat("cs-CZ", {
   day: "numeric",
@@ -424,50 +417,13 @@ function setPrintPageBoxes(page: PDFPage, template: VoucherTemplateRenderDefinit
   page.setTrimBox(mm(layout.trim.xMm), mm(layout.trim.yMm), mm(layout.trim.widthMm), mm(layout.trim.heightMm));
 }
 
-// The shipped WOFF files already contain Latin and Latin Extended subsets.
-// Restore their original TrueType tables instead of subsetting the glyphs again.
-function unpackVoucherFont(woff: Buffer) {
-  const count = woff.readUInt16BE(12);
-  const ttf = Buffer.alloc(woff.readUInt32BE(16));
-  const exponent = Math.floor(Math.log2(count));
-  ttf.writeUInt32BE(woff.readUInt32BE(4), 0);
-  ttf.writeUInt16BE(count, 4);
-  ttf.writeUInt16BE(16 * 2 ** exponent, 6);
-  ttf.writeUInt16BE(exponent, 8);
-  ttf.writeUInt16BE(16 * count - 16 * 2 ** exponent, 10);
-
-  let offset = 12 + count * 16;
-  let adjustmentOffset = 0;
-  for (let index = 0; index < count; index++) {
-    const source = 44 + 20 * index;
-    const target = 12 + 16 * index;
-    const start = woff.readUInt32BE(source + 4);
-    const compressed = woff.readUInt32BE(source + 8);
-    const length = woff.readUInt32BE(source + 12);
-    const bytes = woff.subarray(start, start + compressed);
-    const table = compressed < length ? inflateSync(bytes) : bytes;
-    table.copy(ttf, offset);
-    woff.copy(ttf, target, source, source + 4);
-    ttf.writeUInt32BE(woff.readUInt32BE(source + 16), target + 4);
-    ttf.writeUInt32BE(offset, target + 8);
-    ttf.writeUInt32BE(length, target + 12);
-    if (woff.toString("ascii", source, source + 4) === "head") adjustmentOffset = offset + 8;
-    offset += 4 * Math.ceil(length / 4);
-  }
-  if (!adjustmentOffset || offset !== ttf.length) throw new Error("Neplatná struktura fontu voucheru.");
-  ttf.writeUInt32BE(0, adjustmentOffset);
-  let checksum = 0;
-  for (let index = 0; index < ttf.length; index += 4) checksum = (checksum + ttf.readUInt32BE(index)) >>> 0;
-  ttf.writeUInt32BE((0xb1b0afba - checksum) >>> 0, adjustmentOffset);
-  return ttf;
-}
-
 async function embedVoucherFonts(pdf: PDFDocument, master = pdf) {
+  const fontFiles = requireVoucherFontFamily("noto-sans");
   const [regularLatinBytes, regularLatinExtBytes, boldLatinBytes, boldLatinExtBytes] = await Promise.all([
-    readFile(fontRegularLatinPath),
-    readFile(fontRegularLatinExtPath),
-    readFile(fontBoldLatinPath),
-    readFile(fontBoldLatinExtPath),
+    readVoucherFontBytes(fontFiles.regularLatinPath, "NotoSans-Regular", 400),
+    readVoucherFontBytes(fontFiles.regularLatinExtPath, "NotoSans-Regular", 400),
+    readVoucherFontBytes(fontFiles.boldLatinPath, "NotoSans-Regular", 700),
+    readVoucherFontBytes(fontFiles.boldLatinExtPath, "NotoSans-Regular", 700),
   ]);
   const subsetTags = new Set<string>();
   const baseFont = PDFName.of("BaseFont");
@@ -477,13 +433,17 @@ async function embedVoucherFonts(pdf: PDFDocument, master = pdf) {
     if (tag) subsetTags.add(tag);
   }
 
-  function embedSubset(bytes: Buffer, postScriptName: string) {
+  async function embedSubset(bytes: Buffer, postScriptName: string) {
     let tag: string;
     do {
       tag = Array.from({ length: 6 }, () => String.fromCharCode(65 + randomInt(26))).join("");
     } while (subsetTags.has(tag));
     subsetTags.add(tag);
-    return pdf.embedFont(unpackVoucherFont(bytes), { customName: `${tag}+${postScriptName}` });
+    try {
+      return await pdf.embedFont(bytes, { customName: `${tag}+${postScriptName}` });
+    } catch {
+      throw new VoucherFontAssetError();
+    }
   }
 
   const [regularLatin, regularLatinExt, boldLatin, boldLatinExt] = await Promise.all([
@@ -493,9 +453,37 @@ async function embedVoucherFonts(pdf: PDFDocument, master = pdf) {
     embedSubset(boldLatinExtBytes, "NotoSans-Bold"),
   ]);
   return {
-    regularFont: createFontPair(regularLatin, regularLatinExt),
-    boldFont: createFontPair(boldLatin, boldLatinExt),
+    regularFont: createVoucherFontPair(regularLatin, regularLatinExt),
+    boldFont: createVoucherFontPair(boldLatin, boldLatinExt),
   };
+}
+
+export class VoucherFontAssetError extends Error {
+  constructor() {
+    super("Fonty pro generování voucheru jsou nedostupné nebo neplatné.");
+    this.name = "VoucherFontAssetError";
+  }
+}
+
+export async function readVoucherFontBytes(fontPath: string, postScriptName: string, weight: 400 | 700) {
+  try {
+    const bytes = await readFile(fontPath);
+    validateVoucherFontBytes(bytes, postScriptName, weight);
+    return bytes;
+  } catch {
+    throw new VoucherFontAssetError();
+  }
+}
+
+export function validateVoucherFontBytes(bytes: Buffer, postScriptName: string, weight: 400 | 700) {
+  try {
+    if (bytes.toString("ascii", 0, 4) !== "\u0000\u0001\u0000\u0000") throw new Error();
+    const parsedFont = fontkit.create(bytes);
+    const os2 = parsedFont["OS/2"] as typeof parsedFont["OS/2"] & { usWeightClass?: number };
+    if (parsedFont.postscriptName !== postScriptName || os2.usWeightClass !== weight || !Number.isFinite(parsedFont.unitsPerEm) || parsedFont.unitsPerEm <= 0) throw new Error();
+  } catch {
+    throw new VoucherFontAssetError();
+  }
 }
 
 async function saveVoucherPrintPdf(pdf: PDFDocument, regular: FontPair, bold: FontPair) {
@@ -519,6 +507,15 @@ function createFontPair(primary: PDFFont, fallback: PDFFont): FontPair {
     primaryCharacters: new Set(primary.getCharacterSet()),
     fallbackCharacters: new Set(fallback.getCharacterSet()),
   };
+}
+
+function createVoucherFontPair(primary: PDFFont, fallback: PDFFont): FontPair {
+  const pair = createFontPair(primary, fallback);
+  const available = new Set([...pair.primaryCharacters, ...pair.fallbackCharacters]);
+  for (const character of "ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýžKč") {
+    if (!available.has(character.codePointAt(0) ?? 0)) throw new VoucherFontAssetError();
+  }
+  return pair;
 }
 
 function pickFont(character: string, fontPair: FontPair) {

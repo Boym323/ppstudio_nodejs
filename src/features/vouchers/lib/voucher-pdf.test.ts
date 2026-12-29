@@ -6,6 +6,9 @@ import test from "node:test";
 
 import { VoucherStatus, VoucherType } from "@/generated/prisma/browser";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFStream, PDFString, decodePDFRawStream, rgb } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { voucherFontRegistry } from "./voucher-font-registry";
 import { defaultVoucherTemplateLayout } from "./voucher-template-defaults";
 import { voucherTemplateLayoutSchema, voucherTemplateStoredLayoutSchema } from "./voucher-template-layout";
 import { ensurePrintPdfMetadata, inspectIccProfile } from "./voucher-pdf-prepress";
@@ -15,6 +18,92 @@ import {
   requireVoucherTemplate,
   VoucherTemplateError,
 } from "@/features/vouchers/lib/voucher-template-test-registry";
+
+test("statické PDF fonty odpovídají webovým WOFF2 a pokrývají české znaky v obou řezech", async () => {
+  const files = voucherFontRegistry["noto-sans"];
+  const requiredText = "Příliš žluťoučký kůň úpěl ďábelské ódy; ČÁŘŮŽ Kč";
+  const longServiceText = "Velmi dlouhý název služby – kosmetické ošetření a individuální péče";
+  const pairs = [
+    [files.regularLatinPath, files.regularLatinExtPath, "noto-sans-latin-400-normal.woff2", "noto-sans-latin-ext-400-normal.woff2", "NotoSans-Regular", 23598, 25675, 32251, 36582],
+    [files.boldLatinPath, files.boldLatinExtPath, "noto-sans-latin-700-normal.woff2", "noto-sans-latin-ext-700-normal.woff2", "NotoSans-Regular", 24511, 25793, 34234, 36104],
+  ] as const;
+
+  for (const [latinPath, latinExtPath, latinWoff2, latinExtWoff2, expectedName, oldLatinWidth, oldLatinExtWidth, oldLongLatinWidth, oldLongLatinExtWidth] of pairs) {
+    const [latinBytes, latinExtBytes, latinWebBytes, latinExtWebBytes] = await Promise.all([
+      readFile(latinPath),
+      readFile(latinExtPath),
+      readFile(`node_modules/@fontsource/noto-sans/files/${latinWoff2}`),
+      readFile(`node_modules/@fontsource/noto-sans/files/${latinExtWoff2}`),
+    ]);
+    assert.equal(latinBytes.toString("ascii", 0, 4), "\u0000\u0001\u0000\u0000");
+    assert.equal(latinExtBytes.toString("ascii", 0, 4), "\u0000\u0001\u0000\u0000");
+    const latin = fontkit.create(latinBytes);
+    const latinExt = fontkit.create(latinExtBytes);
+    const latinWeb = fontkit.create(latinWebBytes);
+    const latinExtWeb = fontkit.create(latinExtWebBytes);
+    assert.equal(latin.postscriptName, expectedName);
+    assert.equal(latinExt.postscriptName, expectedName);
+    assert.equal(latin.unitsPerEm, latinWeb.unitsPerEm);
+    assert.equal(latinExt.unitsPerEm, latinExtWeb.unitsPerEm);
+    assert.equal(latin.layout(requiredText).advanceWidth, latinWeb.layout(requiredText).advanceWidth);
+    assert.equal(latinExt.layout(requiredText).advanceWidth, latinExtWeb.layout(requiredText).advanceWidth);
+    assert.equal(latin.layout(requiredText).advanceWidth, oldLatinWidth);
+    assert.equal(latinExt.layout(requiredText).advanceWidth, oldLatinExtWidth);
+    assert.equal(latin.layout(longServiceText).advanceWidth, oldLongLatinWidth);
+    assert.equal(latinExt.layout(longServiceText).advanceWidth, oldLongLatinExtWidth);
+    assert.equal(latin.layout(longServiceText).advanceWidth, latinWeb.layout(longServiceText).advanceWidth);
+    assert.equal(latinExt.layout(longServiceText).advanceWidth, latinExtWeb.layout(longServiceText).advanceWidth);
+    const coverage = new Set([...latin.characterSet, ...latinExt.characterSet]);
+    for (const character of requiredText) assert.ok(coverage.has(character.codePointAt(0) ?? 0), `Chybí znak ${character}`);
+  }
+});
+
+test("neplatná nebo poškozená TrueType data fontu jsou odmítnuta", async () => {
+  const { VoucherFontAssetError, readVoucherFontBytes, validateVoucherFontBytes } = await import("./voucher-pdf-core");
+  assert.throws(() => validateVoucherFontBytes(Buffer.from("not a font"), "NotoSans-Regular", 400), VoucherFontAssetError);
+  await assert.rejects(() => readVoucherFontBytes("/missing/ppstudio-voucher-font.ttf", "NotoSans-Regular", 400), VoucherFontAssetError);
+});
+
+test("PDF ToUnicode přesně extrahuje českou diakritiku v Regular i Bold", async () => {
+  const { generateResolvedVoucherPrintPdf } = await import("./voucher-pdf-core");
+  const text = "ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ áčďéěíňóřšťúůýž Kč";
+  const masterBytes = await readFile("src/features/vouchers/bootstrap-assets/classic-v1.pdf");
+  const baseLayout = structuredClone(defaultVoucherTemplateLayout);
+  baseLayout.serviceArea.widthMm = 150;
+  baseLayout.serviceArea.typography.preferredFontSizePt = 16;
+  baseLayout.serviceArea.typography.minFontSizePt = 8;
+  baseLayout.serviceArea.maxLines = 2;
+  const template = {
+    id: "font-unicode",
+    key: "font-unicode-v1",
+    label: "Ověření ToUnicode",
+    status: "PUBLISHED" as const,
+    allowedTypes: [VoucherType.SERVICE],
+    layout: baseLayout,
+    masterSha256: createHash("sha256").update(masterBytes).digest("hex"),
+    masterBytes,
+  };
+
+  for (const fontWeight of ["regular", "bold"] as const) {
+    const layout = structuredClone(baseLayout);
+    layout.serviceArea.typography.fontWeight = fontWeight;
+    const bytes = await generateResolvedVoucherPrintPdf(buildVoucherFixture({
+      type: VoucherType.SERVICE,
+      serviceNameSnapshot: text,
+      servicePriceSnapshotCzk: 1500,
+    }), { ...template, layout });
+    const loadingTask = getDocument({ data: bytes, standardFontDataUrl: `${process.cwd()}/node_modules/pdfjs-dist/standard_fonts/` });
+    const document = await loadingTask.promise;
+    try {
+      const page = await document.getPage(1);
+      const content = await page.getTextContent();
+      const extracted = content.items.map((item) => "str" in item ? item.str : "").join("");
+      assert.ok(extracted.includes(text), `${fontWeight}: ${extracted}`);
+    } finally {
+      await loadingTask.destroy();
+    }
+  }
+});
 
 process.env.NEXT_PUBLIC_APP_NAME ??= "PP Studio";
 process.env.NEXT_PUBLIC_APP_URL ??= "https://ppstudio.cz";
