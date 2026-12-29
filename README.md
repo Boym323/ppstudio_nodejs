@@ -122,7 +122,7 @@ Projekt už pokrývá hlavní provozní entity:
 
 ### 1. Požadavky
 
-- Node.js 24 LTS
+- Node.js 26 LTS (Node 24 zůstává podporovaný pro rollback)
 - npm 10+
 - PostgreSQL 15+
 - lokální přístup k zapisovatelnému adresáři pro `MEDIA_STORAGE_ROOT`
@@ -145,7 +145,7 @@ Praktický postup:
 2. Vytvoř lokální `.env` z `.env.example`.
 3. Uprav minimálně `DATABASE_URL`, `SHADOW_DATABASE_URL`, `ADMIN_SESSION_SECRET` a lokální `NEXT_PUBLIC_APP_URL`.
 4. Připrav PostgreSQL databázi pro hlavní i shadow DB.
-5. Přepni lokální runtime na `Node 24` přes `nvm use` nebo ekvivalent.
+5. Přepni lokální runtime na `Node 26` přes `nvm use` nebo ekvivalent.
 6. Spusť `npm run deps:install`. Skript používá ve výchozím stavu veřejný npm registry; pokud musíš použít firemní mirror, předej `PPSTUDIO_NPM_REGISTRY=https://… npm run deps:install`.
 7. Spusť `npm run db:generate`.
 8. Spusť `npm run db:migrate` pro lokální Prisma migrace.
