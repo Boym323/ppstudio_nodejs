@@ -226,7 +226,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     if [[ "$(sha256sum "${legacy_backup}/bin/node" | cut -d' ' -f1)" != "${original_runtime_hash}" ]]; then
       legacy_backup_changed=1
     fi
-  done < <(find "${NODE_RUNTIME_ROOT}" -maxdepth 1 -type d -name '.26.15.1.legacy.*')
+  done < <(find "$(node_runtime_archive_root)" -maxdepth 1 -type d -name '.26.15.1.legacy.*')
   [[ "${legacy_backup_changed}" -eq 1 ]]
   unset -f runtime_tree_is_secure
   eval "${original_runtime_security}"
@@ -374,6 +374,82 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     exit 1
   fi
   [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
+)
+
+# Integrační regrese používá skutečné UID/GID 1001 a ostrou runtime_tree_is_secure.
+(
+  NODE_RUNTIME_ROOT="${TEMP_DIR}/uid-runtime/nodejs"
+  RELEASES_DIR="${TEMP_DIR}/uid-runtime-releases"
+  archive_root="$(node_runtime_archive_root)"
+  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin" "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin"
+  printf '#!/bin/sh\ncase "$1" in --version) printf "v26.15.1\\n" ;; *) exit 1 ;; esac\n' > "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin/node"
+  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+  ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin/npm"
+  find "${TEMP_DIR}/uid-fixture" -type d -exec chmod 0755 {} +
+  chmod 0755 "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/bin/node" "${TEMP_DIR}/uid-fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+  tar --owner=0 --group=0 -cJf "${TEMP_DIR}/uid-node.tar.xz" -C "${TEMP_DIR}/uid-fixture" node-v26.15.1-linux-x64
+  archive_hash="$(sha256sum "${TEMP_DIR}/uid-node.tar.xz" | cut -d' ' -f1)"
+  printf '%s  node-v26.15.1-linux-x64.tar.xz\n' "${archive_hash}" > "${TEMP_DIR}/uid-checksums"
+  CURL_CALLS=0
+  curl() {
+    local url="" output="" index next
+    for ((index = 1; index <= $#; index++)); do
+      case "${!index}" in
+        https://*) url="${!index}" ;;
+        --output) next=$((index + 1)); output="${!next}" ;;
+      esac
+    done
+    CURL_CALLS=$((CURL_CALLS + 1))
+    [[ "${url}" == *node-v26.15.1-linux-x64.tar.xz ]] && { cp "${TEMP_DIR}/uid-node.tar.xz" "${output}"; return 0; }
+    [[ "${url}" == *SHASUMS256.txt.asc || "${url}" == *pubring.kbx ]] && { : > "${output}"; return 0; }
+    return 1
+  }
+  gpgv() {
+    local output="" index
+    for ((index = 1; index <= $#; index++)); do
+      if [[ "${!index}" == --output ]]; then index=$((index + 1)); output="${!index}"; fi
+    done
+    cp "${TEMP_DIR}/uid-checksums" "${output}"
+    printf '[GNUPG:] VALIDSIG %s 2026-12-17 1797527458 0 4 0 1 8 01 %s\n' "${NODE_26_RELEASE_KEY_FINGERPRINT}" "${NODE_26_RELEASE_KEY_FINGERPRINT}"
+  }
+  uname() { [[ "$1" == -s ]] && printf 'Linux\n' || printf 'x86_64\n'; }
+  sudo() {
+    if [[ "$(id -u)" == 0 ]]; then "$@"; else command sudo -n "$@"; fi
+  }
+  sudo install -d -o root -g root -m 0755 "${TEMP_DIR}/uid-runtime" "${NODE_RUNTIME_ROOT}/26.15.1/bin"
+  printf 'stará instalace UID 1001\n' > "${TEMP_DIR}/uid-original-owner"
+  sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-original-owner" "${NODE_RUNTIME_ROOT}/26.15.1/original-owner"
+  [[ "$(sudo stat -c '%u:%g' "${NODE_RUNTIME_ROOT}/26.15.1/original-owner")" == 1001:1001 ]]
+
+  if ! install_node_runtime 26.15.1 >"${TEMP_DIR}/uid-install.log" 2>&1; then
+    cat "${TEMP_DIR}/uid-install.log" >&2
+    echo "Instalace runtime v regresi UID/GID 1001 selhala." >&2
+    exit 1
+  fi
+  [[ "$(node_runtime_is_available 26.15.1; echo $?)" == 0 ]]
+  [[ "${CURL_CALLS}" -eq 3 ]]
+  legacy_count="$(find "${archive_root}" -maxdepth 1 -type d -name '.26.15.1.legacy.*' | wc -l)"
+  [[ "${legacy_count}" -eq 1 ]]
+  legacy_file="$(sudo find "${archive_root}" -maxdepth 2 -name original-owner -print -quit)"
+  [[ "$(sudo stat -c '%u:%g' "${legacy_file}")" == 1001:1001 ]]
+  [[ -f "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" ]]
+
+  active_node_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)"
+  install_node_runtime 26.15.1
+  [[ "${CURL_CALLS}" -eq 3 ]]
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
+
+  # Simulace produkčního stavu po přerušeném releasu: nevalidní UID 1001 .legacy.* zůstává zachováno.
+  sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin"
+  printf 'zachovat předchozí legacy obsah\n' > "${TEMP_DIR}/uid-legacy-marker"
+  sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-legacy-marker" "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin/marker"
+  sudo chown -R 1001:1001 "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous"
+  legacy_marker_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin/marker" | cut -d' ' -f1)"
+  install_node_runtime 26.15.1
+  [[ "${CURL_CALLS}" -eq 3 ]]
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
+  [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/.26.15.1.legacy.previous/bin/marker" | cut -d' ' -f1)" == "${legacy_marker_hash}" ]]
+  sudo rm -rf -- "${TEMP_DIR}/uid-runtime"
 )
 
 # Instalační recovery musí fungovat i pro tar warningy s úspěšným exit kódem.
