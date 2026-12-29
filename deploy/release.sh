@@ -498,6 +498,9 @@ NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID}
 DEPLOYMENT_VERSION=${DEPLOYMENT_VERSION}
 GIT_HASH=${GIT_HASH}
 EOF
+  if [[ -n "${NODE_VERSION}" ]]; then
+    printf 'PATH=%s:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin\n' "$(node_runtime_bin "${NODE_VERSION}")" >> "$1"
+  fi
 }
 
 write_runtime_version_file() {
@@ -679,8 +682,21 @@ wait_for_web_listener() {
   return 1
 }
 
+verify_service_runtime() {
+  local unit="$1" pid expected
+  expected="$(node -p 'process.execPath')" || return 1
+  pid="$(sudo systemctl show --property=MainPID --value "${unit}")" || return 1
+  # Both units launch npm through /usr/bin/env, so MainPID runs Node.js.
+  if [[ ! "${pid}" =~ ^[1-9][0-9]*$ ]] || ! sudo test "/proc/${pid}/exe" -ef "${expected}"; then
+    log "Služba ${unit} nepoužívá ověřený Node.js release."
+    return 1
+  fi
+}
+
 release_is_healthy() {
   local response_file smoke_response_file http_status
+  verify_service_runtime "${WEB_UNIT_NAME}" || return 1
+  verify_service_runtime "${WORKER_UNIT_NAME}" || return 1
   response_file="$(mktemp)"
   smoke_response_file="$(mktemp)"
 

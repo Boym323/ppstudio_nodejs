@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { lookup } from "node:dns/promises";
 
 import { prisma } from "@/lib/prisma";
 import { isGitHubActionsPostgresServiceDatabase } from "@/test/ci-postgres-service";
@@ -39,7 +40,8 @@ export async function assertE2eDatabaseIdentity() {
 
   const expectedDatabase = decodeURIComponent(target.pathname.slice(1));
   const expectedSchema = target.searchParams.get("schema") ?? "public";
-  if (!isApprovedDatabase(expectedDatabase, expectedSchema, target)) {
+  if (target.searchParams.has("host") || target.searchParams.getAll("schema").length > 1
+    || !isApprovedDatabase(expectedDatabase, expectedSchema, target)) {
     throw new Error(
       `E2E odmítlo DB operaci pro host=${target.hostname}, database=${expectedDatabase}, schema=${expectedSchema}, NODE_ENV=${process.env.NODE_ENV ?? "(unset)"}.`,
     );
@@ -52,7 +54,14 @@ export async function assertE2eDatabaseIdentity() {
       inet_server_port() AS "serverPort"
   `;
 
+  const serverAddress = identity?.serverAddress?.split("/")[0];
+  const expectedAddresses = isLoopback(target.hostname)
+    ? null
+    : await lookup(target.hostname, { all: true });
   if (!identity
+    || !serverAddress
+    || identity.serverPort !== Number(target.port || 5432)
+    || !(expectedAddresses ? expectedAddresses.some(({ address }) => address === serverAddress) : isLoopback(serverAddress))
     || identity.database !== expectedDatabase
     || identity.schema !== expectedSchema) {
     throw new Error(

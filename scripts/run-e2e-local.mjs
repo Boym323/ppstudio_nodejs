@@ -199,17 +199,18 @@ async function sourceFingerprint(env) {
   });
   const hash = createHash("sha256");
   const buildInputs = listed.filter((relative) => relative.startsWith("src/") || relative.startsWith("public/")
+    || relative === "prisma/schema.prisma" || relative === "prisma.config.ts"
     || /^(package\.json|package-lock\.json|next\.config\.[^/]+|tsconfig[^/]*\.json|postcss\.config\.[^/]+|tailwind\.config\.[^/]+|next-env\.d\.ts)$/.test(relative));
   for (const relative of buildInputs) {
     const absolute = path.join(root, relative);
     try { hash.update(relative).update(await fs.readFile(absolute)); } catch (error) { if (error.code !== "ENOENT") throw error; }
   }
-  for (const relative of [".env", ".env.e2e.local"]) {
-    try { hash.update(relative).update(await fs.readFile(path.join(root, relative))); } catch {}
+  for (const relative of [".env", ".env.local", ".env.production", ".env.production.local", ".env.e2e.local"]) {
+    try { hash.update(relative).update(await fs.readFile(path.join(root, relative))); } catch (error) { if (error.code !== "ENOENT") throw error; }
   }
   const buildEnvKeys = [
     "ADMIN_OWNER_EMAIL", "ADMIN_OWNER_PASSWORD", "ADMIN_SESSION_SECRET", "ADMIN_STAFF_EMAIL", "ADMIN_STAFF_PASSWORD",
-    "CI", "DATABASE_URL", "DEPLOYMENT_VERSION", "EMAIL_DELIVERY_MODE", "EMAIL_TRANSPORT", "GIT_HASH", "NODE_ENV",
+    "CI", "DATABASE_URL", "NEXT_DEPLOYMENT_ID", "DEPLOYMENT_VERSION", "EMAIL_DELIVERY_MODE", "EMAIL_TRANSPORT", "GIT_HASH", "NODE_ENV",
     "NEXT_PUBLIC_APP_NAME", "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_CLARITY_ENABLED", "NEXT_PUBLIC_CLARITY_PROJECT_ID",
     "NEXT_PUBLIC_GOOGLE_ADS_ENABLED", "NEXT_PUBLIC_GOOGLE_ADS_ID", "NEXT_PUBLIC_MATOMO_ENABLED", "NEXT_PUBLIC_MATOMO_SITE_ID",
     "NEXT_PUBLIC_MATOMO_URL", "NEXT_PUBLIC_META_PIXEL_ENABLED", "NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB",
@@ -217,7 +218,7 @@ async function sourceFingerprint(env) {
     "RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP", "SHADOW_DATABASE_URL", "VOUCHER_PUBLIC_DOMAIN",
   ];
   const stableEnv = Object.fromEntries(buildEnvKeys.map((key) => [key, env[key] ?? null]));
-  hash.update(JSON.stringify(stableEnv));
+  hash.update(process.version).update(JSON.stringify(stableEnv));
   return hash.digest("hex");
 }
 
@@ -358,14 +359,19 @@ async function main() {
   }));
   const failures = results.filter((result) => result.status === "rejected");
   const totals = { passed: 0, failed: 0, skipped: 0, flaky: 0 };
+  const incompleteReports = [];
   for (const dir of dirs) {
     try {
       const report = JSON.parse(await fs.readFile(path.join(dir, "results.json"), "utf8"));
+      if (!["expected", "unexpected", "skipped", "flaky", "duration"].every((key) => Number.isFinite(report.stats?.[key]))) {
+        throw new Error("Neplatné statistiky Playwrightu.");
+      }
       totals.passed += report.stats?.expected ?? 0;
       totals.failed += (report.stats?.unexpected ?? 0) + (report.stats?.interrupted ?? 0);
       totals.skipped += report.stats?.skipped ?? 0;
       totals.flaky += report.stats?.flaky ?? 0;
       const marker = JSON.parse(await fs.readFile(path.join(dir, "global-setup-started.json"), "utf8"));
+      if (!Number.isFinite(marker.timestamp)) throw new Error("Chybí čas spuštění.");
       const instanceIndex = dirs.indexOf(dir);
       const elapsed = stages.instanceSeconds[instanceIndex] ?? 0;
       stages.serverStartupSeconds ??= [];
@@ -374,13 +380,28 @@ async function main() {
       stages.testDurationSeconds[instanceIndex] = (report.stats?.duration ?? 0) / 1000;
       stages.reportGenerationEstimateSeconds ??= [];
       stages.reportGenerationEstimateSeconds[instanceIndex] = Math.max(0, elapsed - stages.serverStartupSeconds[instanceIndex] - stages.testDurationSeconds[instanceIndex]);
-    } catch {}
+    } catch {
+      incompleteReports.push(path.basename(dir));
+    }
   }
+  if (incompleteReports.length) console.warn(`Neúplné statistiky E2E: ${incompleteReports.join(", ")}.`);
   const resourceMetrics = await resourceMonitor();
-  await fs.writeFile(path.join(rootOutput, "run-summary.json"), `${JSON.stringify({ runId, requestedInstances, totals, stages, resourceMetrics, failures: failures.map((result) => result.reason.message) }, null, 2)}\n`, { mode: 0o600 });
+  await fs.writeFile(path.join(rootOutput, "run-summary.json"), `${JSON.stringify({ runId, requestedInstances, incompleteReports, totals, stages, resourceMetrics, failures: failures.map((result) => result.reason.message) }, null, 2)}\n`, { mode: 0o600 });
   console.info(`Testy: ${totals.passed} PASS, ${totals.failed} FAIL, ${totals.skipped} SKIP, ${totals.flaky} flaky. CPU peak ${resourceMetrics.peakCpuPercentOfAvailable}%, RAM peak ${resourceMetrics.peakMemoryMiB} MiB, swap ${resourceMetrics.peakSwapMiB} MiB, I/O ${resourceMetrics.cgroupIoReadWriteMiB} MiB.`);
   console.info(`Detaily: ${rootOutput}.`);
   if (failures.length) throw new Error(failures.map((result) => result.reason.message).join("\n"));
 }
 
-main().catch((error) => { console.error(error.message); process.exitCode = 1; });
+// Linux abstract sockets are released by the kernel even after an abrupt exit.
+const lock = createServer((socket) => socket.destroy());
+async function runExclusive() {
+  await new Promise((resolve, reject) => {
+    lock.once("error", (error) => reject(error.code === "EADDRINUSE"
+      ? new Error("Jiný lokální E2E běh již používá sdílené databáze a buildy.")
+      : error));
+    lock.listen("\0ppstudio-e2e-local", resolve);
+  });
+  try { await main(); } finally { lock.close(); }
+}
+
+runExclusive().catch((error) => { console.error(error.message); process.exitCode = 1; });
