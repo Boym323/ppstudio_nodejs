@@ -338,7 +338,7 @@ describe("public booking intended voucher", () => {
     const rateLimit = await import("@/lib/security/atomic-rate-limit");
     const failure = new Error("synthetic release failure");
     let releaseCalls = 0;
-    t.mock.module("@/lib/security/atomic-rate-limit", { namedExports: {
+    t.mock.module("@/lib/security/atomic-rate-limit", { exports: {
       ...rateLimit,
       releaseAtomicRateLimitReservation: async (id?: string) => {
         releaseCalls += 1;
@@ -346,7 +346,7 @@ describe("public booking intended voucher", () => {
         return rateLimit.releaseAtomicRateLimitReservation(id);
       },
     } });
-    t.mock.module("next/headers", { namedExports: {
+    t.mock.module("next/headers", { exports: {
       headers: async () => new Headers(),
       cookies: async () => ({ get: () => undefined }),
     } });
@@ -414,7 +414,7 @@ describe("public booking intended voucher", () => {
   });
 
   dbTest("parallel identical operation keys create one booking and replay the other response", async (t) => {
-    t.mock.module("next/headers", { namedExports: {
+    t.mock.module("next/headers", { exports: {
       headers: async () => new Headers(),
       cookies: async () => ({ get: () => undefined }),
     } });

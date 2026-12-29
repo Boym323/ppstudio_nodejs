@@ -23,9 +23,9 @@ test("chyba uvolnění limitu po vytvoření rezervace nezmění úspěch", asyn
   const failure = new Error("syntetická chyba úklidu");
   const confirmation = { bookingId: "booking-test" };
   const errorLog = t.mock.method(console, "error", () => {});
-  mock.module("next/headers", { namedExports: { headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) } });
-  mock.module("@/lib/prisma", { namedExports: { prisma: { bookingSubmissionLog: { create: async ({ data }: { data: typeof logs[number] }) => { logs.push(data); } }, publicBookingOperation: { findUnique: async () => { publicOperationLookupCount += 1; return publicOperationFingerprint ? { fingerprint: publicOperationFingerprint } : null; } } } } });
-  mock.module("@/lib/security/atomic-rate-limit", { namedExports: {
+  mock.module("next/headers", { exports: { headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) } });
+  mock.module("@/lib/prisma", { exports: { prisma: { bookingSubmissionLog: { create: async ({ data }: { data: typeof logs[number] }) => { logs.push(data); } }, publicBookingOperation: { findUnique: async () => { publicOperationLookupCount += 1; return publicOperationFingerprint ? { fingerprint: publicOperationFingerprint } : null; } } } } });
+  mock.module("@/lib/security/atomic-rate-limit", { exports: {
     consumeAtomicRateLimit: async ({ scope }: { scope: string }) => {
       rateLimitScopes.push(scope);
       return fingerprintMissing
@@ -36,7 +36,7 @@ test("chyba uvolnění limitu po vytvoření rezervace nezmění úspěch", asyn
     },
     releaseAtomicRateLimitReservation: async (reservationId?: string) => { if (reservationId) throw failure; },
   } });
-  mock.module("@/features/booking/lib/booking-public", { namedExports: {
+  mock.module("@/features/booking/lib/booking-public", { exports: {
     createPublicBooking: async () => { bookingCreateCount += 1; return confirmation; },
     normalizeClientEmail: (value: string) => value.trim().toLowerCase(),
     normalizeClientPhone: (value?: string) => value,
@@ -46,7 +46,7 @@ test("chyba uvolnění limitu po vytvoření rezervace nezmění úspěch", asyn
     PublicBookingError: class extends Error {},
     publicBookingErrorCodes: {},
   } });
-  mock.module("@/lib/notifications/pushover", { namedExports: { sendOwnerPublicBookingRateLimitPushover: async () => {}, sendOwnerSystemErrorPushover: async () => {} } });
+  mock.module("@/lib/notifications/pushover", { exports: { sendOwnerPublicBookingRateLimitPushover: async () => {}, sendOwnerSystemErrorPushover: async () => {} } });
   const { createPublicBookingAction } = await import("./create-public-booking");
   const form = new FormData();
   for (const [key, value] of Object.entries({ operationKey: "4b4d5317-6a71-47bc-a7db-d12409d4ef63", serviceId: "service", slotId: "slot", startsAt: "2026-12-20T10:00:00Z", fullName: "Test Klientka", email: "test@example.com" })) form.set(key, value);

@@ -20,11 +20,11 @@ const transaction = mock.fn(async () => ({
 }));
 const claim = mock.fn(async () => { throw Object.assign(new Error("syntetická chyba"), { code: "P2034" }); });
 test("chyba převzetí e-mailu po commitu neopakuje transakci", async () => {
-mock.module("@/lib/prisma", { namedExports: { prisma: { $transaction: transaction } } });
-mock.module("@/lib/email/delivery", { namedExports: { claimEmailLogForImmediateDelivery: claim, deliverEmailLog: mock.fn() } });
-mock.module("@/lib/notifications/pushover", { namedExports: { sendOwnerBookingPushover: mock.fn() } });
+mock.module("@/lib/prisma", { exports: { prisma: { $transaction: transaction } } });
+mock.module("@/lib/email/delivery", { exports: { claimEmailLogForImmediateDelivery: claim, deliverEmailLog: mock.fn() } });
+mock.module("@/lib/notifications/pushover", { exports: { sendOwnerBookingPushover: mock.fn() } });
 const settings = await import("@/lib/site-settings");
-mock.module("@/lib/site-settings", { namedExports: { ...settings, getBookingPolicySettings: async () => ({}), getEmailBrandingSettings: async () => ({}), hasCurrentBookingPolicySettings: async () => true } });
+mock.module("@/lib/site-settings", { exports: { ...settings, getBookingPolicySettings: async () => ({}), getEmailBrandingSettings: async () => ({}), hasCurrentBookingPolicySettings: async () => true } });
 
   const { createBookingWithEngine } = await import("./engine");
   const result = await createBookingWithEngine({

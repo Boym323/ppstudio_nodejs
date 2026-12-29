@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Změněno
+
+- Owner-only diagnostika `/api/health/diagnostics` uvádí skutečnou verzi Node.js webového procesu a verzi e-mailového workeru z jeho heartbeat. Veřejný readiness endpoint zůstává beze změny; heartbeat verze se ukládá do nového nullable sloupce.
+
 ## [3.54.0] - 2026-12-29
 
 ### Změněno

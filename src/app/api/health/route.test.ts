@@ -24,6 +24,7 @@ function createEmailHealthData(
     futureRetry: 0,
     failed: 0,
     workerHeartbeatAt: new Date(),
+    workerNodeVersion: process.version,
     lastSentAt: null,
     latestError: null,
     ...overrides,
@@ -158,6 +159,8 @@ test("GET odděluje recipient delivery incidenty od kritického stavu workeru", 
     assert.equal(response.status, scenario.httpStatus, scenario.name);
     assert.equal(payload.status, scenario.status, scenario.name);
     assert.equal(payload.emailWorker.status, scenario.workerStatus, scenario.name);
+    assert.equal(payload.runtime.nodeVersion, process.version, scenario.name);
+    assert.equal(payload.emailWorker.nodeVersion, process.version, scenario.name);
     assert.equal(
       payload.emailIncidents.active,
       scenario.activeIncidents,
