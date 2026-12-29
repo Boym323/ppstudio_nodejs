@@ -6,6 +6,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/release.sh"
 
 [[ "${RETAIN_RELEASES}" -eq 0 ]]
+validate_node_major 24
+validate_node_major 26
+if validate_node_major 25 >/dev/null 2>&1; then
+  echo "Nepodporovaný runtime Node.js 25 byl neočekávaně přijat." >&2
+  exit 1
+fi
 
 grep -q '^User=ppstudio$' "${SCRIPT_DIR}/systemd/ppstudio-web.service"
 grep -q '^Group=ppstudio$' "${SCRIPT_DIR}/systemd/ppstudio-email-worker.service"

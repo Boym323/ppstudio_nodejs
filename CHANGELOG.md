@@ -8,7 +8,9 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Změněno
 
-- Aktualizovány kompatibilní patch a minor verze React/Radix, e-mailových a serverových knihoven, Tailwind a Next.js ESLint konfigurace; typy Node.js odpovídají podporovanému Node.js 24. Bezpečnostní audit zůstává bez nálezů.
+- Projekt připravuje runtime Node.js 26 LTS; Node.js 24 zůstává podporovaný pro bezpečný rollback. CI ověřuje obě verze.
+
+- Aktualizovány kompatibilní patch a minor verze React/Radix, e-mailových a serverových knihoven, Tailwind a Next.js ESLint konfigurace; typy Node.js odpovídají cílovému Node.js 26. Bezpečnostní audit zůstává bez nálezů.
 - Playwright je sjednocený na 1.66.1 v npm balíčcích, předinstalovaných CI prohlížečích i Docker image.
 
 ## [3.53.0] - 2026-12-28

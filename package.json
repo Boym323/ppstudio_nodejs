@@ -3,7 +3,7 @@
   "version": "3.53.0",
   "private": true,
   "engines": {
-    "node": "^24.0.0",
+    "node": "^24.0.0 || ^26.0.0",
     "npm": ">=10"
   },
   "scripts": {
@@ -109,7 +109,7 @@
     "@playwright/test": "^1.66.1",
     "@react-email/ui": "6.11.23",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",

@@ -49,12 +49,22 @@ Rollout musí držet následující pořadí; nový web ani worker nesmí mezi m
 - Build/deploy host musi vzdy instalovat zavislosti z cisteho checkoutu pomoci `npm ci` podle `package-lock.json`.
 - `release.sh` při `TAR_ENTRY_ERROR ENOENT` jednou opakuje `npm ci` s izolovanou npm cache. Opakované warningy zastaví release i při návratovém kódu npm `0`; ostatní chyby se neopakují. Při selhání zůstanou logy v `releases/.npm-ci.*/attempt-*.log` i po úklidu stagingu. `--no-cache` řídí pouze kompilační cache, nikoli tuto obnovu instalace.
 - Pokud dojde k prenosu projektu mezi stroji, prenasi se zdrojove soubory + lockfile, ne predinstalovane zavislosti.
-- Cílový runtime tohoto repa je `Node 24 LTS`; před releasem ověř `node -v` a `npm -v` přímo na deploy hostu.
+- Cílový runtime tohoto repa je `Node 26 LTS`; `Node 24` zůstává podporovaný pro rollback; před releasem ověř `node -v` a `npm -v` přímo na deploy hostu.
 - Pokud produkční systemd služby používají systémový `node` z `PATH`, po upgrade ověř, že stejnou verzi vidí i restartované jednotky `ppstudio-web` a `ppstudio-email-worker`.
+
+## Staged Node.js 26 activation and rollback
+
+The repository and CI accept both Node.js 24 and 26 during the migration. Node.js 26.15.1 is the tested target; Node.js 24 remains the rollback runtime. Do not replace the active system Node installation as part of staging.
+
+Before a future activation, install the signed Node.js archive into a versioned directory such as `/opt/nodejs/26.15.1` and verify its checksum. Keep the existing Node.js 24 path intact. Prepare a systemd drop-in for both `ppstudio-web` and `ppstudio-email-worker` that prepends the chosen version's `bin` directory to `PATH`; verify `node --version` and `npm --version` using that exact path. Restart only during an explicitly approved runtime activation.
+
+For rollback, change the drop-in `PATH` back to the preserved Node.js 24 directory (or the previously verified system Node 24 path), run `systemctl daemon-reload`, restart both services, and verify the runtime version, `/api/health`, homepage, worker heartbeat and queue. Keep the Node 26 installation and release directories until the rollback window is closed. Runtime rollback does not roll back database migrations; check migration compatibility separately before any release rollback.
+
+The DEV LXC has no installed `ppstudio-web` or `ppstudio-email-worker` systemd units, so systemd activation and rollback are documented but not exercised on DEV. This migration does not activate Node.js 26 or modify production.
 
 ## Release checklist
 1. `npm ci --include=dev`
-   - Před tím ověř, že server už běží na `Node 24 LTS`; po skoku z `22` čekej čistý reinstall nativních balíčků typu `sharp`.
+   - Před tím ověř, že server už běží na `Node 26 LTS`; po skoku z `22` čekej čistý reinstall nativních balíčků typu `sharp`.
 2. Ověř správné produkční env proměnné (`DATABASE_URL`, `ADMIN_SESSION_SECRET`, `ADMIN_OWNER_EMAIL` jako kontaktní fallback, email delivery, worker, `MEDIA_STORAGE_ROOT`, povinný `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, volitelně `NEXT_PUBLIC_MATOMO_*`, `NEXT_PUBLIC_CLARITY_*`, `NEXT_PUBLIC_META_PIXEL_*`, `NEXT_PUBLIC_GOOGLE_ADS_*` a `PUSHOVER_ENABLED` / `PUSHOVER_APP_TOKEN` pro owner notifikace).
    - Při používání Resend trackingu ověř i `EMAIL_TRANSPORT=resend`, `RESEND_API_KEY` a `RESEND_WEBHOOK_SECRET`.
    - Aktuální produkční `.env` je v safe-mode `EMAIL_DELIVERY_MODE=log`; před zapnutím background delivery nastav provider explicitně. SMTP má pouze at-least-once semantiku, zatímco Resend REST podporuje idempotency key.
@@ -394,7 +404,7 @@ Vyplň při každém nasazení. Slouží jako rychlý audit trail kdo/co/kdy ov�
 ## Ruční Fallback Rollout
 Použij jen tehdy, když z nějakého důvodu nemůžeš použít `./deploy/release.sh`. Doporučený skript je bezpečnější, protože buildí ve staging workspace, zapisuje `.release-env`, synchronizuje systemd unity a umí vrátit předchozí artefakty při selhání startu.
 
-1. Ověř `Node 24 LTS`, správné `.env`, upload root a existenci `ppstudio-web.service` / `ppstudio-email-worker.service`.
+1. Ověř `Node 26 LTS`, správné `.env`, upload root a existenci `ppstudio-web.service` / `ppstudio-email-worker.service`.
 2. Proveď `git pull --ff-only`.
 3. Spusť `npm ci --include=dev`.
 4. Spusť `npm run db:generate`.

@@ -162,6 +162,22 @@ install_release_dependencies() {
   done
 }
 
+validate_node_major() {
+  case "$1" in
+    24|26) return 0 ;;
+    *)
+      echo "Release vyžaduje Node.js 24 nebo 26 LTS (zjištěno major $1)." >&2
+      return 1
+      ;;
+  esac
+}
+
+check_node_runtime() {
+  local node_major
+  node_major="$(node -p 'process.versions.node.split(".")[0]')" || return 1
+  validate_node_major "$node_major"
+}
+
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "Chybí požadovaný příkaz: $1" >&2
@@ -814,6 +830,7 @@ run_release() {
   require_cmd systemd-sysusers
   require_cmd systemd-tmpfiles
   require_cmd curl
+  check_node_runtime || exit 1
 
   if [[ ! -f "${REPO_DIR}/package.json" ]]; then
     echo "Nenašel jsem package.json v ${REPO_DIR}." >&2
