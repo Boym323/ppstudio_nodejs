@@ -104,6 +104,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   printf '%s  node-v26.15.1-linux-x64.tar.xz\n' "${archive_hash}" > "${TEMP_DIR}/checksums"
   CURL_CALLS=0
   GPG_FAIL=0
+  GPG_FINGERPRINT="890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4"
   CHECKSUM_FAIL=0
   DOWNLOAD_FAIL=0
   curl() {
@@ -126,12 +127,21 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   }
   gpgv() {
     [[ "${GPG_FAIL}" -eq 0 ]] || return 1
-    local output="$3"
+    local output="" index
+    for ((index = 1; index <= $#; index++)); do
+      case "${!index}" in
+        --output)
+          index=$((index + 1))
+          output="${!index}"
+          ;;
+      esac
+    done
     if [[ "${CHECKSUM_FAIL}" -eq 1 ]]; then
       printf '%064d  node-v26.15.1-linux-x64.tar.xz\n' 0 > "${output}"
     else
       cp "${TEMP_DIR}/checksums" "${output}"
     fi
+    printf '[GNUPG:] VALIDSIG %s 2026-12-17 1797527458 0 4 0 1 8 01 %s\n' "${GPG_FINGERPRINT}" "${GPG_FINGERPRINT}"
   }
   uname() { [[ "$1" == -s ]] && printf 'Linux\n' || printf 'x86_64\n'; }
   stat() {
@@ -204,6 +214,14 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && "${CURL_CALLS}" -eq 3 ]]
 
   GPG_FAIL=0
+  GPG_FINGERPRINT="FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+    echo "Podpis neautorizovaným Node.js releaserem byl přijat." >&2
+    exit 1
+  fi
+  [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" ]]
+  GPG_FINGERPRINT="890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4"
+
   CHECKSUM_FAIL=1
   if install_node_runtime 26.15.1 >/dev/null 2>&1; then
     echo "Neplatný SHA-256 Node.js distribuce byl přijat." >&2

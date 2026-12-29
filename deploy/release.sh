@@ -17,6 +17,7 @@ RUNTIME_GROUP="ppstudio"
 RUNTIME_RELEASE_ENV_FILE=".release-env"
 RUNTIME_VERSION_FILE=".release-node-version"
 NODE_RUNTIME_DROPIN_NAME="50-ppstudio-node-runtime.conf"
+NODE_26_RELEASE_KEY_FINGERPRINT="890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4"
 HEALTH_URL="${PPSTUDIO_HEALTH_URL:-http://127.0.0.1:3000/api/health}"
 LIVENESS_URL="${PPSTUDIO_LIVENESS_URL:-http://127.0.0.1:3000/api/health/live}"
 SMOKE_URL="${PPSTUDIO_SMOKE_URL:-http://127.0.0.1:3000/}"
@@ -250,7 +251,9 @@ install_node_runtime() {
     return 1
   fi
 
-  if ! gpgv --keyring="${keyring}" --output "${checksum_file}" "${download_dir}/SHASUMS256.txt.asc" \
+  local signature_status
+  if ! signature_status="$(gpgv --status-fd=1 --keyring="${keyring}" --output "${checksum_file}" "${download_dir}/SHASUMS256.txt.asc" 2>/dev/null)" \
+    || ! awk -v expected="${NODE_26_RELEASE_KEY_FINGERPRINT}" '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $3 == expected { found = 1 } END { exit !found }' <<<"${signature_status}" \
     || ! grep -Eq "^[[:xdigit:]]{64}[[:space:]]+\*?${archive//./\\.}$" "${checksum_file}" \
     || ! (cd "${download_dir}" && sha256sum --check --status <(grep -E "^[[:xdigit:]]{64}[[:space:]]+\*?${archive//./\\.}$" "${checksum_file}")); then
     echo "Podpis nebo SHA-256 distribuce Node.js ${version} není platný; instalaci odmítám." >&2
