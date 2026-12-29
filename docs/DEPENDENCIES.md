@@ -7,7 +7,7 @@
 ## Recovery a přístupy
 
 - `react-rnd` (MIT, `10.5.3`) je použit pouze v OWNER Layout Toolu pro drag/resize zón voucheru; renderer zůstává serverový a PDF-native.
-- Voucher Template Manager nepřidává storage SDK: používá existující lokální storage abstraction nad `MEDIA_STORAGE_ROOT`, `pdf-lib`, `@pdf-lib/fontkit`, `qrcode` a trusted `@fontsource/noto-sans`.
+- Voucher Template Manager nepřidává storage SDK: používá existující lokální storage abstraction nad `MEDIA_STORAGE_ROOT`, `pdf-lib`, `@pdf-lib/fontkit`, `qrcode` a trusted registry písem.
 
 - Mobilní ergonomie administrace nepřidává závislost; používá stávající React komponenty, Tailwind utility a CSS `env(safe-area-inset-bottom)`.
 
@@ -95,8 +95,8 @@ Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 29. 
 - `CRM souhrn` v admin detailu klientky nepřidává žádnou novou knihovnu; používá existující Prisma read model, `Booking.finalPriceCzk`, `VoucherRedemption`, `BookingPayment` a sdílený TypeScript helper `getBookingPaymentSummary(...)`.
 - Veřejné intended zadání voucheru v booking flow nepřidává žádnou novou knihovnu; používá existující React wizard, Next.js server action, Prisma a voucher validační helper.
 - Veřejné ověření voucheru na `/vouchery/overeni` nepřidává žádnou novou knihovnu; používá existující Next.js server component route, Prisma, veřejný salon profil a serverový voucher validační helper.
-- PDF generátor voucheru přidává runtime závislosti `pdf-lib`, `qrcode`, `@pdf-lib/fontkit` a `@fontsource/noto-sans` plus dev typy `@types/qrcode`. `pdf-lib` skládá PDF server-side bez headless browseru, `qrcode` generuje ověřovací QR kód a Noto Sans přes `fontkit` řeší českou diakritiku z licenčně jasného OFL font balíčku.
-- Verzované master PDF vouchery, vektorový PRINT/DIGITAL export i registry šablon nepřidávají žádnou novou závislost; používají existující `pdf-lib`, `qrcode`, `@pdf-lib/fontkit` a Noto Sans stack. Master asset je verzovaný soubor v repozitáři, nikoli Media Manager upload.
+- PDF generátor používá `pdf-lib`, `qrcode`, `@pdf-lib/fontkit` a `@fontsource/noto-sans` `6.0.1` plus dev typy `@types/qrcode`. Webové fonty jsou WOFF2 z Fontsource; PDF vkládá čtyři commitované TTF subsety (Latin a Latin Extended, Regular a Bold) v `src/features/vouchers/fonts/`. TTF vznikají reprodukovatelným offline převodem WOFF2 pomocí FontTools `4.61.1` a Brotli `1.2.0`; převod normalizuje chybná Regular metadata ve vstupech řezu 700 na Bold. OFL-1.1 v balíčku neuvádí Reserved Font Name; licence zůstává u assetů. Manifest eviduje vstupní a výstupní SHA-256 i metadata před/po převodu. Runtime ověřuje identifikaci řezu a nic nestahuje.
+- Verzované master PDF vouchery, vektorový PRINT/DIGITAL export i registry šablon nepřidávají žádnou další závislost; používají existující PDF/QR/font stack. Master asset je verzovaný soubor v repozitáři, nikoli Media Manager upload.
 
 ## Core
 - `next`: framework aplikace.

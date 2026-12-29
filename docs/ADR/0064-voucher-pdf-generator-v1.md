@@ -11,7 +11,7 @@
 - Sdílený route handler ověřuje session a roli `OWNER` nebo `SALON` na serveru, načte aktuální voucher read model a vrací `application/pdf` jako attachment.
 - QR kód generuje `qrcode` a míří na veřejnou ověřovací URL `/vouchery/overeni?code=...` nad `siteConfig.url`.
 - Veřejná ověřovací stránka používá bezpečný voucher read model a nezobrazuje kupujícího, interní poznámku, technická ID ani historii čerpání.
-- Česká diakritika je řešená přes `@pdf-lib/fontkit` a Noto Sans z `@fontsource/noto-sans`, ne přes commitovaný font soubor.
+- Česká diakritika je řešená přes `@pdf-lib/fontkit` a Noto Sans z `@fontsource/noto-sans`.
 - Grafický základ voucheru je verzovaný PDF master, který obsahuje logo a pevné kontaktní/grafické údaje. Voucher templates se nespravují přes Media Manager ani přes `SiteSettings.voucherPdfLogoMediaId`.
 - Renderer po načtení masteru ověří rozměr jeho první stránky proti `template.layout.printPage` a poté do masteru doplní pouze dynamická voucherová data.
 
@@ -31,3 +31,8 @@
 
 ## Stav
 - schváleno
+
+## Dodatek: oddělení webových a PDF fontů (DEP-01, 2026-12-29)
+- Web používá WOFF2 z přesně připnutého `@fontsource/noto-sans` `6.0.1`. PDF nepoužívá webové assety ani runtime převod: důvěryhodný katalog `voucher-font-registry.ts` odkazuje na čtyři commitované TTF subsety Latin/Latin Extended a Regular/Bold.
+- TTF jsou reprodukovatelně převedeny z odpovídajících Fontsource WOFF2 pomocí FontTools `4.61.1` a Brotli `1.2.0`. Fontsource 6.0.1 dodává všechny soubory 700 s interní identifikací Regular; převodník proto normalizuje Name ID 1/2/4/6/16/17, `OS/2.usWeightClass`, `fsSelection` a `head.macStyle` podle skutečného řezu. `scripts/convert-voucher-fonts.py --check` porovnává výstup i manifest včetně vstupních/výstupních metadat a SHA-256.
+- OFL-1.1 v balíčku neuvádí Reserved Font Name a povoluje modifikované kopie; licence je distribuována s assety. Core před vložením ověřuje TTF hlavičku, parsování, názvy, váhu i příznaky řezu; extrahované PDF fonty mají shodnou identifikaci s PDF BaseFont a FontDescriptor. Chybějící či nekonzistentní font vede ke kontrolované chybě. Zachované zůstávají unikátní šestiznakové prefixy, fallback, `FontFile2`, `Length1`, ToUnicode a preflight.

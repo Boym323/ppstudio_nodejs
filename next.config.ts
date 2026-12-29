@@ -38,7 +38,7 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   outputFileTracingIncludes: {
-    "/*": ["src/features/vouchers/bootstrap-assets/**/*"],
+    "/*": ["src/features/vouchers/bootstrap-assets/**/*", "src/features/vouchers/fonts/**/*"],
   },
   // PDF preview rendering needs the native Skia binding and PDF.js Node runtime.
   serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist"],
