@@ -28,6 +28,38 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def normalize_style_metadata(font: TTFont, weight: int) -> None:
+    """Correct Fontsource 6.0.1's Regular naming on its 700-weight WOFF2s."""
+    style = "Bold" if weight == 700 else "Regular"
+    full_name = f"Noto Sans {style}"
+    postscript_name = f"NotoSans-{style}"
+    name = font["name"]
+    for name_id, value in ((1, "Noto Sans"), (2, style), (4, full_name), (6, postscript_name), (16, "Noto Sans"), (17, style)):
+        name.setName(value, name_id, 3, 1, 0x409)
+        name.setName(value, name_id, 1, 0, 0)
+    os2 = font["OS/2"]
+    os2.usWeightClass = weight
+    # fsSelection bits 5/6 are mutually exclusive Bold/Regular. Keep all other bits.
+    os2.fsSelection = (os2.fsSelection & ~((1 << 5) | (1 << 6))) | (1 << (5 if weight == 700 else 6))
+    head = font["head"]
+    head.macStyle = (head.macStyle & ~1) | (1 if weight == 700 else 0)
+
+
+def style_metadata(font: TTFont) -> dict[str, object]:
+    name = font["name"]
+    return {
+        "nameId1": name.getDebugName(1),
+        "nameId2": name.getDebugName(2),
+        "nameId4": name.getDebugName(4),
+        "nameId6": name.getDebugName(6),
+        "nameId16": name.getDebugName(16),
+        "nameId17": name.getDebugName(17),
+        "weightClass": font["OS/2"].usWeightClass,
+        "fsSelection": font["OS/2"].fsSelection,
+        "macStyle": font["head"].macStyle,
+    }
+
+
 def convert(destination: Path) -> dict[str, object]:
     records: list[dict[str, object]] = []
     for subset, weight in STYLES:
@@ -36,7 +68,15 @@ def convert(destination: Path) -> dict[str, object]:
         target = destination / f"{stem}.ttf"
         source_bytes = source.read_bytes()
         font = TTFont(source, recalcBBoxes=False, recalcTimestamp=False)
+        source_metadata = style_metadata(font)
+        source_cmap = font.getBestCmap()
+        source_shape_tables = {tag: font.getTableData(tag) for tag in ("glyf", "hmtx", "GPOS", "GSUB", "GDEF", "loca") if tag in font}
         font.flavor = None
+        normalize_style_metadata(font, weight)
+        if font.getBestCmap() != source_cmap:
+            raise ValueError(f"Převod změnil cmap: {source.name}")
+        if any(font.getTableData(tag) != data for tag, data in source_shape_tables.items()):
+            raise ValueError(f"Převod změnil glyfy, metriky nebo shaping tabulky: {source.name}")
         font.save(target, reorderTables=True)
         converted = target.read_bytes()
         parsed = TTFont(target, lazy=False)
@@ -45,10 +85,10 @@ def convert(destination: Path) -> dict[str, object]:
             "weight": weight,
             "source": f"@fontsource/noto-sans@6.0.1/files/{source.name}",
             "sourceSha256": sha256(source_bytes),
+            "sourceMetadata": source_metadata,
             "file": target.name,
             "sha256": sha256(converted),
-            "postScriptName": parsed["name"].getDebugName(6),
-            "weightClass": parsed["OS/2"].usWeightClass,
+            "outputMetadata": style_metadata(parsed),
             "unitsPerEm": parsed["head"].unitsPerEm,
             "ascender": parsed["hhea"].ascent,
             "descender": parsed["hhea"].descent,

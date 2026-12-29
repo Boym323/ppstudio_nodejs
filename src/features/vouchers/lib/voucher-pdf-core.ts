@@ -422,8 +422,8 @@ async function embedVoucherFonts(pdf: PDFDocument, master = pdf) {
   const [regularLatinBytes, regularLatinExtBytes, boldLatinBytes, boldLatinExtBytes] = await Promise.all([
     readVoucherFontBytes(fontFiles.regularLatinPath, "NotoSans-Regular", 400),
     readVoucherFontBytes(fontFiles.regularLatinExtPath, "NotoSans-Regular", 400),
-    readVoucherFontBytes(fontFiles.boldLatinPath, "NotoSans-Regular", 700),
-    readVoucherFontBytes(fontFiles.boldLatinExtPath, "NotoSans-Regular", 700),
+    readVoucherFontBytes(fontFiles.boldLatinPath, "NotoSans-Bold", 700),
+    readVoucherFontBytes(fontFiles.boldLatinExtPath, "NotoSans-Bold", 700),
   ]);
   const subsetTags = new Set<string>();
   const baseFont = PDFName.of("BaseFont");
@@ -480,10 +480,63 @@ export function validateVoucherFontBytes(bytes: Buffer, postScriptName: string, 
     if (bytes.toString("ascii", 0, 4) !== "\u0000\u0001\u0000\u0000") throw new Error();
     const parsedFont = fontkit.create(bytes);
     const os2 = parsedFont["OS/2"] as typeof parsedFont["OS/2"] & { usWeightClass?: number };
-    if (parsedFont.postscriptName !== postScriptName || os2.usWeightClass !== weight || !Number.isFinite(parsedFont.unitsPerEm) || parsedFont.unitsPerEm <= 0) throw new Error();
+    const style = weight === 700 ? "Bold" : "Regular";
+    const names = readSfntNameStrings(bytes);
+    const selection = (os2 as { fsSelection?: { bold?: boolean; regular?: boolean; useTypoMetrics?: boolean; wws?: boolean } }).fsSelection;
+    const activeSelectionFlags = new Set(["useTypoMetrics", weight === 700 ? "bold" : "regular"]);
+    const headMacStyle = bytes.readUInt16BE(readSfntTableOffset(bytes, "head") + 44);
+    if (
+      parsedFont.postscriptName !== postScriptName
+      || names.get(1) !== "Noto Sans"
+      || names.get(2) !== style
+      || names.get(4) !== `Noto Sans ${style}`
+      || names.get(6) !== postScriptName
+      || names.get(16) !== "Noto Sans"
+      || names.get(17) !== style
+      || parsedFont.familyName !== "Noto Sans"
+      || parsedFont.subfamilyName !== style
+      || parsedFont.fullName !== `Noto Sans ${style}`
+      || os2.usWeightClass !== weight
+      || selection?.bold !== (weight === 700)
+      || selection?.regular !== (weight === 400)
+      || selection?.useTypoMetrics !== true
+      || selection?.wws !== false
+      || Object.entries(selection ?? {}).some(([flag, enabled]) => Boolean(enabled) !== activeSelectionFlags.has(flag))
+      || headMacStyle !== (weight === 700 ? 1 : 0)
+      || !Number.isFinite(parsedFont.unitsPerEm)
+      || parsedFont.unitsPerEm <= 0
+    ) throw new Error();
   } catch {
     throw new VoucherFontAssetError();
   }
+}
+
+function readSfntTableOffset(bytes: Buffer, tableName: string) {
+  const tableCount = bytes.readUInt16BE(4);
+  for (let index = 0; index < tableCount; index += 1) {
+    const record = 12 + index * 16;
+    if (bytes.toString("ascii", record, record + 4) === tableName) return bytes.readUInt32BE(record + 8);
+  }
+  throw new Error();
+}
+
+function readSfntNameStrings(bytes: Buffer) {
+  const tableOffset = readSfntTableOffset(bytes, "name");
+  const count = bytes.readUInt16BE(tableOffset + 2);
+  const stringsOffset = tableOffset + bytes.readUInt16BE(tableOffset + 4);
+  const names = new Map<number, string>();
+  for (let index = 0; index < count; index += 1) {
+    const record = tableOffset + 6 + index * 12;
+    if (bytes.readUInt16BE(record) !== 3 || bytes.readUInt16BE(record + 4) !== 0x409) continue;
+    const nameId = bytes.readUInt16BE(record + 6);
+    if (nameId !== 1 && nameId !== 2 && nameId !== 4 && nameId !== 6 && nameId !== 16 && nameId !== 17) continue;
+    const length = bytes.readUInt16BE(record + 8);
+    const offset = stringsOffset + bytes.readUInt16BE(record + 10);
+    let value = "";
+    for (let unit = 0; unit < length; unit += 2) value += String.fromCharCode(bytes.readUInt16BE(offset + unit));
+    names.set(nameId, value);
+  }
+  return names;
 }
 
 async function saveVoucherPrintPdf(pdf: PDFDocument, regular: FontPair, bold: FontPair) {

@@ -25,7 +25,7 @@ test("statické PDF fonty odpovídají webovým WOFF2 a pokrývají české znak
   const longServiceText = "Velmi dlouhý název služby – kosmetické ošetření a individuální péče";
   const pairs = [
     [files.regularLatinPath, files.regularLatinExtPath, "noto-sans-latin-400-normal.woff2", "noto-sans-latin-ext-400-normal.woff2", "NotoSans-Regular", 23598, 25675, 32251, 36582],
-    [files.boldLatinPath, files.boldLatinExtPath, "noto-sans-latin-700-normal.woff2", "noto-sans-latin-ext-700-normal.woff2", "NotoSans-Regular", 24511, 25793, 34234, 36104],
+    [files.boldLatinPath, files.boldLatinExtPath, "noto-sans-latin-700-normal.woff2", "noto-sans-latin-ext-700-normal.woff2", "NotoSans-Bold", 24511, 25793, 34234, 36104],
   ] as const;
 
   for (const [latinPath, latinExtPath, latinWoff2, latinExtWoff2, expectedName, oldLatinWidth, oldLatinExtWidth, oldLongLatinWidth, oldLongLatinExtWidth] of pairs) {
@@ -41,6 +41,23 @@ test("statické PDF fonty odpovídají webovým WOFF2 a pokrývají české znak
     const latinExt = fontkit.create(latinExtBytes);
     const latinWeb = fontkit.create(latinWebBytes);
     const latinExtWeb = fontkit.create(latinExtWebBytes);
+    const expectedStyle = expectedName === "NotoSans-Bold" ? "Bold" : "Regular";
+    const expectedWeight = expectedStyle === "Bold" ? 700 : 400;
+    for (const [font, bytes] of [[latin, latinBytes], [latinExt, latinExtBytes]] as const) {
+      assert.equal(font.postscriptName, expectedName);
+      assert.equal(font.familyName, "Noto Sans");
+      assert.equal(font.subfamilyName, expectedStyle);
+      assert.equal(font.fullName, `Noto Sans ${expectedStyle}`);
+      assertFontNameMetadata(bytes, expectedStyle);
+      const os2 = font["OS/2"] as typeof font["OS/2"] & { usWeightClass?: number; fsSelection?: { bold?: boolean; regular?: boolean; useTypoMetrics?: boolean; wws?: boolean } };
+      assert.equal(os2.usWeightClass, expectedWeight);
+      assert.equal(os2.fsSelection?.bold, expectedWeight === 700);
+      assert.equal(os2.fsSelection?.regular, expectedWeight === 400);
+      assert.equal(os2.fsSelection?.useTypoMetrics, true);
+      assert.deepEqual(Object.entries(os2.fsSelection ?? {}).filter(([, enabled]) => enabled).map(([flag]) => flag).sort(), [expectedWeight === 700 ? "bold" : "regular", "useTypoMetrics"]);
+      const headOffset = readSfntTableOffset(bytes, "head");
+      assert.equal(bytes.readUInt16BE(headOffset + 44), expectedWeight === 700 ? 1 : 0);
+    }
     assert.equal(latin.postscriptName, expectedName);
     assert.equal(latinExt.postscriptName, expectedName);
     assert.equal(latin.unitsPerEm, latinWeb.unitsPerEm);
@@ -62,6 +79,11 @@ test("neplatná nebo poškozená TrueType data fontu jsou odmítnuta", async () 
   const { VoucherFontAssetError, readVoucherFontBytes, validateVoucherFontBytes } = await import("./voucher-pdf-core");
   assert.throws(() => validateVoucherFontBytes(Buffer.from("not a font"), "NotoSans-Regular", 400), VoucherFontAssetError);
   await assert.rejects(() => readVoucherFontBytes("/missing/ppstudio-voucher-font.ttf", "NotoSans-Regular", 400), VoucherFontAssetError);
+  const files = voucherFontRegistry["noto-sans"];
+  const mismatchedBold = await readFile(files.boldLatinPath);
+  assert.throws(() => validateVoucherFontBytes(mismatchedBold, "NotoSans-Regular", 700), VoucherFontAssetError);
+  const mismatchedRegular = await readFile(files.regularLatinPath);
+  assert.throws(() => validateVoucherFontBytes(mismatchedRegular, "NotoSans-Bold", 400), VoucherFontAssetError);
 });
 
 test("PDF ToUnicode přesně extrahuje českou diakritiku v Regular i Bold", async () => {
@@ -765,11 +787,55 @@ function assertVoucherFontSubsets(pdf: PDFDocument) {
     let sum = 0;
     for (let i = 0; i < ttf.length; i += 4) sum = (sum + ttf.readUInt32BE(i)) >>> 0;
     assert.equal(sum, 0xb1b0afba);
+    const expectedPostscript = /NotoSans-Bold$/.test(name) ? "NotoSans-Bold" : "NotoSans-Regular";
+    const extractedFont = fontkit.create(ttf);
+    assert.equal(extractedFont.postscriptName, expectedPostscript);
+    assert.equal(extractedFont.subfamilyName, expectedPostscript.endsWith("Bold") ? "Bold" : "Regular");
+    assertFontNameMetadata(ttf, expectedPostscript.endsWith("Bold") ? "Bold" : "Regular");
+    assert.equal(descriptor.get(PDFName.of("FontName"))?.toString(), name);
+    const extractedWeight = expectedPostscript.endsWith("Bold") ? 700 : 400;
+    const extractedOs2 = extractedFont["OS/2"] as typeof extractedFont["OS/2"] & { usWeightClass?: number; fsSelection?: { bold?: boolean; regular?: boolean } };
+    assert.equal(extractedOs2.usWeightClass, extractedWeight);
+    assert.equal(extractedOs2.fsSelection?.bold, extractedWeight === 700);
+    assert.equal(extractedOs2.fsSelection?.regular, extractedWeight === 400);
+    assert.deepEqual(Object.entries(extractedOs2.fsSelection ?? {}).filter(([, enabled]) => enabled).map(([flag]) => flag).sort(), [extractedWeight === 700 ? "bold" : "regular", "useTypoMetrics"]);
+    assert.equal(ttf.readUInt16BE(readSfntTableOffset(ttf, "head") + 44), extractedWeight === 700 ? 1 : 0);
     for (let i = 0; i < ttf.readUInt16BE(4); i++) {
       assert.equal(ttf.readUInt32BE(12 + i * 16 + 8) % 4, 0);
     }
   }
   assert.ok(voucherFontCount > 0, "PDF musí obsahovat vložené podmnožiny Noto Sans.");
+}
+
+function readSfntTableOffset(bytes: Buffer, tableName: string) {
+  const tableCount = bytes.readUInt16BE(4);
+  for (let index = 0; index < tableCount; index += 1) {
+    const record = 12 + index * 16;
+    if (bytes.toString("ascii", record, record + 4) === tableName) return bytes.readUInt32BE(record + 8);
+  }
+  assert.fail(`Chybí tabulka ${tableName}.`);
+}
+
+function assertFontNameMetadata(bytes: Buffer, style: "Regular" | "Bold") {
+  const nameOffset = readSfntTableOffset(bytes, "name");
+  const count = bytes.readUInt16BE(nameOffset + 2);
+  const stringsOffset = nameOffset + bytes.readUInt16BE(nameOffset + 4);
+  const expected = new Map<number, string>([
+    [1, "Noto Sans"], [2, style], [4, `Noto Sans ${style}`], [6, `NotoSans-${style}`], [16, "Noto Sans"], [17, style],
+  ]);
+  const found = new Map<number, string>();
+  for (let index = 0; index < count; index += 1) {
+    const record = nameOffset + 6 + index * 12;
+    const platform = bytes.readUInt16BE(record);
+    const language = bytes.readUInt16BE(record + 4);
+    const nameId = bytes.readUInt16BE(record + 6);
+    const length = bytes.readUInt16BE(record + 8);
+    const offset = stringsOffset + bytes.readUInt16BE(record + 10);
+    if (platform !== 3 || language !== 0x409 || !expected.has(nameId)) continue;
+    const text = Array.from({ length: length / 2 }, (_, unit) => String.fromCharCode(bytes.readUInt16BE(offset + unit * 2))).join("");
+    found.set(nameId, text);
+  }
+  for (const [nameId, value] of expected) assert.equal(found.get(nameId), value, `Name ID ${nameId}`);
 }
 
 function roundBox(box: { x?: number; y?: number; width: number; height: number }) {
