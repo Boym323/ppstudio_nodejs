@@ -297,16 +297,18 @@ async function assertPortAvailable(port) {
   }).finally(() => new Promise((resolve) => server.close(resolve)));
 }
 
+class E2EPreflightError extends Error {}
+
 async function assertPlaywrightBrowsers() {
   const playwrightVersion = require("playwright/package.json").version;
   const testVersion = require("@playwright/test/package.json").version;
-  if (playwrightVersion !== testVersion) throw new Error(`Playwright balíčky se liší (${playwrightVersion} vs ${testVersion}).`);
+  if (playwrightVersion !== testVersion) throw new E2EPreflightError("Verze balíčků playwright a @playwright/test se liší.");
   const { chromium, webkit } = await import("playwright");
   const engines = smoke || project === "chromium" || project === "mobile-chrome" ? [chromium]
     : project === "mobile-safari" ? [webkit] : [chromium, webkit];
   for (const engine of engines) {
     const executable = engine.executablePath();
-    try { await fs.access(executable); } catch { throw new Error(`Chybí Playwright browser ${path.basename(executable)}; testy se nespustily.`); }
+    try { await fs.access(executable); } catch { throw new E2EPreflightError(engine === chromium ? "Chybí prohlížeč Chromium pro Playwright." : "Chybí prohlížeč WebKit pro Playwright."); }
   }
 }
 
@@ -320,7 +322,7 @@ async function main() {
   const quota = cpuQuota.trim().split(/\s+/).map(Number);
   const cpuCount = quota[0] > 0 && quota[1] > 0 ? quota[0] / quota[1] : (await import("node:os")).availableParallelism();
   const safeInstanceLimit = Math.min(4, Math.max(1, Math.floor(cpuCount)), Math.max(1, Math.floor(memBytes / (4 * 1024 ** 3))));
-  if (requestedInstances > safeInstanceLimit) throw new Error(`Bezpečný limit DEV LXC je ${safeInstanceLimit} instance/instancí (${cpuCount} CPU, ${Math.round(memBytes / 1024 ** 3)} GiB RAM bez swapu); ${requestedInstances} odmítnuto.`);
+  if (requestedInstances > safeInstanceLimit) throw new E2EPreflightError(`Bezpečný limit DEV LXC je ${safeInstanceLimit} instance/instancí (${cpuCount} CPU, ${Math.round(memBytes / 1024 ** 3)} GiB RAM bez swapu); ${requestedInstances} odmítnuto.`);
   await assertPlaywrightBrowsers();
   for (let index = 0; index < requestedInstances; index += 1) {
     await assertPortAvailable(Number(process.env.PPSTUDIO_E2E_PORT_BASE ?? "3210") + index);
@@ -352,23 +354,24 @@ async function main() {
   }
   stages.databaseAndFixturesSeconds = (Date.now() - prepStart) / 1000;
 
-  for (const env of envs) {
+  for (let index = 0; index < requestedInstances; index += 1) {
+    const env = envs[index];
     const buildEnv = { ...env, NODE_ENV: "production" };
     const buildDir = path.join(root, env.PPSTUDIO_NEXT_DIST_DIR);
     const buildKey = await sourceFingerprint(buildEnv);
     const keyFile = path.join(buildDir, ".ppstudio-e2e-build-key");
     if (cleanBuild) await fs.rm(buildDir, { recursive: true, force: true });
     if ((await readCounterFile(keyFile)).trim() === buildKey) {
-      console.info(`Build instance ${env.PPSTUDIO_E2E_INSTANCE}: použit z cache.`);
+      console.info(`Build instance ${index + 1}: použit z cache.`);
       continue;
     }
     await fs.rm(keyFile, { force: true });
     const started = Date.now();
-    await run("npm", ["run", "build"], buildEnv, `E2E build ${env.PLAYWRIGHT_BASE_URL}`);
+    await run("npm", ["run", "build"], buildEnv, `E2E build ${index + 1}`);
     const seconds = (Date.now() - started) / 1000;
     stages.buildSeconds += seconds;
     await fs.writeFile(keyFile, `${buildKey}\n`, { mode: 0o600 });
-    console.info(`Build instance ${env.PPSTUDIO_E2E_INSTANCE}: ${seconds.toFixed(1)} s (nový)`);
+    console.info(`Build instance ${index + 1}: ${seconds.toFixed(1)} s (nový)`);
   }
 
   const instanceStarts = [];
@@ -436,11 +439,16 @@ const lock = createServer((socket) => socket.destroy());
 async function runExclusive() {
   await new Promise((resolve, reject) => {
     lock.once("error", (error) => reject(error.code === "EADDRINUSE"
-      ? new Error("Jiný lokální E2E běh již používá sdílené databáze a buildy.")
+      ? new E2EPreflightError("Jiný lokální E2E běh již používá sdílené databáze a buildy.")
       : error));
     lock.listen("\0ppstudio-e2e-local", resolve);
   });
   try { await main(); } finally { lock.close(); }
 }
 
-runExclusive().catch(() => { console.error("Lokální E2E běh selhal; podrobnosti mohou obsahovat citlivé údaje a nebyly vypsány."); process.exitCode = 1; });
+runExclusive().catch((error) => {
+  console.error(error instanceof E2EPreflightError
+    ? error.message
+    : "Lokální E2E běh selhal. Podrobnosti mohou obsahovat citlivé údaje a nebyly vypsány.");
+  process.exitCode = 1;
+});

@@ -371,7 +371,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   sudo() {
     test_sudo "$@" || return 1
     if [[ "$1" == tar ]]; then
-      chmod 0775 "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.verify.$$/bin/node"
+      chmod 0775 "${!#}/bin/node"
     fi
   }
   if install_node_runtime ${TARGET_NODE_VERSION} >/dev/null 2>&1; then
@@ -960,7 +960,13 @@ ln -s "${archive_repo}" "${TEMP_DIR}/archive-alias"
 (
   REPO_DIR="${archive_repo}"
   acquire_release_lock
-  if PPSTUDIO_RELEASE_LOCK_HELD=1 bash -c 'source "$1"; inherited_release_lock_is_held' _ "${SCRIPT_DIR}/release.sh"; then
+  exec {other_fd}<"${PPSTUDIO_RELEASE_LOCK_PATH}"
+  if PPSTUDIO_RELEASE_LOCK_HELD=1 PPSTUDIO_RELEASE_LOCK_FD="${other_fd}" inherited_release_lock_is_held; then
+    echo "Cizí deskriptor stejného souboru byl přijat jako držitel zámku." >&2
+    exit 1
+  fi
+  exec {other_fd}<&-
+  if PPSTUDIO_REPO_DIR="${REPO_DIR}" PPSTUDIO_RELEASE_LOCK_HELD=1 bash -c 'source "$1"; inherited_release_lock_is_held' _ "${SCRIPT_DIR}/release.sh"; then
     :
   else
     echo "Zděděný release descriptor nedržel ověřitelný flock." >&2

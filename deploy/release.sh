@@ -117,11 +117,16 @@ install_unit_file() {
   sudo install -m 0644 "${source_file}" "${target_file}"
 }
 
-acquire_release_lock() {
-  local lock_dir lock_path
+release_lock_path() {
+  local lock_dir
   lock_dir="$(git -C "${REPO_DIR}" rev-parse --git-common-dir)" || return 1
   [[ "${lock_dir}" == /* ]] || lock_dir="${REPO_DIR}/${lock_dir}"
-  lock_path="${lock_dir}/ppstudio-release.lock"
+  printf '%s/ppstudio-release.lock\n' "${lock_dir}"
+}
+
+acquire_release_lock() {
+  local lock_path
+  lock_path="$(release_lock_path)" || return 1
   exec {RELEASE_LOCK_FD}> "${lock_path}" || return 1
   if ! flock -n "${RELEASE_LOCK_FD}"; then
     echo "Jiný release právě běží; souběžné nasazení není povolené." >&2
@@ -133,22 +138,18 @@ acquire_release_lock() {
 
 inherited_release_lock_is_held() {
   local fd="${PPSTUDIO_RELEASE_LOCK_FD:-}" lock_path="${PPSTUDIO_RELEASE_LOCK_PATH:-}"
-  local inherited_identity path_identity probe_fd
+  local inherited_identity path_identity expected_path
   [[ "${PPSTUDIO_RELEASE_LOCK_HELD:-0}" == 1 && "${fd}" =~ ^[0-9]+$ && -n "${lock_path}" ]] || return 1
   [[ -e "/proc/self/fd/${fd}" && ! -L "${lock_path}" && -f "${lock_path}" ]] || return 1
   inherited_identity="$(stat -Lc '%d:%i' -- "/proc/self/fd/${fd}" 2>/dev/null)" || return 1
   path_identity="$(stat -Lc '%d:%i' -- "${lock_path}" 2>/dev/null)" || return 1
   [[ "${inherited_identity}" == "${path_identity}" ]] || return 1
 
-  # A separate open file description must fail to take the lock. The marker
-  # alone is never evidence that the descriptor still owns the flock.
-  exec {probe_fd}>"${lock_path}" || return 1
-  if flock -n "${probe_fd}"; then
-    flock -u "${probe_fd}" || true
-    exec {probe_fd}>&-
-    return 1
-  fi
-  exec {probe_fd}>&-
+  expected_path="$(release_lock_path)" || return 1
+  [[ "${lock_path}" -ef "${expected_path}" ]] || return 1
+  # Linux fdinfo associates the lock with this open file description.
+  grep -Eq '^lock:[[:space:]]+[0-9]+:[[:space:]]+FLOCK[[:space:]]+ADVISORY[[:space:]]+WRITE[[:space:]]' "/proc/self/fdinfo/${fd}" || return 1
+  flock -n "${fd}"
 }
 
 run_release_tests() {
@@ -403,6 +404,9 @@ install_node_runtime() {
       echo "Kořen Node.js runtime není bezpečný adresář vlastněný root; odmítám pokračovat." >&2
       return 1
     }
+  else
+    sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}" || return 1
+    runtime_root_is_secure || return 1
   fi
   if node_runtime_is_available "${version}"; then
     log "Node.js ${version} už je ověřený v $(node_runtime_bin "${version}"); instalaci přeskakuji."
@@ -474,10 +478,13 @@ install_node_runtime() {
     return 1
   fi
 
-  staging_dir="${NODE_RUNTIME_ROOT}/.${version}.verify.$$"
-  if ! sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}" \
-    || ! sudo install -d -o root -g root -m 0755 "${staging_dir}"; then
-    staging_failure_reason="nelze bezpečně připravit staging adresář"
+  staging_dir="$(sudo mktemp -d -- "${NODE_RUNTIME_ROOT}/.${version}.verify.XXXXXXXXXX")" || {
+    rm -rf -- "${download_dir}"
+    echo "Nelze vytvořit staging adresář pro Node.js." >&2
+    return 1
+  }
+  if ! sudo chmod 0755 -- "${staging_dir}"; then
+    staging_failure_reason="nelze nastavit oprávnění staging adresáře"
   elif ! sudo tar --no-same-owner -xJf "${archive_path}" --strip-components=1 -C "${staging_dir}"; then
     staging_failure_reason="rozbalení podepsaného archivu selhalo"
   elif ! verify_node_runtime "${staging_dir}" "${version}"; then

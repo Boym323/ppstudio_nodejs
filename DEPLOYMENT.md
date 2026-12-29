@@ -73,6 +73,8 @@ Dělá:
 10. nejdřív přes `/api/health/live` tiše vyčká na otevření webového endpointu, potom ověří DB readiness `/api/health` a homepage smoke test
 11. při selhání migrace nebo bootstrapu nový release neaktivuje; při selhání startu nebo kontrol vrátí symlink, ale služby ponechá fail-closed zastavené, dokud není ručně potvrzena kompatibilita schématu
 
+Při prvním přechodu ze skriptu bez automatického restartu po pullu nejdřív aktualizuj checkout pod zámkem podle [release checklistu](docs/DEPLOYMENT.md).
+
 Release runtime řídí přesnou verzí v `.nvmrc` a není potřeba předávat parametr s verzí. Po získání deployment zámku a potvrzení stáhne aktuální checkout; pokud se změnil `release.sh`, nejprve znovu spustí jeho aktualizovanou verzi. Potom načte `.nvmrc`, ověří nebo bezpečně nainstaluje požadovaný Node.js a použije jej pro celý release i obě systemd služby. Distribuci ověřuje podpisem checksumů přes připnutý autorizovaný fingerprint a SHA-256. Při chybě aktivace obnoví předchozí aplikační release a systemd runtime konfiguraci; služby zůstanou zastavené do ověření kompatibility databáze.
 
 ### Media Library v2 – staged upgrade

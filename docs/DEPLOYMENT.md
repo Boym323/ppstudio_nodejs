@@ -66,6 +66,16 @@ CI i Security Audit běží pouze na Node.js 26. Zachované brány zahrnují Typ
 
 ### Release a provozní kontroly
 
+**Jednorázový přechod ze starého release skriptu**
+
+Pokud lokální `deploy/release.sh` ještě neumí po pullu znovu spustit aktualizovaný skript, aktualizuj před prvním nasazením čistý checkout na větvi `main` pod zámkem. Starý proces by jinak po pullu pokračoval podle původních pravidel. V kořeni checkoutu po ověření větve a čistého pracovního stromu spusť
+
+```bash
+flock -n "$(git rev-parse --git-common-dir)/ppstudio-release.lock" git pull --ff-only
+```
+
+Při chybě zastav postup. Po úspěchu pokračuj standardním nasazením přes aktualizovaný skript.
+
 1. Produkční nasazení prováděj výhradně přes `./deploy/release.sh`; skript po pullu a případném re-exec aktualizované release logiky ověří a vybere přesnou verzi Node.js 26 z aktuálního `.nvmrc`. Nepoužívej ruční instalaci, systemd restart ani alternativní deploy příkaz.
 2. Ověř v release souhrnu cílový commit a přesnou verzi z `.nvmrc`. Skript ověřuje executable obou systemd MainPID proti buildu.
 3. Vyžaduj HTTP 200 na `/api/health/live`, `/api/health` a `/`. Owner-only `/api/health/diagnostics` musí potvrdit dostupnou PostgreSQL, funkční heartbeat workeru a zdravou frontu.

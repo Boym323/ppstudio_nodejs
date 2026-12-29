@@ -73,13 +73,13 @@ def convert(destination: Path) -> dict[str, object]:
         source_shape_tables = {tag: font.getTableData(tag) for tag in ("glyf", "hmtx", "GPOS", "GSUB", "GDEF", "loca") if tag in font}
         font.flavor = None
         normalize_style_metadata(font, weight)
-        if font.getBestCmap() != source_cmap:
-            raise ValueError(f"Převod změnil cmap: {source.name}")
-        if any(font.getTableData(tag) != data for tag, data in source_shape_tables.items()):
-            raise ValueError(f"Převod změnil glyfy, metriky nebo shaping tabulky: {source.name}")
         font.save(target, reorderTables=True)
         converted = target.read_bytes()
         parsed = TTFont(target, lazy=False)
+        if parsed.getBestCmap() != source_cmap:
+            raise ValueError(f"Převod změnil cmap: {source.name}")
+        if any(parsed.getTableData(tag) != data for tag, data in source_shape_tables.items()):
+            raise ValueError(f"Převod změnil glyfy, metriky nebo shaping tabulky: {source.name}")
         records.append({
             "subset": subset,
             "weight": weight,
