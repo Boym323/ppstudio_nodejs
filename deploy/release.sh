@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 0027
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="${PPSTUDIO_REPO_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
@@ -194,23 +195,55 @@ validate_node_version() {
 }
 
 node_runtime_is_available() {
-  local version="$1" bin_dir expected_node_version runtime_dir runtime_mode
+  local version="$1" bin_dir expected_node_version runtime_dir
   bin_dir="$(node_runtime_bin "${version}")"
   runtime_dir="${NODE_RUNTIME_ROOT}/${version}"
   expected_node_version="v${version}"
   [[ ! -L "${runtime_dir}" && -d "${runtime_dir}" ]] || return 1
-  [[ "$(stat -c '%u' "${runtime_dir}" 2>/dev/null)" == 0 ]] || return 1
-  runtime_mode="$(stat -c '%a' "${runtime_dir}" 2>/dev/null)" || return 1
-  (( (8#${runtime_mode} & 0022) == 0 )) || return 1
+  runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
+  runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
+  runtime_tree_is_secure "${runtime_dir}" || return 1
   [[ -x "${bin_dir}/node" && -x "${bin_dir}/npm" ]] || return 1
   [[ "$("${bin_dir}/node" --version 2>/dev/null)" == "${expected_node_version}" ]] || return 1
   "${bin_dir}/npm" --version >/dev/null 2>&1
+}
+
+runtime_tree_is_secure() {
+  local root="$1" entry owner mode
+  [[ -d "${root}" && ! -L "${root}" ]] || return 1
+  [[ "$(stat -c '%u' "${root}" 2>/dev/null)" == 0 ]] || return 1
+  while IFS= read -r -d '' entry; do
+    owner="$(stat -c '%u' "${entry}" 2>/dev/null)" || return 1
+    if [[ "${owner}" != 0 ]]; then
+      echo "Node.js runtime obsahuje položku mimo vlastnictví root: ${entry}." >&2
+      return 1
+    fi
+    if [[ ! -L "${entry}" && ( -f "${entry}" || -d "${entry}" ) ]]; then
+      mode="$(stat -c '%a' "${entry}" 2>/dev/null)" || return 1
+      if (( (8#${mode} & 0022) != 0 )); then
+        echo "Node.js runtime obsahuje položku zapisovatelnou skupinou/ostatními: ${entry}." >&2
+        return 1
+      fi
+    fi
+  done < <(find "${root}" -xdev -print0 2>/dev/null)
+}
+
+runtime_parent_is_secure() {
+  local parent mode
+  parent="$(dirname -- "$1")"
+  [[ -d "${parent}" && ! -L "${parent}" && "$(stat -c '%u' "${parent}" 2>/dev/null)" == 0 ]] || return 1
+  mode="$(stat -c '%a' "${parent}" 2>/dev/null)" || return 1
+  (( (8#${mode} & 0022) == 0 )) || return 1
 }
 
 install_node_runtime() {
   local version="$1" platform arch archive base_url download_dir keyring checksum_file archive_path staging_dir target_dir
   local node_version_bin
   validate_node_version "${version}" || return 1
+  runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
+  if [[ -e "${NODE_RUNTIME_ROOT}" || -L "${NODE_RUNTIME_ROOT}" ]]; then
+    runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
+  fi
   if node_runtime_is_available "${version}"; then
     log "Node.js ${version} už je ověřený v $(node_runtime_bin "${version}"); instalaci přeskakuji."
     return 0
@@ -221,6 +254,7 @@ install_node_runtime() {
     echo "Cílový runtime ${target_dir} existuje, ale není kompletní/platný; odmítám jej přepsat." >&2
     return 1
   fi
+  mkdir -p -- "${RELEASES_DIR}"
   platform="$(uname -s)"
   arch="$(uname -m)"
   [[ "${platform}" == Linux ]] || { echo "Instalace runtime podporuje pouze Linux." >&2; return 1; }
@@ -1028,6 +1062,7 @@ run_release() {
     echo "PPSTUDIO_RELEASES_DIR nesmí obsahovat pracovní checkout." >&2
     exit 1
   fi
+  mkdir -p -- "${RELEASES_DIR}"
 
   load_runtime_env
   prepare_runtime_storage --validate-only

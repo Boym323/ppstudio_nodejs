@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import dotenv from "dotenv";
 import pg from "pg";
+import { assertConnectedE2eDatabase, effectiveMemoryBytes, parseSafeDatabaseUrl } from "./e2e-safety.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { Client } = pg;
@@ -42,23 +43,12 @@ if ((file || grep || project) && requestedInstances !== 1) {
   throw new Error("Cílený běh používá jednu izolovanou instanci; nepředávej --instances.");
 }
 
-function safeDatabaseUrl(raw, label) {
-  if (!raw) throw new Error(`${label} není nastaveno. Nastav lokální E2E připojení v ignorovaném .env.e2e.local.`);
-  let url;
-  try { url = new URL(raw); } catch { throw new Error(`${label} není platná PostgreSQL URL.`); }
-  const db = decodeURIComponent(url.pathname.slice(1));
-  if (!(["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase()) && db.endsWith("_test"))) {
-    throw new Error(`${label} odmítnuto: povolena je pouze loopback DB s názvem končícím _test (zjištěno ${url.hostname}/${db}).`);
-  }
-  if ((url.searchParams.get("schema") ?? "public") !== "public") throw new Error(`${label}: E2E vyžaduje schema=public.`);
-  return { url, db };
-}
-
-const baseTarget = safeDatabaseUrl(process.env.PPSTUDIO_E2E_DATABASE_URL, "PPSTUDIO_E2E_DATABASE_URL");
-const shadowTarget = safeDatabaseUrl(process.env.PPSTUDIO_E2E_SHADOW_DATABASE_URL, "PPSTUDIO_E2E_SHADOW_DATABASE_URL");
+const baseTarget = parseSafeDatabaseUrl(process.env.PPSTUDIO_E2E_DATABASE_URL, "PPSTUDIO_E2E_DATABASE_URL");
+const shadowTarget = parseSafeDatabaseUrl(process.env.PPSTUDIO_E2E_SHADOW_DATABASE_URL, "PPSTUDIO_E2E_SHADOW_DATABASE_URL");
 if (!process.env.PPSTUDIO_E2E_ADMIN_URL) throw new Error("PPSTUDIO_E2E_ADMIN_URL není nastaveno; runner nevytváří DB přes implicitní připojení.");
-const adminUrl = new URL(process.env.PPSTUDIO_E2E_ADMIN_URL);
-if (!["localhost", "127.0.0.1", "::1"].includes(adminUrl.hostname.toLowerCase()) || adminUrl.pathname !== "/postgres") {
+let adminUrl;
+try { adminUrl = new URL(process.env.PPSTUDIO_E2E_ADMIN_URL); } catch { throw new Error("PPSTUDIO_E2E_ADMIN_URL není platná URL."); }
+if (!["postgres:", "postgresql:"].includes(adminUrl.protocol) || !["localhost", "127.0.0.1", "::1"].includes(adminUrl.hostname.toLowerCase()) || adminUrl.pathname !== "/postgres" || !adminUrl.port || !adminUrl.username || !adminUrl.password || adminUrl.searchParams.has("host") || adminUrl.searchParams.getAll("schema").length > 1) {
   throw new Error("PPSTUDIO_E2E_ADMIN_URL smí mířit pouze na lokální maintenance DB postgres.");
 }
 const adminClient = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 2500 });
@@ -235,6 +225,10 @@ async function sourceFingerprint(env) {
 async function ensureDatabases(count) {
   await adminClient.connect();
   try {
+    const adminIdentity = await adminClient.query("SELECT current_database() AS database, inet_server_addr()::text AS address, inet_server_port() AS port");
+    if (adminIdentity.rows[0]?.database !== "postgres" || !["127.0.0.1", "::1"].includes(adminIdentity.rows[0]?.address?.split("/")[0]) || Number(adminIdentity.rows[0]?.port) !== Number(adminUrl.port)) {
+      throw new Error("E2E admin připojení nedopadlo na očekávanou lokální maintenance DB; tvorba databází odmítnuta.");
+    }
     const { rows } = await adminClient.query("SELECT datname FROM pg_database");
     const existing = new Set(rows.map(({ datname }) => datname));
     for (let index = 0; index < count; index += 1) {
@@ -245,6 +239,15 @@ async function ensureDatabases(count) {
       }
     }
   } finally { await adminClient.end(); }
+}
+
+async function assertDatabaseTarget(connectionString, configured, expectedDatabase, label) {
+  const client = new Client({ connectionString, connectionTimeoutMillis: 2500 });
+  try {
+    await client.connect();
+    const { rows } = await client.query("SELECT current_database() AS database, inet_server_addr()::text AS address, inet_server_port() AS port");
+    assertConnectedE2eDatabase({ configured, actual: { database: rows[0]?.database, serverAddress: rows[0]?.address, serverPort: rows[0]?.port }, expectedDatabase, label });
+  } finally { await client.end().catch(() => {}); }
 }
 
 async function assertPortAvailable(port) {
@@ -271,8 +274,10 @@ async function assertPlaywrightBrowsers() {
 async function main() {
   const resourceMonitor = startResourceMonitor();
   const physical = (await import("node:os")).totalmem();
+  const cgroupMax = await readCounterFile("/sys/fs/cgroup/memory.max");
+  const cgroupV1Limit = await readCounterFile("/sys/fs/cgroup/memory/memory.limit_in_bytes");
   const cpuQuota = await fs.readFile("/sys/fs/cgroup/cpu.max", "utf8").catch(() => "max 100000");
-  const memBytes = physical;
+  const memBytes = effectiveMemoryBytes({ physicalBytes: physical, cgroupMax, cgroupV1Limit });
   const quota = cpuQuota.trim().split(/\s+/).map(Number);
   const cpuCount = quota[0] > 0 && quota[1] > 0 ? quota[0] / quota[1] : (await import("node:os")).availableParallelism();
   const safeInstanceLimit = Math.min(4, Math.max(1, Math.floor(cpuCount)), Math.max(1, Math.floor(memBytes / (4 * 1024 ** 3))));
@@ -283,6 +288,10 @@ async function main() {
   }
   if (freshEnvironment) console.info(`Nové izolované DB budou vytvořeny pod prefixem ${dbPrefix}; existující DB se nemažou.`);
   await ensureDatabases(requestedInstances);
+  for (let index = 0; index < requestedInstances; index += 1) {
+    await assertDatabaseTarget(withDb(baseTarget.url, `${dbPrefix}_${index + 1}_test`), baseTarget, `${dbPrefix}_${index + 1}_test`, "E2E migrace");
+    await assertDatabaseTarget(withDb(shadowTarget.url, `${dbPrefix}_${index + 1}_shadow_test`), shadowTarget, `${dbPrefix}_${index + 1}_shadow_test`, "E2E shadow DB");
+  }
 
   const dirs = Array.from({ length: requestedInstances }, (_, index) => path.join(rootOutput, `instance-${index + 1}`));
   for (const dir of dirs) await fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -293,6 +302,8 @@ async function main() {
   const prepStart = Date.now();
   for (let index = 0; index < requestedInstances; index += 1) {
     const env = envs[index];
+    await assertDatabaseTarget(env.DATABASE_URL, baseTarget, `${dbPrefix}_${index + 1}_test`, `E2E migrace DB ${index + 1}`);
+    await assertDatabaseTarget(env.SHADOW_DATABASE_URL, shadowTarget, `${dbPrefix}_${index + 1}_shadow_test`, `E2E shadow DB ${index + 1}`);
     const migrationStart = Date.now();
     await run("npx", ["prisma", "migrate", "deploy"], env, `Migrace DB ${index + 1}`);
     stages.migrationsSeconds.push((Date.now() - migrationStart) / 1000);
