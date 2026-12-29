@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Změněno
+
+- Aktualizovány kompatibilní patch a minor verze React/Radix, e-mailových a serverových knihoven, Tailwind a Next.js ESLint konfigurace; typy Node.js odpovídají podporovanému Node.js 24. Bezpečnostní audit zůstává bez nálezů.
+
 ## [3.53.0] - 2026-12-28
 
 ### Zabezpečení
