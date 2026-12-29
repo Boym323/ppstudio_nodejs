@@ -221,9 +221,13 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   install_node_runtime 26.15.1
   [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${original_runtime_hash}" ]]
   [[ "${FIND_TEST_OWNER}" == 0 ]]
-  legacy_backup="$(find "${NODE_RUNTIME_ROOT}" -maxdepth 1 -type d -name '.26.15.1.legacy.*' -print -quit)"
-  [[ -n "${legacy_backup}" ]]
-  [[ "$(sha256sum "${legacy_backup}/bin/node" | cut -d' ' -f1)" != "${original_runtime_hash}" ]]
+  legacy_backup_changed=0
+  while IFS= read -r legacy_backup; do
+    if [[ "$(sha256sum "${legacy_backup}/bin/node" | cut -d' ' -f1)" != "${original_runtime_hash}" ]]; then
+      legacy_backup_changed=1
+    fi
+  done < <(find "${NODE_RUNTIME_ROOT}" -maxdepth 1 -type d -name '.26.15.1.legacy.*')
+  [[ "${legacy_backup_changed}" -eq 1 ]]
   unset -f runtime_tree_is_secure
   eval "${original_runtime_security}"
   if [[ "$(id -u)" == 0 ]]; then
