@@ -51,6 +51,8 @@ try { adminUrl = new URL(process.env.PPSTUDIO_E2E_ADMIN_URL); } catch { throw ne
 if (!["postgres:", "postgresql:"].includes(adminUrl.protocol) || !isLoopbackAddress(adminUrl.hostname) || adminUrl.pathname !== "/postgres" || !adminUrl.port || !adminUrl.username || !adminUrl.password || adminUrl.searchParams.has("host") || adminUrl.searchParams.getAll("schema").length > 1) {
   throw new Error("PPSTUDIO_E2E_ADMIN_URL smí mířit pouze na lokální maintenance DB postgres.");
 }
+// Prázdná hodnota zabrání i opětovnému načtení hesla přes dotenv v potomcích.
+process.env.PPSTUDIO_E2E_ADMIN_URL = "";
 const runId = `${new Date().toISOString().replaceAll(/[-:.TZ]/g, "").slice(0, 14)}-${randomBytes(3).toString("hex")}`;
 const rootOutput = path.join(root, ".e2e-local", runId);
 const dbPrefix = freshEnvironment ? `ppstudio_e2e_${runId.replaceAll("-", "").toLowerCase()}` : "ppstudio_e2e";
@@ -146,7 +148,8 @@ function runtimeEnv(index, total, dir) {
   const baseURL = `http://127.0.0.1:${port}`;
   return {
     ...process.env,
-    DOTENV_CONFIG_PATH: path.join(root, ".env.e2e.local"),
+    // Runner už načetl .env.e2e.local. Potomci mají dostat pouze připravené prostředí.
+    DOTENV_CONFIG_PATH: "/dev/null",
     NODE_ENV: "test",
     CI: process.env.CI ?? "false",
     DATABASE_URL: withDb(baseTarget.url, database),

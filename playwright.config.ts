@@ -44,8 +44,9 @@ export default defineConfig({
       NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB: "true",
       EMAIL_DELIVERY_MODE: "log",
       NEXT_TELEMETRY_DISABLED: "1",
-      SITE_SETTINGS_SNAPSHOT_PATH: process.env.SITE_SETTINGS_SNAPSHOT_PATH
-        ?? (instanceDir ? `${instanceDir}/site-settings-snapshot.json` : "/tmp/ppstudio-e2e-site-settings-snapshot.json"),
+      SITE_SETTINGS_SNAPSHOT_PATH: instanceDir
+        ? `${instanceDir}/site-settings-snapshot.json`
+        : "/tmp/ppstudio-e2e-site-settings-snapshot.json",
     },
   },
   projects: [

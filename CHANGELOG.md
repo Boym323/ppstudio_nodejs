@@ -6,22 +6,26 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-29
+
 ### Změněno
 
-- Produkční instalace nyní obsahuje `tsx` a `dotenv`, které vyžaduje samostatný e-mailový worker. Odstraněn byl zastaralý `sharp` záznam v `allowScripts` a neaktivní React Email override; Prisma používá ověřený upstream `deepmerge-ts@8.0.2` a bezpečnostní override `test-exclude → glob@14.0.7` zůstává.
-- Voucherová PDF nadále používají stejné subsety, metriky a české znaky, ale nyní vkládají validované statické TTF oddělené od webových WOFF2; Fontsource Noto Sans je připnutý na 6.0.1.
-- Node.js 26.x je jediná podporovaná řada; přesnou verzi výhradně určuje `.nvmrc`, který používá CI i `release.sh`. Konzistenční kontrola hlídá `.nvmrc`, `engines` a workflow. Release ověřený runtime vybere před kontrolou aplikačního `node`, takže systémová starší verze v `PATH` neovlivní nasazení; podpis, SHA-256, integrita runtime, DB ochrany a atomický rollback zůstávají zachované.
+- Aplikace, CI i nasazení vyžadují Node.js 26. Přesnou verzi určuje `.nvmrc`. Podpora Node.js 24 a volba `--node-version` končí. Při prvním přechodu ze starého skriptu postupujte podle [pokynů k nasazení](docs/DEPLOYMENT.md#release-a-provozní-kontroly).
+- Produkční instalace obsahuje `tsx` a `dotenv` pro samostatný e-mailový worker. Zastaralá pravidla pro instalaci a přepis verzí závislostí byla odstraněna.
+- Voucherová PDF používají validované statické TTF oddělené od webových WOFF2. České znaky a metriky zůstávají zachované. Fontsource Noto Sans je připnutý na 6.0.1.
 
 ### Opraveno
 
-- Nasazení po aktualizaci skriptu znovu nevyžaduje potvrzení. Při chybějícím příkazu `mountpoint` se zastaví a při selhání obnovy Node.js vypíše cestu k archivované instalaci.
+- Po aktualizaci přes `git pull` pokračuje nový skript pod ověřeným zámkem bez druhého potvrzení. Aktuální `.nvmrc` přijímá LF i CRLF. Kontroly konfigurace a verze běží pod vybraným Node.js.
+- Neplatnou instalaci Node.js nahradí ověřená distribuce připravená v novém adresáři. Původní runtime zůstane v samostatném archivu. Při selhání obnovy skript vypíše jeho cestu.
+- Nasazení rozliší chyby přípravy soukromého adresáře pro logy `npm ci`, instalace závislostí a zápisu logu.
+- Lokální E2E runner označuje buildy číslem instance a při chybě uvádí krok a dostupný návratový kód nebo signál bez výpisu citlivých údajů z podřízených procesů.
+- Tučné písmo Noto Sans v PDF má opravené názvy a příznaky řezu. Generátor odmítne font s neodpovídajícími metadaty.
 
-- Lokální E2E runner označuje buildy číslem instance a zobrazuje bezpečné diagnostické zprávy pro chyby Playwrightu, souběh běhů a překročení limitu instancí. Výstup podřízených procesů se do konzole nepřenáší. Při jejich selhání se zobrazí název kroku a dostupný návratový kód nebo signál.
-- PDF subsety Noto Sans Bold nyní mají konzistentní interní názvy a příznaky Bold; převodník opravuje nesprávná Regular metadata dodaná ve Fontsource 6.0.1 a renderer odmítá nesoulad řezu.
-- Release ověřuje držení zděděného zámku přímo na deskriptoru a každou instalaci připravuje v novém dočasném adresáři. Při první instalaci vytvoří kořen runtime před kontrolou souborového systému. Release stejně jako CI přijímá v `.nvmrc` konce řádků LF i CRLF. Cílovou verzi Node.js načítá až po `git pull` a re-exec aktualizované logiky; případná instalace runtime probíhá až po potvrzení pod deployment zámkem. Kontrola `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` i `runtime:check` běží až pod vybraným runtimem; runtime check odmítne proces Node.js s jinou přesnou verzí než `.nvmrc`.
-- Node.js runtime se při výměně archivuje mimo aktivní strom; validace odmítne vnořený souborový systém bez průchodu na jiné zařízení a opakovaný release ponechá platnou instalaci beze změny.
-- Starší Node.js runtime se nahrazuje stagingem z ověřené podepsané distribuce; původní soubory se nerekurzivně nemění a zůstávají odložené pro diagnostiku. Zámek při re-exec po `git pull` potvrzuje zděděný file descriptor i stav skutečného `flock`, ne pouze proměnná prostředí.
-- Logování `npm ci` bezpečně zakládá soukromý adresář pod vlastníkem deploy procesu; chyby přípravy, zápisu logu a npm vypisují oddělenou diagnostiku.
+### Zabezpečení
+
+- Nasazení ověřuje vlastní `npx` vybrané instalace Node.js a zastaví se i při chybě kontroly bodů připojení.
+- Playwright ukládá snapshot nastavení webu odděleně od běžného prostředí. Lokální E2E runner nepředává podřízeným procesům administrátorské připojení k databázi.
 
 ## [3.54.1] - 2026-12-29
 

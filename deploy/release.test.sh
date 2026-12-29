@@ -128,6 +128,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   printf '#!/bin/sh\ncase "$1" in --version) printf "v%s\\n" ;; -p) printf "26\\n" ;; *) exit 1 ;; esac\n' "${TARGET_NODE_VERSION}" > "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node"
   printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
   ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/npm"
+  ln -s npm "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/npx"
   chmod 0755 "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node" "${TEMP_DIR}/fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
   tar --owner=1001 --group=1001 -cJf "${TEMP_DIR}/node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz" -C "${TEMP_DIR}/fixture" node-v${TARGET_NODE_VERSION}-linux-x64
   archive_hash="$(sha256sum "${TEMP_DIR}/node-v${TARGET_NODE_VERSION}-linux-x64.tar.xz" | cut -d' ' -f1)"
@@ -223,6 +224,13 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   FIND_TEST_OWNER=1001
   install_node_runtime ${TARGET_NODE_VERSION}
   node_runtime_is_available ${TARGET_NODE_VERSION}
+  runtime_bin="$(node_runtime_bin "${TARGET_NODE_VERSION}")"
+  rm "${runtime_bin}/npx"
+  if node_runtime_is_available "${TARGET_NODE_VERSION}" >/dev/null 2>&1; then
+    echo "Runtime bez vlastního npx byl přijat." >&2
+    exit 1
+  fi
+  ln -s npm "${runtime_bin}/npx"
   [[ "${FIND_TEST_OWNER}" == 0 ]]
   [[ "${CURL_CALLS}" -eq 3 ]]
   # Změněný legacy runtime se nikdy neopravuje in-place.
@@ -257,6 +265,14 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     mountpoint() { return 0; }
     if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" >/dev/null 2>&1; then
       echo "Mountpoint Node.js runtime byl přijat." >&2
+      exit 1
+    fi
+    mountpoint() {
+      if [[ "${!#}" == */bin ]]; then return 1; fi
+      return 32
+    }
+    if install_node_runtime "${TARGET_NODE_VERSION}" >/dev/null 2>&1; then
+      echo "Chyba kontroly vnořeného bodu připojení nezastavila instalaci." >&2
       exit 1
     fi
     unset -f mountpoint
@@ -400,6 +416,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   printf '#!/bin/sh\ncase "$1" in --version) printf "v%s\\n" ;; *) exit 1 ;; esac\n' "${TARGET_NODE_VERSION}" > "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node"
   printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
   ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/npm"
+  ln -s npm "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/npx"
   find "${TEMP_DIR}/uid-fixture" -type d -exec chmod 0755 {} +
   chmod 0755 "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/bin/node" "${TEMP_DIR}/uid-fixture/node-v${TARGET_NODE_VERSION}-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
   tar --owner=0 --group=0 -cJf "${TEMP_DIR}/uid-node.tar.xz" -C "${TEMP_DIR}/uid-fixture" node-v${TARGET_NODE_VERSION}-linux-x64
