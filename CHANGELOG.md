@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Opraveno
+
+- Release bezpečně přebírá starší Node.js runtime jen po ověření proti podepsané distribuci; při shodě normalizuje vlastnictví bez změny obsahu binárek. Selhání přípravy či zápisu logu `npm ci` nyní uvádí konkrétní příčinu, oprávnění a kapacitu disku/inodů. Pokud `git pull` aktualizuje `release.sh`, nasazení pokračuje touto novou verzí se zachovaným zámkem.
+
 ## [3.54.1] - 2026-12-29
 
 ### Opraveno

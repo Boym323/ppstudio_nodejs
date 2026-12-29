@@ -118,7 +118,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
   ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/npm"
   chmod 0755 "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
-  tar -cJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" -C "${TEMP_DIR}/fixture" node-v26.15.1-linux-x64
+  tar --owner=1001 --group=1001 -cJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" -C "${TEMP_DIR}/fixture" node-v26.15.1-linux-x64
   archive_hash="$(sha256sum "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" | cut -d' ' -f1)"
   printf '%s  node-v26.15.1-linux-x64.tar.xz\n' "${archive_hash}" > "${TEMP_DIR}/checksums"
   CURL_CALLS=0
@@ -172,7 +172,10 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   }
   FIND_TEST_OWNER=0
   find() {
-    command find -P "${NODE_RUNTIME_ROOT}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
+    local owner="${FIND_TEST_OWNER}"
+    local scan_root="${2:-${NODE_RUNTIME_ROOT}}"
+    [[ "${scan_root}" != *'.verify.'* ]] || owner=0
+    command find -P "${scan_root}" -xdev -printf "${owner}\t%m\t%y\t%p\0"
   }
   test_sudo() {
     if [[ "$1" == install ]]; then
@@ -190,10 +193,34 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
       "$@"
     fi
   }
-  sudo() { test_sudo "$@"; }
+  sudo() {
+    test_sudo "$@" || return 1
+    if [[ "$1" == chown ]]; then FIND_TEST_OWNER=0; fi
+  }
+  mkdir -p "${NODE_RUNTIME_ROOT}"
+  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}" --no-same-owner
+  # Vytvoř stav instalátoru 97d1f1b4af25: sudo tar zachoval vlastníka 1001 z oficiálního archivu.
+  rm -rf "${NODE_RUNTIME_ROOT}/26.15.1"
+  install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}/26.15.1"
+  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1"
+  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 1001 ]]
+  FIND_TEST_OWNER=1001
+  unset -f find
   install_node_runtime 26.15.1
   node_runtime_is_available 26.15.1
+  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 0 ]]
   [[ "${CURL_CALLS}" -eq 3 ]]
+  # Změněný obsah se nikdy nenormalizuje; vlastnictví zůstane původní.
+  sudo chown -hR 1001:1001 "${NODE_RUNTIME_ROOT}/26.15.1"
+  printf '#!/bin/sh\nexit 9\n' >"${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
+  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
+    echo "Pozměněný Node.js runtime byl přijat." >&2
+    exit 1
+  fi
+  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 1001 ]]
+  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1"
+  install_node_runtime 26.15.1
+  [[ "$(command stat -c '%u' "${NODE_RUNTIME_ROOT}/26.15.1/bin/node")" == 0 ]]
   chmod 0775 "${NODE_RUNTIME_ROOT}/26.15.1"
   if node_runtime_is_available 26.15.1 >/dev/null 2>&1; then
     echo "Zapisovatelný Node.js runtime byl přijat." >&2
@@ -230,7 +257,10 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   fi
   unset -f find
   find() {
-    command find -P "${NODE_RUNTIME_ROOT}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
+    local owner="${FIND_TEST_OWNER}"
+    local scan_root="${2:-${NODE_RUNTIME_ROOT}}"
+    [[ "${scan_root}" != *'.verify.'* ]] || owner=0
+    command find -P "${scan_root}" -xdev -printf "${owner}\t%m\t%y\t%p\0"
   }
   FIND_TEST_OWNER=65534
   if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
@@ -239,7 +269,9 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   fi
   FIND_TEST_OWNER=0
   install_node_runtime 26.15.1
-  [[ "${CURL_CALLS}" -eq 3 ]]
+  [[ "${CURL_CALLS}" -eq 9 ]]
+  install_node_runtime 26.15.1
+  [[ "${CURL_CALLS}" -eq 9 ]]
   [[ ! -e "${NODE_RUNTIME_ROOT}/24.24.0" ]]
   mkdir -p "${TEMP_DIR}/runtime-release"
   printf '26.15.1\n' > "${TEMP_DIR}/runtime-release/${RUNTIME_VERSION_FILE}"
@@ -298,7 +330,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   sudo() {
     test_sudo "$@" || return 1
     if [[ "$1" == tar ]]; then
-      chmod 0775 "${NODE_RUNTIME_ROOT}/.26.15.1.install.$$/bin/node"
+      chmod 0775 "${NODE_RUNTIME_ROOT}/.26.15.1.verify.$$/bin/node"
     fi
   }
   if install_node_runtime 26.15.1 >/dev/null 2>&1; then
@@ -329,7 +361,7 @@ for install_scenario in clean recover-warning recover-error repeated-warning unr
       attempt="$(wc -l < "${RELEASES_DIR}/calls")"
       [[ "$1" == ci && "$2" == --include=dev ]] || return 99
       if [[ "${attempt}" -eq 2 ]]; then
-        [[ "$3" == --cache && "$4" == "${RELEASES_DIR}"/.npm-ci.*/cache && "$5" == --prefer-online ]] || return 99
+        [[ "$3" == --cache && "$4" == "${RELEASES_DIR}"/.npm-ci-logs/.npm-ci.*/cache && "$5" == --prefer-online ]] || return 99
         [[ -d "$(dirname "$4")" ]] || return 99
       fi
       case "${install_scenario}:${attempt}" in
@@ -368,6 +400,50 @@ for install_scenario in clean recover-warning recover-error repeated-warning unr
     [[ "$(wc -l < "${RELEASES_DIR}/calls")" -eq "${expected_calls}" ]]
   )
 done
+
+# Příprava logovacího adresáře a tee jsou samostatné chyby od npm ci.
+(
+  RELEASES_DIR="${TEMP_DIR}/npm-log-preparation-failure"
+  mkdir -p "${RELEASES_DIR}"
+  sudo() { return 1; }
+  npm() { echo "npm nemělo být spuštěno"; return 0; }
+  if install_release_dependencies >"${TEMP_DIR}/npm-log-preparation-failure.out" 2>&1; then
+    echo "Selhání přípravy logů npm ci bylo ignorováno." >&2
+    exit 1
+  fi
+  grep -Fq 'Nelze bezpečně připravit soukromý adresář logů npm ci' "${TEMP_DIR}/npm-log-preparation-failure.out"
+  ! grep -Fq 'npm nemělo být spuštěno' "${TEMP_DIR}/npm-log-preparation-failure.out"
+)
+(
+  RELEASES_DIR="${TEMP_DIR}/npm-tee-failure"
+  mkdir -p "${RELEASES_DIR}"
+  npm() { echo 'npm ci success'; return 0; }
+  tee() { cat >/dev/null; return 5; }
+  if install_release_dependencies >"${TEMP_DIR}/npm-tee-failure.out" 2>&1; then
+    echo "Selhání tee npm ci bylo ignorováno." >&2
+    exit 1
+  fi
+  grep -Fq 'tee selhalo s návratovým kódem 5' "${TEMP_DIR}/npm-tee-failure.out"
+  ! grep -Fq 'Instalace závislostí selhala' "${TEMP_DIR}/npm-tee-failure.out"
+)
+
+# git pull přecházející na novou release.sh musí spustit její logiku se skip-pull.
+(
+  pull_test_repo="${TEMP_DIR}/pull-script-update"
+  mkdir -p "${pull_test_repo}/deploy"
+  git -C "${pull_test_repo}" init --quiet
+  git -C "${pull_test_repo}" config user.email 'release-test@example.test'
+  git -C "${pull_test_repo}" config user.name 'Release test'
+  printf 'old deployment logic\n' >"${pull_test_repo}/deploy/release.sh"
+  git -C "${pull_test_repo}" add deploy/release.sh
+  git -C "${pull_test_repo}" commit --quiet -m 'Stará release logika'
+  old_script_hash="$(git -C "${pull_test_repo}" hash-object -- deploy/release.sh)"
+  printf 'new deployment logic\n' >"${pull_test_repo}/deploy/release.sh"
+  new_script_hash="$(git -C "${pull_test_repo}" hash-object -- deploy/release.sh)"
+  [[ "${new_script_hash}" != "${old_script_hash}" ]]
+  grep -Fq 'PPSTUDIO_RELEASE_LOCK_HELD=1 exec bash' "${SCRIPT_DIR}/release.sh"
+  grep -Fq 'new_release_script_hash' "${SCRIPT_DIR}/release.sh"
+)
 
 archive_repo="${TEMP_DIR}/archive-repo"
 archive_releases_dir="${archive_repo}/releases"

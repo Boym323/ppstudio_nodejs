@@ -47,6 +47,7 @@ SYSTEMD_UNITS_CHANGED=0
 NODE_VERSION=""
 NODE_VERSION_PREVIOUS=""
 RELEASE_STEP_DURATIONS=()
+ORIGINAL_ARGS=()
 
 usage() {
   cat <<'USAGE'
@@ -135,21 +136,56 @@ run_release_tests() {
 }
 
 install_release_dependencies() {
-  local log_dir
+  local log_dir mktemp_error log_root log_owner log_mode
   local attempt status
   local -a pipeline_status npm_options=()
 
-  log_dir="$(mktemp -d -p "${RELEASES_DIR}" '.npm-ci.XXXXXX')" || return 1
+  log_root="${RELEASES_DIR}/.npm-ci-logs"
+  if [[ -L "${log_root}" ]]; then
+    echo "Adresář logů npm ci ${log_root} je symlink; odmítám jej použít." >&2
+    return 1
+  fi
+  if [[ ! -d "${log_root}" ]]; then
+    if ! sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0700 -- "${log_root}"; then
+      echo "Nelze bezpečně připravit soukromý adresář logů npm ci ${log_root}." >&2
+      stat -c 'Adresář release: vlastník=%U:%G uid=%u gid=%g režim=%a cesta=%n' -- "${RELEASES_DIR}" >&2 || true
+      df -h -- "${RELEASES_DIR}" >&2 || true
+      df -i -- "${RELEASES_DIR}" >&2 || true
+      return 1
+    fi
+  fi
+  read -r log_owner log_mode < <(stat -c '%u %a' -- "${log_root}") || return 1
+  if [[ "${log_owner}" != "$(id -u)" || "${log_mode}" != 700 ]]; then
+    echo "Adresář logů npm ci má neočekávaná oprávnění (uid=${log_owner}, režim=${log_mode}); očekávám uid=$(id -u), režim=700: ${log_root}" >&2
+    return 1
+  fi
+  if ! log_dir="$(mktemp -d -p "${log_root}" '.npm-ci.XXXXXX' 2>&1)"; then
+    mktemp_error="${log_dir}"
+    echo "Nelze vytvořit adresář logů npm ci pod ${RELEASES_DIR}: ${mktemp_error}" >&2
+    if [[ -d "${RELEASES_DIR}" ]]; then
+      stat -c 'Adresář: vlastník=%U:%G uid=%u gid=%g režim=%a cesta=%n' -- "${RELEASES_DIR}" >&2 || true
+      df -h -- "${RELEASES_DIR}" >&2 || true
+      df -i -- "${RELEASES_DIR}" >&2 || true
+      if [[ ! -w "${RELEASES_DIR}" ]]; then
+        echo "Uživatel $(id -un) (uid $(id -u)) nemá právo zápisu do adresáře release." >&2
+      fi
+    else
+      echo "Adresář release neexistuje nebo není dostupný." >&2
+    fi
+    return 1
+  fi
   for attempt in 1 2; do
     # Zachovej výstup i návratový kód npm; samotné tar warningy mohou přijít s 0.
-    if npm ci --include=dev "${npm_options[@]}" 2>&1 | tee "${log_dir}/attempt-${attempt}.log"; then
-      pipeline_status=(0 0)
-    else
-      pipeline_status=("${PIPESTATUS[@]}")
-    fi
+    set +e
+    npm ci --include=dev "${npm_options[@]}" 2>&1 | tee "${log_dir}/attempt-${attempt}.log"
+    pipeline_status=("${PIPESTATUS[@]}")
+    set -e
     status="${pipeline_status[0]}"
     if [[ "${pipeline_status[1]}" -ne 0 ]]; then
-      echo "Nelze uložit log npm ci do ${log_dir}." >&2
+      echo "npm ci dokončilo příkaz s návratovým kódem ${status}, ale tee selhalo s návratovým kódem ${pipeline_status[1]}; log nelze spolehlivě uložit do ${log_dir}/attempt-${attempt}.log." >&2
+      stat -c 'Logovací adresář: vlastník=%U:%G uid=%u gid=%g režim=%a cesta=%n' -- "${log_dir}" >&2 || true
+      df -h -- "${RELEASES_DIR}" >&2 || true
+      df -i -- "${RELEASES_DIR}" >&2 || true
       return 1
     fi
     if ! grep -Eq 'TAR_ENTRY_ERROR.*ENOENT' "${log_dir}/attempt-${attempt}.log"; then
@@ -262,6 +298,56 @@ runtime_tree_is_secure() {
   (( entries > 0 ))
 }
 
+runtime_content_manifest() {
+  local root="$1" entry entry_path kind mode target digest listing
+  local -a entries=()
+  [[ -d "${root}" && ! -L "${root}" ]] || return 1
+  listing="$(mktemp)" || return 1
+  if ! find -P "${root}" -mindepth 1 -xdev -printf '%P\t%y\t%m\t%l\0' >"${listing}" 2>/dev/null \
+    || ! sort -z -o "${listing}" -- "${listing}"; then
+    rm -f -- "${listing}"
+    return 1
+  fi
+  mapfile -d '' -t entries <"${listing}"
+  rm -f -- "${listing}"
+  ((${#entries[@]} > 0)) || return 1
+  printf 'd\t%s\t.\n' "$(stat -c '%a' -- "${root}")"
+  for entry in "${entries[@]}"; do
+    IFS=$'\t' read -r entry_path kind mode target <<<"${entry}"
+    [[ -n "${entry_path}" ]] || continue
+    case "${kind}" in
+      d) printf 'd\t%s\t%s\n' "${mode}" "${entry_path}" ;;
+      f)
+        digest="$(sha256sum -- "${root}/${entry_path}")" || return 1
+        digest="${digest%% *}"
+        printf 'f\t%s\t%s\t%s\n' "${mode}" "${digest}" "${entry_path}"
+        ;;
+      l) printf 'l\t%s\t%s\t%s\n' "${mode}" "${target}" "${entry_path}" ;;
+      *) return 1 ;;
+    esac
+  done
+}
+
+normalize_verified_runtime_ownership() {
+  local runtime_dir="$1" staging_dir="$2" expected_manifest actual_manifest
+  expected_manifest="$(mktemp)" || return 1
+  actual_manifest="$(mktemp)" || { rm -f -- "${expected_manifest}"; return 1; }
+  if ! runtime_content_manifest "${staging_dir}" >"${expected_manifest}" \
+    || ! runtime_content_manifest "${runtime_dir}" >"${actual_manifest}" \
+    || ! cmp -s -- "${expected_manifest}" "${actual_manifest}"; then
+    rm -f -- "${expected_manifest}" "${actual_manifest}"
+    echo "Existující Node.js runtime neodpovídá podepsané distribuci (obsah, režimy nebo symlinky); vlastnictví nebylo změněno." >&2
+    return 1
+  fi
+  rm -f -- "${expected_manifest}" "${actual_manifest}"
+  log "Obsah existujícího Node.js runtime přesně odpovídá ověřené distribuci; normalizuji pouze vlastníky souborů na root:root. Obsah binárek se nemění."
+  sudo chown -hR root:root -- "${runtime_dir}" || {
+    echo "Normalizace vlastnictví ověřeného Node.js runtime selhala; runtime nebyl nahrazen." >&2
+    return 1
+  }
+  runtime_tree_is_secure "${runtime_dir}"
+}
+
 runtime_parent_is_secure() {
   local parent metadata owner mode
   parent="$(dirname -- "$1")"
@@ -270,6 +356,14 @@ runtime_parent_is_secure() {
   read -r owner mode <<<"${metadata}"
   [[ "${owner}" == 0 && "${mode}" =~ ^[0-7]{3,4}$ ]] || return 1
   (( (8#${mode} & 0022) == 0 )) || return 1
+}
+
+runtime_root_is_secure() {
+  local owner mode
+  [[ -d "${NODE_RUNTIME_ROOT}" && ! -L "${NODE_RUNTIME_ROOT}" ]] || return 1
+  read -r owner mode < <(stat -c '%u %a' -- "${NODE_RUNTIME_ROOT}") || return 1
+  [[ "${owner}" == 0 && "${mode}" =~ ^[0-7]{3,4}$ ]] || return 1
+  (( (8#${mode} & 0022) == 0 ))
 }
 
 install_node_runtime() {
@@ -282,16 +376,19 @@ install_node_runtime() {
   fi
   runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
   if [[ -e "${NODE_RUNTIME_ROOT}" || -L "${NODE_RUNTIME_ROOT}" ]]; then
-    runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
+    runtime_root_is_secure || {
+      echo "Kořen Node.js runtime není bezpečný adresář vlastněný root; odmítám pokračovat." >&2
+      return 1
+    }
   fi
-  if node_runtime_is_available "${version}" 1; then
+  if node_runtime_is_available "${version}"; then
     log "Node.js ${version} už je ověřený v $(node_runtime_bin "${version}"); instalaci přeskakuji."
     return 0
   fi
 
   target_dir="${NODE_RUNTIME_ROOT}/${version}"
-  if [[ -e "${target_dir}" || -L "${target_dir}" ]]; then
-    echo "Cílový runtime ${target_dir} existuje, ale není kompletní/platný; odmítám jej přepsat." >&2
+  if [[ -L "${target_dir}" || ( -e "${target_dir}" && ! -d "${target_dir}" ) ]]; then
+    echo "Cílový runtime ${target_dir} není běžný adresář; odmítám jej změnit." >&2
     return 1
   fi
   mkdir -p -- "${RELEASES_DIR}"
@@ -335,12 +432,24 @@ install_node_runtime() {
     return 1
   fi
 
-  staging_dir="${NODE_RUNTIME_ROOT}/.${version}.install.$$"
+  staging_dir="${NODE_RUNTIME_ROOT}/.${version}.verify.$$"
   if ! sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}" \
     || ! sudo install -d -o root -g root -m 0755 "${staging_dir}" \
     || ! sudo tar --no-same-owner -xJf "${archive_path}" --strip-components=1 -C "${staging_dir}" \
-    || ! verify_node_runtime "${staging_dir}" "${version}" \
-    || ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
+    || ! verify_node_runtime "${staging_dir}" "${version}"; then
+    sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
+    rm -rf -- "${download_dir}"
+    echo "Instalace Node.js ${version} selhala; Node.js 24 ani jiný runtime nebyl odstraněn." >&2
+    return 1
+  fi
+  if [[ -d "${target_dir}" ]]; then
+    if ! normalize_verified_runtime_ownership "${target_dir}" "${staging_dir}"; then
+      sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
+      rm -rf -- "${download_dir}"
+      return 1
+    fi
+    sudo rm -rf -- "${staging_dir}" || return 1
+  elif ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
     sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
     rm -rf -- "${download_dir}"
     echo "Instalace Node.js ${version} selhala; Node.js 24 ani jiný runtime nebyl odstraněn." >&2
@@ -1107,7 +1216,9 @@ run_release() {
     exit 1
   fi
 
-  acquire_release_lock || exit 1
+  if [[ "${PPSTUDIO_RELEASE_LOCK_HELD:-0}" != 1 ]]; then
+    acquire_release_lock || exit 1
+  fi
   if ! [[ "${RETAIN_RELEASES}" =~ ^[0-9]+$ ]]; then
     echo "--keep-releases musí být nezáporné celé číslo." >&2
     exit 1
@@ -1145,8 +1256,15 @@ run_release() {
   sudo chmod g+x "${RELEASES_DIR}"
 
   if [[ "${SKIP_PULL}" -ne 1 ]]; then
+    local old_release_script_hash new_release_script_hash
+    old_release_script_hash="$(git hash-object -- deploy/release.sh)" || exit 1
     log "git pull --ff-only"
     run_timed_step "git pull" git pull --ff-only
+    new_release_script_hash="$(git hash-object -- deploy/release.sh)" || exit 1
+    if [[ "${new_release_script_hash}" != "${old_release_script_hash}" ]]; then
+      log "release.sh se během git pull aktualizoval; pokračuji novou verzí deployment logiky bez dalšího pullu."
+      PPSTUDIO_RELEASE_LOCK_HELD=1 exec bash "${REPO_DIR}/deploy/release.sh" --skip-pull "${ORIGINAL_ARGS[@]}"
+    fi
   else
     log "Přeskakuji git pull (--skip-pull)."
   fi
@@ -1244,6 +1362,7 @@ run_release() {
 }
 
 main() {
+  ORIGINAL_ARGS=("$@")
   parse_args "$@"
   run_release
 }
