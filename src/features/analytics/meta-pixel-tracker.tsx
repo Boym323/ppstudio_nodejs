@@ -19,6 +19,7 @@ export function MetaPixelTracker({ disabled = false }: MetaPixelTrackerProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID;
+  const e2eAnalyticsStub = process.env.NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB === "true";
   const shouldInitialize = isMetaPixelConfigured() && shouldInitializeMetaPixelTracking(pathname, { disabled }, searchParams);
   const previousPathname = useRef(pathname);
 
@@ -46,7 +47,7 @@ export function MetaPixelTracker({ disabled = false }: MetaPixelTrackerProps) {
         id="meta-pixel-init"
         strategy="afterInteractive"
         dangerouslySetInnerHTML={{
-          __html: `
+          __html: e2eAnalyticsStub ? "window.fbq = window.fbq || function() {};" : `
             !function(f,b,e,v,n,t,s)
             {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
             n.callMethod.apply(n,arguments):n.queue.push(arguments)};

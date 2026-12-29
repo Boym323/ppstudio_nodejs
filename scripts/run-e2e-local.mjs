@@ -1,0 +1,376 @@
+import { createHash, randomBytes } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { createServer } from "node:net";
+import dotenv from "dotenv";
+import pg from "pg";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { Client } = pg;
+const require = createRequire(import.meta.url);
+dotenv.config({ path: path.join(root, ".env.e2e.local"), override: true, quiet: true });
+
+const args = process.argv.slice(2).flatMap((arg) => {
+  const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
+  return equals > 0 ? [arg.slice(0, equals), arg.slice(equals + 1)] : [arg];
+});
+const take = (name, fallback) => {
+  const index = args.indexOf(name);
+  return index < 0 ? fallback : args[index + 1];
+};
+const has = (name) => args.includes(name);
+const cleanBuild = has("--clean-build");
+const freshEnvironment = has("--fresh-env");
+const requestedInstances = Number(take("--instances", process.env.PPSTUDIO_E2E_INSTANCES ?? "1"));
+const smoke = has("--smoke");
+const project = take("--project", "");
+const file = take("--file", "");
+const grep = take("--grep", "");
+const repeatEach = take("--repeat-each", "");
+const allowedArgs = new Set(["--clean-build", "--fresh-env", "--smoke", "--instances", "--project", "--file", "--grep", "--repeat-each"]);
+for (let i = 0; i < args.length; i += 1) {
+  if (!allowedArgs.has(args[i])) throw new Error(`Neznámý argument: ${args[i]}`);
+  if (["--instances", "--project", "--file", "--grep", "--repeat-each"].includes(args[i])) i += 1;
+}
+if (!Number.isInteger(requestedInstances) || requestedInstances < 1 || requestedInstances > 4) {
+  throw new Error("Počet instancí musí být celé číslo 1 až 4.");
+}
+if ((file || grep || project) && requestedInstances !== 1) {
+  throw new Error("Cílený běh používá jednu izolovanou instanci; nepředávej --instances.");
+}
+
+function safeDatabaseUrl(raw, label) {
+  if (!raw) throw new Error(`${label} není nastaveno. Nastav lokální E2E připojení v ignorovaném .env.e2e.local.`);
+  let url;
+  try { url = new URL(raw); } catch { throw new Error(`${label} není platná PostgreSQL URL.`); }
+  const db = decodeURIComponent(url.pathname.slice(1));
+  if (!(["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase()) && db.endsWith("_test"))) {
+    throw new Error(`${label} odmítnuto: povolena je pouze loopback DB s názvem končícím _test (zjištěno ${url.hostname}/${db}).`);
+  }
+  if ((url.searchParams.get("schema") ?? "public") !== "public") throw new Error(`${label}: E2E vyžaduje schema=public.`);
+  return { url, db };
+}
+
+const baseTarget = safeDatabaseUrl(process.env.PPSTUDIO_E2E_DATABASE_URL, "PPSTUDIO_E2E_DATABASE_URL");
+const shadowTarget = safeDatabaseUrl(process.env.PPSTUDIO_E2E_SHADOW_DATABASE_URL, "PPSTUDIO_E2E_SHADOW_DATABASE_URL");
+if (!process.env.PPSTUDIO_E2E_ADMIN_URL) throw new Error("PPSTUDIO_E2E_ADMIN_URL není nastaveno; runner nevytváří DB přes implicitní připojení.");
+const adminUrl = new URL(process.env.PPSTUDIO_E2E_ADMIN_URL);
+if (!["localhost", "127.0.0.1", "::1"].includes(adminUrl.hostname.toLowerCase()) || adminUrl.pathname !== "/postgres") {
+  throw new Error("PPSTUDIO_E2E_ADMIN_URL smí mířit pouze na lokální maintenance DB postgres.");
+}
+const adminClient = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 2500 });
+const runId = `${new Date().toISOString().replaceAll(/[-:.TZ]/g, "").slice(0, 14)}-${randomBytes(3).toString("hex")}`;
+const rootOutput = path.join(root, ".e2e-local", runId);
+const buildDir = path.join(root, ".next-e2e");
+const dbPrefix = freshEnvironment ? `ppstudio_e2e_${runId.replaceAll("-", "").toLowerCase()}` : "ppstudio_e2e";
+
+function withDb(raw, database) {
+  const url = new URL(raw);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
+function run(command, commandArgs, env, label) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, commandArgs, { cwd: root, env, stdio: "inherit" });
+    child.once("error", reject);
+    child.once("exit", (code, signal) => code === 0 ? resolve() : reject(new Error(`${label} selhal (code=${code ?? "null"}, signal=${signal ?? "none"}).`)));
+  });
+}
+
+function readCounterFile(filename) {
+  return fs.readFile(filename, "utf8").catch(() => "");
+}
+
+function readMetrics() {
+  return Promise.all([
+    readCounterFile("/sys/fs/cgroup/cpu.stat"),
+    readCounterFile("/sys/fs/cgroup/memory.current"),
+    readCounterFile("/sys/fs/cgroup/memory.swap.current"),
+    readCounterFile("/sys/fs/cgroup/io.stat"),
+    readCounterFile("/proc/pressure/cpu"),
+    readCounterFile("/proc/pressure/io"),
+  ]).then(([cpu, memory, swap, io, cpuPressure, ioPressure]) => {
+    const cpuUsage = Number(cpu.match(/^usage_usec (\d+)/m)?.[1] ?? 0);
+    const ioBytes = io.split("\n").reduce((total, line) => total + Number(line.match(/(?:rbytes|wbytes)=(\d+)/g)?.reduce((sum, item) => sum + Number(item.split("=")[1]), 0) ?? 0), 0);
+    return { cpuUsage, memoryBytes: Number(memory) || 0, swapBytes: Number(swap) || 0, ioBytes, cpuPressure, ioPressure };
+  });
+}
+
+function startResourceMonitor() {
+  const startedAt = Date.now();
+  let previous;
+  let peakMemory = 0;
+  let peakSwap = 0;
+  let peakCpuPercent = 0;
+  let timer;
+  let stopped = false;
+  let loopPromise;
+  const sample = async () => {
+    const current = await readMetrics();
+    const sampledAt = Date.now();
+    peakMemory = Math.max(peakMemory, current.memoryBytes);
+    peakSwap = Math.max(peakSwap, current.swapBytes);
+    if (previous) {
+      const elapsedMs = sampledAt - previous.at;
+      const cores = (await import("node:os")).availableParallelism();
+      peakCpuPercent = Math.max(peakCpuPercent, ((current.cpuUsage - previous.value.cpuUsage) / 1000 / elapsedMs / cores) * 100);
+    }
+    previous = { at: sampledAt, value: current };
+    return current;
+  };
+  const initial = sample();
+  const schedule = () => {
+    if (stopped) return;
+    timer = setTimeout(async () => {
+      loopPromise = sample();
+      await loopPromise;
+      schedule();
+    }, 1000);
+    timer.unref();
+  };
+  void initial.then(schedule);
+  return async () => {
+    stopped = true;
+    clearTimeout(timer);
+    const final = await initial;
+    if (loopPromise) await loopPromise;
+    const end = await sample();
+    return {
+      durationSeconds: (Date.now() - startedAt) / 1000,
+      peakMemoryMiB: Math.round(peakMemory / 1024 ** 2),
+      peakSwapMiB: Math.round(peakSwap / 1024 ** 2),
+      peakCpuPercentOfAvailable: Math.round(peakCpuPercent),
+      cgroupIoReadWriteMiB: Math.round((end.ioBytes - final.ioBytes) / 1024 ** 2),
+      cpuPressureAtEnd: end.cpuPressure.trim(),
+      ioPressureAtEnd: end.ioPressure.trim(),
+    };
+  };
+}
+
+function runtimeEnv(index, total, dir) {
+  const database = `${dbPrefix}_${index + 1}_test`;
+  const shadow = `${dbPrefix}_${index + 1}_shadow_test`;
+  const port = Number(process.env.PPSTUDIO_E2E_PORT_BASE ?? "3210") + index;
+  const baseURL = `http://127.0.0.1:${port}`;
+  return {
+    ...process.env,
+    DOTENV_CONFIG_PATH: path.join(root, ".env.e2e.local"),
+    NODE_ENV: "test",
+    CI: process.env.CI ?? "false",
+    DATABASE_URL: withDb(baseTarget.url, database),
+    SHADOW_DATABASE_URL: withDb(shadowTarget.url, shadow),
+    PLAYWRIGHT_PORT: String(port),
+    PLAYWRIGHT_BASE_URL: baseURL,
+    PLAYWRIGHT_REUSE_EXISTING_SERVER: "0",
+    NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB: "true",
+    PLAYWRIGHT_INSTANCE_DIR: dir,
+    PLAYWRIGHT_REPORT_DIR: path.join(dir, "playwright-report"),
+    PLAYWRIGHT_OUTPUT_DIR: path.join(dir, "test-results"),
+    PPSTUDIO_NEXT_DIST_DIR: index === 0 ? ".next-e2e" : `.next-e2e-${index + 1}`,
+    MEDIA_STORAGE_ROOT: path.join(root, ".e2e-local", "storage", dbPrefix, String(index + 1)),
+    SITE_SETTINGS_SNAPSHOT_PATH: path.join(dir, "site-settings-snapshot.json"),
+    NEXT_PUBLIC_APP_URL: baseURL,
+    NEXT_PUBLIC_SITE_URL: baseURL,
+    PUSHOVER_ENABLED: "false",
+    EMAIL_DELIVERY_MODE: "log",
+    NEXT_TELEMETRY_DISABLED: "1",
+    ADMIN_SESSION_SECRET: "local-e2e-only-secret-value-at-least-32-characters",
+    ADMIN_OWNER_EMAIL: "owner@example.test",
+    ADMIN_OWNER_PASSWORD: "e2e-owner-only-password",
+    ADMIN_STAFF_EMAIL: "staff@example.test",
+    ADMIN_STAFF_PASSWORD: "e2e-staff-only-password",
+    RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP: "false",
+    VOUCHER_PUBLIC_DOMAIN: "example.test",
+    NEXT_PUBLIC_GOOGLE_ADS_ENABLED: "false",
+    NEXT_PUBLIC_CLARITY_ENABLED: "false",
+    NEXT_PUBLIC_WEB_VITALS_ENABLED: "false",
+    SMTP_HOST: "127.0.0.1",
+    SMTP_PORT: "1",
+    NEXT_PUBLIC_MATOMO_ENABLED: "true",
+    NEXT_PUBLIC_MATOMO_URL: "https://matomo.example.test/",
+    NEXT_PUBLIC_MATOMO_SITE_ID: "1",
+    NEXT_PUBLIC_META_PIXEL_ENABLED: "true",
+    NEXT_PUBLIC_META_PIXEL_ID: "123456789",
+    PPSTUDIO_E2E_INSTANCE: String(index + 1),
+    PPSTUDIO_E2E_INSTANCE_COUNT: String(total),
+  };
+}
+
+async function sourceFingerprint(env) {
+  const listed = await new Promise((resolve, reject) => {
+    const child = spawn("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
+    const chunks = [];
+    child.stdout.on("data", (part) => chunks.push(part));
+    child.once("error", reject);
+    child.once("exit", (code) => code === 0 ? resolve(Buffer.concat(chunks).toString("utf8").split("\0").filter(Boolean).sort()) : reject(new Error("git ls-files selhal.")));
+  });
+  const hash = createHash("sha256");
+  const buildInputs = listed.filter((relative) => relative.startsWith("src/") || relative.startsWith("public/")
+    || /^(package\.json|package-lock\.json|next\.config\.[^/]+|tsconfig[^/]*\.json|postcss\.config\.[^/]+|tailwind\.config\.[^/]+|next-env\.d\.ts)$/.test(relative));
+  for (const relative of buildInputs) {
+    const absolute = path.join(root, relative);
+    try { hash.update(relative).update(await fs.readFile(absolute)); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
+  for (const relative of [".env", ".env.e2e.local"]) {
+    try { hash.update(relative).update(await fs.readFile(path.join(root, relative))); } catch {}
+  }
+  const buildEnvKeys = [
+    "ADMIN_OWNER_EMAIL", "ADMIN_OWNER_PASSWORD", "ADMIN_SESSION_SECRET", "ADMIN_STAFF_EMAIL", "ADMIN_STAFF_PASSWORD",
+    "CI", "DATABASE_URL", "DEPLOYMENT_VERSION", "EMAIL_DELIVERY_MODE", "EMAIL_TRANSPORT", "GIT_HASH", "NODE_ENV",
+    "NEXT_PUBLIC_APP_NAME", "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_CLARITY_ENABLED", "NEXT_PUBLIC_CLARITY_PROJECT_ID",
+    "NEXT_PUBLIC_GOOGLE_ADS_ENABLED", "NEXT_PUBLIC_GOOGLE_ADS_ID", "NEXT_PUBLIC_MATOMO_ENABLED", "NEXT_PUBLIC_MATOMO_SITE_ID",
+    "NEXT_PUBLIC_MATOMO_URL", "NEXT_PUBLIC_META_PIXEL_ENABLED", "NEXT_PUBLIC_META_PIXEL_ID", "NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB",
+    "NEXT_PUBLIC_SITE_DOMAIN", "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_WEB_VITALS_ENABLED", "PUSHOVER_ENABLED",
+    "RATE_LIMIT_REQUIRE_TRUSTED_CLIENT_IP", "SHADOW_DATABASE_URL", "VOUCHER_PUBLIC_DOMAIN",
+  ];
+  const stableEnv = Object.fromEntries(buildEnvKeys.map((key) => [key, env[key] ?? null]));
+  hash.update(JSON.stringify(stableEnv));
+  return hash.digest("hex");
+}
+
+async function ensureDatabases(count) {
+  await adminClient.connect();
+  try {
+    const { rows } = await adminClient.query("SELECT datname FROM pg_database");
+    const existing = new Set(rows.map(({ datname }) => datname));
+    for (let index = 0; index < count; index += 1) {
+      for (const name of [`${dbPrefix}_${index + 1}_test`, `${dbPrefix}_${index + 1}_shadow_test`]) {
+        if (!existing.has(name)) await adminClient.query(`CREATE DATABASE "${name}" OWNER "${decodeURIComponent(baseTarget.url.username).replaceAll('"', '""')}"`);
+        const owner = await adminClient.query("SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = $1", [name]);
+        if (owner.rows[0]?.owner !== decodeURIComponent(baseTarget.url.username)) throw new Error(`E2E DB ${name} již existuje pod jiným vlastníkem; odmítám použít.`);
+      }
+    }
+  } finally { await adminClient.end(); }
+}
+
+async function assertPortAvailable(port) {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  }).finally(() => new Promise((resolve) => server.close(resolve)));
+}
+
+async function assertPlaywrightBrowsers() {
+  const playwrightVersion = require("playwright/package.json").version;
+  const testVersion = require("@playwright/test/package.json").version;
+  if (playwrightVersion !== testVersion) throw new Error(`Playwright balíčky se liší (${playwrightVersion} vs ${testVersion}).`);
+  const { chromium, webkit } = await import("playwright");
+  const engines = smoke || project === "chromium" || project === "mobile-chrome" ? [chromium]
+    : project === "mobile-safari" ? [webkit] : [chromium, webkit];
+  for (const engine of engines) {
+    const executable = engine.executablePath();
+    try { await fs.access(executable); } catch { throw new Error(`Chybí Playwright browser ${path.basename(executable)}; testy se nespustily.`); }
+  }
+}
+
+async function main() {
+  const resourceMonitor = startResourceMonitor();
+  const physical = (await import("node:os")).totalmem();
+  const cpuQuota = await fs.readFile("/sys/fs/cgroup/cpu.max", "utf8").catch(() => "max 100000");
+  const memBytes = physical;
+  const quota = cpuQuota.trim().split(/\s+/).map(Number);
+  const cpuCount = quota[0] > 0 && quota[1] > 0 ? quota[0] / quota[1] : (await import("node:os")).availableParallelism();
+  const safeInstanceLimit = Math.min(4, Math.max(1, Math.floor(cpuCount)), Math.max(1, Math.floor(memBytes / (4 * 1024 ** 3))));
+  if (requestedInstances > safeInstanceLimit) throw new Error(`Bezpečný limit DEV LXC je ${safeInstanceLimit} instance/instancí (${cpuCount} CPU, ${Math.round(memBytes / 1024 ** 3)} GiB RAM bez swapu); ${requestedInstances} odmítnuto.`);
+  await assertPlaywrightBrowsers();
+  for (let index = 0; index < requestedInstances; index += 1) {
+    await assertPortAvailable(Number(process.env.PPSTUDIO_E2E_PORT_BASE ?? "3210") + index);
+  }
+  if (freshEnvironment) console.info(`Nové izolované DB budou vytvořeny pod prefixem ${dbPrefix}; existující DB se nemažou.`);
+  await ensureDatabases(requestedInstances);
+
+  const dirs = Array.from({ length: requestedInstances }, (_, index) => path.join(rootOutput, `instance-${index + 1}`));
+  for (const dir of dirs) await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const envs = dirs.map((dir, index) => runtimeEnv(index, requestedInstances, dir));
+  const prismaGenerateStarted = Date.now();
+  await run("npm", ["run", "db:generate"], envs[0], "Generování Prisma klienta");
+  const stages = { prismaGenerateSeconds: (Date.now() - prismaGenerateStarted) / 1000, migrationsSeconds: [], voucherFixturesSeconds: [], buildSeconds: 0, instanceSeconds: [] };
+  const prepStart = Date.now();
+  for (let index = 0; index < requestedInstances; index += 1) {
+    const env = envs[index];
+    const migrationStart = Date.now();
+    await run("npx", ["prisma", "migrate", "deploy"], env, `Migrace DB ${index + 1}`);
+    stages.migrationsSeconds.push((Date.now() - migrationStart) / 1000);
+    const fixtureStart = Date.now();
+    await run("npm", ["run", "ci:prepare-voucher-fixtures"], { ...env, NODE_ENV: "test", PPSTUDIO_INTEGRATION_FIXTURES: "1" }, `Voucher fixtures DB ${index + 1}`);
+    stages.voucherFixturesSeconds.push((Date.now() - fixtureStart) / 1000);
+  }
+  stages.databaseAndFixturesSeconds = (Date.now() - prepStart) / 1000;
+
+  const buildEnv = { ...envs[0], NODE_ENV: "production", PPSTUDIO_NEXT_DIST_DIR: ".next-e2e" };
+  const buildKey = await sourceFingerprint(buildEnv);
+  const keyFile = path.join(buildDir, ".ppstudio-e2e-build-key");
+  let cached = false;
+  if (!cleanBuild) {
+    try { cached = (await fs.readFile(keyFile, "utf8")).trim() === buildKey; } catch {}
+  }
+  if (!cached) {
+    if (cleanBuild) await fs.rm(buildDir, { recursive: true, force: true });
+    const started = Date.now();
+    await run("npm", ["run", "pretest:e2e"], buildEnv, "E2E build");
+    stages.buildSeconds = (Date.now() - started) / 1000;
+    await fs.writeFile(keyFile, `${buildKey}\n`, { mode: 0o600 });
+    console.info(`Build: ${stages.buildSeconds.toFixed(1)} s (nový)`);
+  } else console.info("Build: bezpečně znovu použit (shoda zdrojů, lockfile a všech stabilních env hodnot).");
+
+  if (requestedInstances > 1) {
+    for (let index = 1; index < requestedInstances; index += 1) {
+      const target = path.join(root, `.next-e2e-${index + 1}`);
+      await fs.rm(target, { recursive: true, force: true });
+      await fs.cp(buildDir, target, { recursive: true, filter: (source) => !source.includes(`${path.sep}cache${path.sep}`) });
+    }
+  }
+
+  const results = await Promise.allSettled(envs.map(async (env, index) => {
+    const cli = ["playwright", "test", "--fully-parallel", "--shard", `${index + 1}/${requestedInstances}`];
+    if (smoke) cli.push(
+      "tests/e2e/site-smoke.spec.ts",
+      "tests/e2e/booking-flows.spec.ts",
+      "tests/e2e/voucher-flows.spec.ts",
+      "--project=chromium",
+      "--grep",
+      "veřejný návštěvník otevře všechny|mobilní navigace zůstane|technické veřejné routy|veřejné chybové stránky|nepřihlášený uživatel je|owner otevře hlavní sekce backoffice|KPI filtr odmítá|provozní KPI zachovají|role salon otevře|veřejný návštěvník vytvoří čekající rezervaci|owner vytvoří hodnotový voucher",
+    );
+    if (project) cli.push(`--project=${project}`);
+    if (file) cli.push(file);
+    if (grep) cli.push("--grep", grep);
+    if (repeatEach) cli.push("--repeat-each", repeatEach);
+    const started = Date.now();
+    await run("npx", cli, env, `Playwright instance ${index + 1}`);
+    const elapsed = (Date.now() - started) / 1000;
+    stages.instanceSeconds[index] = elapsed;
+    console.info(`Instance ${index + 1}: ${elapsed.toFixed(1)} s`);
+  }));
+  const failures = results.filter((result) => result.status === "rejected");
+  const totals = { passed: 0, failed: 0, skipped: 0, flaky: 0 };
+  for (const dir of dirs) {
+    try {
+      const report = JSON.parse(await fs.readFile(path.join(dir, "results.json"), "utf8"));
+      totals.passed += report.stats?.expected ?? 0;
+      totals.failed += (report.stats?.unexpected ?? 0) + (report.stats?.interrupted ?? 0);
+      totals.skipped += report.stats?.skipped ?? 0;
+      totals.flaky += report.stats?.flaky ?? 0;
+      const marker = JSON.parse(await fs.readFile(path.join(dir, "global-setup-started.json"), "utf8"));
+      const instanceIndex = dirs.indexOf(dir);
+      const elapsed = stages.instanceSeconds[instanceIndex] ?? 0;
+      stages.serverStartupSeconds ??= [];
+      stages.serverStartupSeconds[instanceIndex] = Math.max(0, (marker.timestamp - (Date.now() - elapsed * 1000)) / 1000);
+      stages.testDurationSeconds ??= [];
+      stages.testDurationSeconds[instanceIndex] = (report.stats?.duration ?? 0) / 1000;
+      stages.reportGenerationEstimateSeconds ??= [];
+      stages.reportGenerationEstimateSeconds[instanceIndex] = Math.max(0, elapsed - stages.serverStartupSeconds[instanceIndex] - stages.testDurationSeconds[instanceIndex]);
+    } catch {}
+  }
+  const resourceMetrics = await resourceMonitor();
+  await fs.writeFile(path.join(rootOutput, "run-summary.json"), `${JSON.stringify({ runId, requestedInstances, totals, stages, resourceMetrics, failures: failures.map((result) => result.reason.message) }, null, 2)}\n`, { mode: 0o600 });
+  console.info(`Testy: ${totals.passed} PASS, ${totals.failed} FAIL, ${totals.skipped} SKIP, ${totals.flaky} flaky. CPU peak ${resourceMetrics.peakCpuPercentOfAvailable}%, RAM peak ${resourceMetrics.peakMemoryMiB} MiB, swap ${resourceMetrics.peakSwapMiB} MiB, I/O ${resourceMetrics.cgroupIoReadWriteMiB} MiB.`);
+  console.info(`Detaily: ${rootOutput}.`);
+  if (failures.length) throw new Error(failures.map((result) => result.reason.message).join("\n"));
+}
+
+main().catch((error) => { console.error(error.message); process.exitCode = 1; });

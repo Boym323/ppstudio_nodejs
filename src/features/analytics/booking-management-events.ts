@@ -116,6 +116,7 @@ export async function sendBookingManagementEvent(
   const siteId = options.siteId ?? process.env.NEXT_PUBLIC_MATOMO_SITE_ID;
   const fetchImpl = options.fetchImpl ?? fetch;
 
+  if (process.env.NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB === "true") return;
   if (process.env.NODE_ENV === "test" && !options.fetchImpl) return;
   if (!enabled || !matomoUrl || !siteId || !isSafeBookingEventName(event)) return;
 

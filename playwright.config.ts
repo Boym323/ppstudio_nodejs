@@ -3,6 +3,8 @@ import "dotenv/config";
 
 const port = Number(process.env.PLAYWRIGHT_PORT ?? 3100);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;
+const instanceDir = process.env.PLAYWRIGHT_INSTANCE_DIR;
+const reportDir = process.env.PLAYWRIGHT_REPORT_DIR ?? "playwright-report";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -15,7 +17,8 @@ export default defineConfig({
   expect: {
     timeout: 10_000,
   },
-  reporter: [["list"], ["html", { open: "never" }]],
+  outputDir: instanceDir ? `${instanceDir}/test-results` : "test-results",
+  reporter: [["list"], ["json", { outputFile: instanceDir ? `${instanceDir}/results.json` : "test-results/results.json" }], ["html", { open: "never", outputFolder: reportDir }]],
   use: {
     baseURL,
     screenshot: "only-on-failure",
@@ -29,6 +32,7 @@ export default defineConfig({
     env: {
       ...process.env,
       NODE_ENV: "production",
+      CI: "true",
       PUSHOVER_ENABLED: "false",
       NEXT_PUBLIC_APP_URL: baseURL,
       NEXT_PUBLIC_SITE_URL: baseURL,
@@ -37,8 +41,11 @@ export default defineConfig({
       NEXT_PUBLIC_MATOMO_SITE_ID: "1",
       NEXT_PUBLIC_META_PIXEL_ENABLED: "true",
       NEXT_PUBLIC_META_PIXEL_ID: "123456789",
+      NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB: "true",
       EMAIL_DELIVERY_MODE: "log",
-      SITE_SETTINGS_SNAPSHOT_PATH: "/tmp/ppstudio-e2e-site-settings-snapshot.json",
+      NEXT_TELEMETRY_DISABLED: "1",
+      SITE_SETTINGS_SNAPSHOT_PATH: process.env.SITE_SETTINGS_SNAPSHOT_PATH
+        ?? (instanceDir ? `${instanceDir}/site-settings-snapshot.json` : "/tmp/ppstudio-e2e-site-settings-snapshot.json"),
     },
   },
   projects: [

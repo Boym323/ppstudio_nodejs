@@ -1,5 +1,32 @@
 # Podrobná Vývojová Dokumentace
 
+## Lokální Playwright E2E
+
+Lokální E2E nepouštěj proti běžné DEV DB: ta může obsahovat produkční osobní údaje. Runner přijímá pouze loopback PostgreSQL URL a databázi s příponou `_test`. Připrav lokální PostgreSQL roli `ppstudio_e2e` a ignorovaný soubor `.env.e2e.local` s hodnotami `PPSTUDIO_E2E_DATABASE_URL`, `PPSTUDIO_E2E_SHADOW_DATABASE_URL` a `PPSTUDIO_E2E_ADMIN_URL`. Admin URL musí směřovat na lokální maintenance DB `postgres`; role uvedená v testovací URL musí mít povolené připojení. Runner nové testovací databáze vytvoří, pokud chybí, a odmítne existující DB s jiným vlastníkem.
+
+Příkazy:
+
+- `npm run test:e2e:smoke` – rychlý Chromium smoke na nové izolované DB instanci.
+- `npm run test:e2e:local` – úplná sada na jedné izolované instanci; počet lze změnit `-- --instances 1` nebo `2` podle volných zdrojů.
+- `npm run test:e2e:target -- --file tests/e2e/site-smoke.spec.ts --project chromium` – cílený soubor/projekt; `--grep "název scénáře"` cílí scénář.
+- `npm run test:e2e:clean` – nový build a nová sada prázdných testovacích DB; existující testovací DB nemaže.
+
+Každá instance dostane vlastní DB a shadow DB, port, `MEDIA_STORAGE_ROOT`, snapshot nastavení, Next distDir a report. Runner připraví migrace a CI voucher fixtures, zakáže Pushover, vypne Next.js telemetry a nastaví e-mail do log-only režimu. E2E build nahrazuje Meta Pixel neodesílajícím stubem, Matomo používá rezervovanou adresu `matomo.example.test` a serverový Matomo transport je vypnutý; testy dál ověřují lokálně zaznamenané události a u vybraných scénářů stubovaný Matomo transport. Build se použije znovu pouze při shodě fingerprintu zdrojů, lockfile, `.env` a prostředí. Na DEV LXC s 8 GiB RAM bez swapu je bezpečný limit nejvýše dvou instancí; měření z 29. 12. 2026 ale ukázalo, že souběh dvou instancí zvýšil CPU pressure a způsobil pomalé scénáře s timeouty. Pro běžný běh proto zůstává jedna instance. Výstupy jsou v `.e2e-local/<run-id>/`.
+
+### Benchmark DEV LXC — 29. 12. 2026
+
+Host měl 4 vCPU, 8 GiB RAM, 0 swapu, bez `cpu.max`/`memory.max` limitu a bez nastavení `io.max`. ZFS volume měl při kontrole 8,9 GiB volného místa. Instalace závislostí nebyla měřena, protože `node_modules` už bylo připravené a `npm ci` se nespouštělo.
+
+| Varianta | Výsledek | Časy etap | Zdroje |
+| --- | --- | --- | --- |
+| 1 instance, čistá DB a build | 281 PASS, 0 FAIL, 19 SKIP, 0 flaky | Prisma 5,6 s; migrace 4,5 s; voucher fixtures 10,6 s; build 143,8 s; server 6,5 s; testy 1 570,5 s; celý runner 1 738,9 s | CPU peak 67 %; RAM 5 444 MiB; swap 0; I/O 1 MiB |
+| 1 instance, smoke | 10 PASS, 0 FAIL, 1 SKIP, 0 flaky | build 36,3 s; testy 83,2 s; celý runner 143,9 s | CPU peak 59 %; RAM 4 454 MiB; swap 0; I/O 0 MiB |
+| 2 instance, částečný pokus | ukončen po 3:54; 42 PASS v dokončeném shardu, 3 mobile-chrome timeouty; celkové počty nejsou úplné | plná etapa nedokončena | RAM přibližně 5,1 GiB; CPU pressure 18–20 %; swap 0 |
+
+Tři a čtyři instance se nespouštěly, protože už dvě instance vedly k timeoutům a viditelnému CPU tlaku. Doporučený počet proto zůstává jedna. Historický jednoprocesový běh před opravou měl 280 PASS, 1 FAIL a 19 SKIP za 26,3 minuty; čistý závěrečný běh měl 26,2 minuty testů a 28:59 včetně nové DB, migrací a buildu. Cíl pod 10 minut se na tomto LXC nepodařilo dosáhnout bez omezení pokrytí. Shodný cílený test potvrdil opětovné použití buildu po prvním buildu; druhý běh přeskočil build.
+
+Nejpomalejší jednotlivé scénáře v závěrečném běhu byly obnova po konfliktu rezervace (22,8 s), ztracená booking odpověď (20,0 s), admin konflikt kategorie (17,7 s) a role salon ve smoke administrace (16,9 s). Opakovaná přihlášení zůstala v testech, protože jednotlivé scénáře mají vlastní session a bezpečnostní hranice. Report je součástí Playwright běhu; samostatnou dobu jeho generování nástroj neměřil.
+
 Tento dokument slouží jako detailní technická dokumentace vývoje.
 Pro centralizovaný přehled hlavních route handler kontraktů používej i [`docs/API.md`](API.md); implementace v `src/app/api/**/route.ts` je ale vždy finální zdroj pravdy.
 
