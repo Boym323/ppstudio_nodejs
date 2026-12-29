@@ -64,7 +64,7 @@ The selected runtime is put first on the release process `PATH` before `npm ci`;
 
 ### Release and post-activation checks
 
-1. In the approved release window, run `./deploy/release.sh --node-version 26.15.1`. Do not skip its checks or use `--yes`. Confirm the release summary identifies the intended commit and that the activated release is the one built under Node.js 26.
+1. If the production checkout already contains this version of `release.sh`, run `./deploy/release.sh --node-version 26.15.1`. If it still has an older script, first run `./deploy/release.sh` with no arguments. That standard release updates the checkout and runs on the existing Node.js 24 runtime; after it succeeds, run `./deploy/release.sh --node-version 26.15.1` for the migration release. An older script rejects the new option before it can pull. Do not use manual install, systemd, restart, or alternate deployment commands, and do not skip checks or use `--yes`. Confirm the migration release summary identifies the intended commit and Node.js 26 runtime.
 2. Confirm both systemd units are active and their merged `PATH` selects Node.js 26.15.1. Inspect the running Node process executable through its `/proc/<pid>/exe` link; do not copy process environments or secrets into logs or reports.
 3. Require HTTP 200 from `/api/health/live`, `/api/health`, and `/`. The `/api/health` JSON must report PostgreSQL as available, `emailWorker.status` as `ok`, a recent `heartbeatAt`, and no unexpected stale processing, active delivery incidents, or queue backlog. Review recent unit logs for startup errors without copying personal data, tokens, or message bodies.
 4. Verify PostgreSQL connectivity and migration status, then use read-only UI checks for booking availability, existing booking details, voucher lookup, and PDF rendering/storage. Do not create a real booking or voucher as a smoke test. Verify e-mail delivery from the worker heartbeat and queue state; use only an explicitly approved test mailbox if an actual delivery check is needed, never a client address.
@@ -408,23 +408,9 @@ Vyplň při každém nasazení. Slouží jako rychlý audit trail kdo/co/kdy ov�
 - `release.sh` při neúspěchu explicitně vypíše `Health endpoint ...` nebo `Homepage smoke test ...` s URL a HTTP statusem. Podle této větve zkontroluj odpověď přes `curl -sS -D - <URL>` a `journalctl -u ppstudio-web.service -n 200 --no-pager`; společná hláška `Health/smoke test zatím neprošel` sama o sobě neurčuje vadný endpoint.
 - Po restartu helper nejdřív tiše čeká na otevření webového endpointu (výchozích 20 pokusů po 0,25 s). Volitelně jej upravíš přes `PPSTUDIO_WEB_READY_RETRIES` a `PPSTUDIO_WEB_READY_RETRY_SECONDS`; teprve po vyčerpání čekání je selhání startu logované a následuje rollback.
 
-## Ruční Fallback Rollout
-Použij jen tehdy, když z nějakého důvodu nemůžeš použít `./deploy/release.sh`. Doporučený skript je bezpečnější, protože buildí ve staging workspace, zapisuje `.release-env`, synchronizuje systemd unity a umí vrátit předchozí artefakty při selhání startu.
+## Produkční release pouze přes release script
 
-1. Ověř `Node 26 LTS`, správné `.env`, upload root a existenci `ppstudio-web.service` / `ppstudio-email-worker.service`.
-2. Proveď `git pull --ff-only`.
-3. Spusť `npm ci --include=dev`.
-4. Spusť `npm run db:generate`.
-5. Spusť `npm run db:check-migrations`.
-6. Spusť `npx prisma validate`, `npm run lint`, `npm run typecheck` a `npm run build`. Před produkčním releasem ověř úspěšné povinné CI checky včetně `test`, `e2e` a kroku `Test release mechanism`; nespouštěj jejich zapisující scénáře proti produkční databázi.
-7. Zastav `ppstudio-web.service` i `ppstudio-email-worker.service` a přes `systemctl is-active` ověř, že ani jeden writer neběží.
-8. Teprve potom spusť `npx prisma migrate deploy` a z nového release povinný `npm run voucher:templates:bootstrap`. Při selhání migrace nebo bootstrapu nech oba writeři zastavené; starý runtime nespouštěj bez explicitního potvrzení kompatibility se skutečným stavem schématu.
-9. Exportuj jednotný release identifikátor, například `export NEXT_DEPLOYMENT_ID=$(git rev-parse --short=12 HEAD)` a stejnou hodnotu nastav i do `DEPLOYMENT_VERSION` a `GIT_HASH`.
-10. Zapiš stejné tři proměnné do `.release-env` uvnitř verzovaného release adresáře.
-11. Před release potvrď, že `Unreleased` obsahuje všechny významné změny, přesuň jeho obsah pod novou verzovanou sekci s datem, aktualizuj případné odkazy pro porovnání verzí a založ novou prázdnou sekci `Unreleased`. V jedné release změně sjednoť verzi v `package.json`, kořenovém `package-lock.json`, `CHANGELOG.md` a dalších skutečně používaných místech.
-12. Po úspěšném bootstrapu atomicky přepni symlink `current` na celý nový release a spusť `ppstudio-web` a `ppstudio-email-worker`.
-13. Proveď minimálně health/smoke test `GET /api/health`, homepage, admin login a testovací rezervace.
-14. Pokud běžíš v self-hosted režimu bez připraveného SMTP, nech dočasně `EMAIL_DELIVERY_MODE=log`, ať booking flow neblokuje start produkce; po ověření SMTP ho pro produkci vrať na `background`.
+Produkční release a runtime migraci prováděj výhradně přes `./deploy/release.sh`. Ruční postupy s `git pull`, npm/Prisma příkazy, přímými změnami systemd nebo restarty nejsou podporovanou náhradou. Pokud standardní script selže, ponech jeho fail-closed stav a postupuj podle diagnostiky; aplikaci ručně nespouštěj nad neověřenou kompatibilitou databáze.
 
 ### Offline recovery OWNERa
 - Z hostu s přístupem k produkčnímu `DATABASE_URL` spusť `npm run admin:recover-owner -- --email owner@example.com --name 'Jméno' --confirm < /bezpecna/cesta/heslo.txt`.

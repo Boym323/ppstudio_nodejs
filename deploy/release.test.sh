@@ -55,6 +55,25 @@ fi
   [[ "${NODE_VERSION}" == 26.15.1 ]]
 )
 
+# První běh z checkoutu se starší release.sh musí zůstat standardním
+# releasem bez nové volby; starý parser parametr před git pull odmítne.
+legacy_release_ref="${PPSTUDIO_LEGACY_RELEASE_REF:-origin/main}"
+legacy_dir="$(mktemp -d)"
+trap 'rm -rf "${legacy_dir}"' EXIT
+mkdir -p "${legacy_dir}/deploy"
+git -C "${SCRIPT_DIR}/.." show "${legacy_release_ref}:deploy/release.sh" > "${legacy_dir}/deploy/release.sh"
+git -C "${SCRIPT_DIR}/.." show "${legacy_release_ref}:deploy/build-cache.sh" > "${legacy_dir}/deploy/build-cache.sh"
+if bash "${legacy_dir}/deploy/release.sh" --node-version 26.15.1 >/dev/null 2>&1; then
+  echo "Starý release.sh neočekávaně přijal --node-version." >&2
+  exit 1
+fi
+if ! bash "${legacy_dir}/deploy/release.sh" --help >/dev/null 2>&1; then
+  echo "Starý release.sh není dostupný pro bezpečný bootstrap bez nové volby." >&2
+  exit 1
+fi
+rm -rf "${legacy_dir}"
+trap - EXIT
+
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TEMP_DIR}"' EXIT
 REPO_DIR="${TEMP_DIR}/repo"
