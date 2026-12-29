@@ -164,11 +164,15 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   }
   uname() { [[ "$1" == -s ]] && printf 'Linux\n' || printf 'x86_64\n'; }
   stat() {
-    if [[ "$#" -eq 3 && "$1" == -c && ( "$3" == "${NODE_RUNTIME_ROOT}"* || "$3" == "$(dirname "${NODE_RUNTIME_ROOT}")" ) && "$2" == %u ]]; then
-      printf '0\n'
+    if [[ "$#" -eq 3 && "$1" == -c && ( "$3" == "${NODE_RUNTIME_ROOT}"* || "$3" == "$(dirname "${NODE_RUNTIME_ROOT}")" ) && ( "$2" == %u || "$2" == '%u %a' ) ]]; then
+      [[ "$2" == '%u %a' ]] && printf '0 755\n' || printf '0\n'
     else
       command stat "$@"
     fi
+  }
+  FIND_TEST_OWNER=0
+  find() {
+    command find -P "${NODE_RUNTIME_ROOT}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
   }
   test_sudo() {
     if [[ "$1" == install ]]; then
@@ -225,14 +229,15 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     exit 1
   fi
   unset -f find
-  if [[ "$(id -u)" == 0 ]]; then
-    chown 65534 "${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
-    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
-      echo "Runtime soubor s neočekávaným vlastníkem byl přijat." >&2
-      exit 1
-    fi
-    chown 0 "${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
+  find() {
+    command find -P "${NODE_RUNTIME_ROOT}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
+  }
+  FIND_TEST_OWNER=65534
+  if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
+    echo "Runtime soubor s neočekávaným vlastníkem byl přijat." >&2
+    exit 1
   fi
+  FIND_TEST_OWNER=0
   install_node_runtime 26.15.1
   [[ "${CURL_CALLS}" -eq 3 ]]
   [[ ! -e "${NODE_RUNTIME_ROOT}/24.24.0" ]]
