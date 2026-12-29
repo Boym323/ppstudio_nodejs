@@ -431,7 +431,11 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   sudo() {
     if [[ "$(id -u)" == 0 ]]; then "$@"; else command sudo -n "$@"; fi
   }
-  sudo install -d -o root -g root -m 0755 "${TEMP_DIR}/uid-runtime" "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin"
+  trap 'sudo rm -rf -- "${TEMP_DIR:?}/uid-runtime"' EXIT
+  # Při umask 0027 musí i neprivilegovaný runner projít všemi úrovněmi.
+  sudo install -d -o root -g root -m 0755 \
+    "${TEMP_DIR}/uid-runtime" "${NODE_RUNTIME_ROOT}" \
+    "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}" "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin"
   printf 'stará instalace UID 1001\n' > "${TEMP_DIR}/uid-original-owner"
   sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-original-owner" "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/original-owner"
   [[ "$(sudo stat -c '%u:%g' "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/original-owner")" == 1001:1001 ]]
@@ -455,7 +459,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
 
   # Simulace produkčního stavu po přerušeném releasu: nevalidní UID 1001 .legacy.* zůstává zachováno.
-  sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin"
+  sudo install -d -o root -g root -m 0755 "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous" "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin"
   printf 'zachovat předchozí legacy obsah\n' > "${TEMP_DIR}/uid-legacy-marker"
   sudo install -o 1001 -g 1001 -m 0644 "${TEMP_DIR}/uid-legacy-marker" "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin/marker"
   sudo chown -R 1001:1001 "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous"
@@ -464,7 +468,6 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   [[ "${CURL_CALLS}" -eq 3 ]]
   [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/node" | cut -d' ' -f1)" == "${active_node_hash}" ]]
   [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/.${TARGET_NODE_VERSION}.legacy.previous/bin/marker" | cut -d' ' -f1)" == "${legacy_marker_hash}" ]]
-  sudo rm -rf -- "${TEMP_DIR}/uid-runtime"
 )
 
 # Instalační recovery musí fungovat i pro tar warningy s úspěšným exit kódem.

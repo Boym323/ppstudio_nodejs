@@ -14,6 +14,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Nasazení po aktualizaci skriptu znovu nevyžaduje potvrzení. Při chybějícím příkazu `mountpoint` se zastaví a při selhání obnovy Node.js vypíše cestu k archivované instalaci.
+
 - Lokální E2E runner označuje buildy číslem instance a zobrazuje bezpečné diagnostické zprávy pro chyby Playwrightu, souběh běhů a překročení limitu instancí. URL a citlivé detaily chyb zůstávají skryté.
 - PDF subsety Noto Sans Bold nyní mají konzistentní interní názvy a příznaky Bold; převodník opravuje nesprávná Regular metadata dodaná ve Fontsource 6.0.1 a renderer odmítá nesoulad řezu.
 - Release ověřuje držení zděděného zámku přímo na deskriptoru a každou instalaci připravuje v novém dočasném adresáři. Při první instalaci vytvoří kořen runtime před kontrolou souborového systému. Release načítá cílový Node.js až po `git pull` a re-exec aktualizované logiky; případná instalace runtime probíhá až po potvrzení pod deployment zámkem. Kontrola `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` i `runtime:check` běží až pod vybraným runtimem; runtime check odmítne proces Node.js s jinou přesnou verzí než `.nvmrc`.

@@ -506,10 +506,13 @@ install_node_runtime() {
       return 1
     fi
     if ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
-      sudo mv -T -- "${legacy_backup}" "${target_dir}" || true
+      if sudo mv -T -- "${legacy_backup}" "${target_dir}"; then
+        echo "Ověřený runtime nelze aktivovat; původní runtime byl obnoven." >&2
+      else
+        echo "Aktivace i obnova Node.js selhaly. Původní runtime zůstal v ${legacy_backup}, obnovte jej do ${target_dir}." >&2
+      fi
       sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
       rm -rf -- "${download_dir}"
-      echo "Ověřený runtime nelze aktivovat; původní runtime zůstal zachován." >&2
       return 1
     fi
   elif ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
@@ -1247,6 +1250,7 @@ run_release() {
 
   require_cmd git
   require_cmd flock
+  require_cmd mountpoint
   require_cmd tar
   require_cmd mktemp
   require_cmd tee
@@ -1305,7 +1309,7 @@ run_release() {
     new_release_script_hash="$(git hash-object -- deploy/release.sh)" || exit 1
     if [[ "${new_release_script_hash}" != "${old_release_script_hash}" ]]; then
       log "release.sh se během git pull aktualizoval; pokračuji novou verzí deployment logiky bez dalšího pullu."
-      PPSTUDIO_RELEASE_LOCK_HELD=1 exec bash "${REPO_DIR}/deploy/release.sh" --skip-pull "${ORIGINAL_ARGS[@]}"
+      PPSTUDIO_RELEASE_LOCK_HELD=1 exec bash "${REPO_DIR}/deploy/release.sh" --skip-pull --yes "${ORIGINAL_ARGS[@]}"
     fi
   else
     log "Přeskakuji git pull (--skip-pull)."

@@ -27,7 +27,7 @@ const setupNodeWorkflows = workflowFiles
   .map((file) => ({ file, text: readFileSync(join(workflowDir, file), "utf8") }))
   .filter(({ text }) => text.includes("actions/setup-node@"));
 for (const { file, text } of setupNodeWorkflows) {
-  const setupNodeCount = text.match(/^\s+uses:\s*actions\/setup-node@/gm)?.length ?? 0;
+  const setupNodeCount = text.match(/^[ \t]+(?:-[ \t]+)?uses:[ \t]*actions\/setup-node@/gm)?.length ?? 0;
   const versionFileCount = text.match(/^\s+node-version-file:\s*\.nvmrc\s*$/gm)?.length ?? 0;
   if (setupNodeCount !== versionFileCount) {
     throw new Error(`${file} musí každé actions/setup-node předat node-version-file: .nvmrc.`);
