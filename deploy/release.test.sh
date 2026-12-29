@@ -1128,6 +1128,7 @@ typecheck_line="$(grep -n 'npm run typecheck' "${SCRIPT_DIR}/release.sh" | tail 
 test_line="$(grep -n 'npm run test:release' "${SCRIPT_DIR}/release.sh" | tail -1 | cut -d: -f1)"
 build_line="$(grep -n 'npm run build' "${SCRIPT_DIR}/release.sh" | tail -1 | cut -d: -f1)"
 runtime_select_line="$(grep -n 'run_timed_step "výběr a ověření Node.js runtime" select_node_runtime' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+key_validation_line="$(grep -n '^  validate_server_actions_encryption_key$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 pull_line="$(grep -n 'run_timed_step "git pull" git pull --ff-only' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 load_runtime_line="$(grep -n 'load_target_node_version || exit 1' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 confirm_line="$(grep -n '^  confirm_or_exit$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
@@ -1148,6 +1149,7 @@ npm_require_line="$(grep -n '^  require_cmd npm$' "${SCRIPT_DIR}/release.sh" | c
 npx_require_line="$(grep -n '^  require_cmd npx$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 [[ "${pull_line}" -lt "${load_runtime_line}" && "${load_runtime_line}" -lt "${runtime_select_line}" ]]
 [[ "${confirm_line}" -lt "${pull_line}" && "${runtime_select_line}" -lt "${node_require_line}" && "${node_require_line}" -lt "${npm_require_line}" && "${npm_require_line}" -lt "${npx_require_line}" ]]
+[[ "${npx_require_line}" -lt "${key_validation_line}" ]]
 grep -Fq 'run_timed_step "zápis verze Node.js release" write_runtime_version_file' "${SCRIPT_DIR}/release.sh"
 grep -Fq 'Environment=PATH=${runtime_bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin' "${SCRIPT_DIR}/release.sh"
 grep -Fq 'ExecStart=/usr/bin/env npm run start' "${SCRIPT_DIR}/systemd/ppstudio-web.service"
@@ -1190,6 +1192,63 @@ for early_exit in lock-busy declined; do
   }
   [[ ! -e "${early_dir}/runtime-installed" ]]
 done
+
+# The real server-action key validator must run under the selected runtime.
+# This fixture's system PATH intentionally has no node/npm/npx; only the
+# already-installed target runtime is available after select_node_runtime.
+key_runtime_dir="${TEMP_DIR}/key-validation-runtime"
+mkdir -p "${key_runtime_dir}/repo/releases" "${key_runtime_dir}/system-bin"
+ln -s "$(command -v mkdir)" "${key_runtime_dir}/system-bin/mkdir"
+ln -s "$(command -v readlink)" "${key_runtime_dir}/system-bin/readlink"
+ln -s "$(command -v dirname)" "${key_runtime_dir}/system-bin/dirname"
+ln -s "$(command -v touch)" "${key_runtime_dir}/system-bin/touch"
+touch "${key_runtime_dir}/repo/package.json"
+cp "${SCRIPT_DIR}/../.nvmrc" "${key_runtime_dir}/repo/.nvmrc"
+SELECTED_RUNTIME_BIN="$(dirname "$(command -v node)")"
+(
+  source "${SCRIPT_DIR}/release.sh"
+  REPO_DIR="${key_runtime_dir}/repo"
+  RELEASES_DIR="${REPO_DIR}/releases"
+  NODE_RUNTIME_ROOT="$(dirname "${SELECTED_RUNTIME_BIN}")"
+  PATH="${key_runtime_dir}/system-bin"
+  export PATH
+  BRANCH=main
+  SKIP_PULL=1
+  NEXT_SERVER_ACTIONS_ENCRYPTION_KEY='MDEyMzQ1Njc4OWFiY2RlZg=='
+  export NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
+  [[ -z "$(command -v node || true)" && -z "$(command -v npm || true)" && -z "$(command -v npx || true)" ]]
+  require_cmd() {
+    case "$1" in node|npm|npx) command -v "$1" >/dev/null ;; *) : ;; esac
+  }
+  inherited_release_lock_is_held() { return 1; }
+  acquire_release_lock() { :; }
+  load_runtime_env() { :; }
+  prepare_runtime_storage() { :; }
+  ensure_clean_worktree() { :; }
+  ensure_unit_installed() { :; }
+  ensure_no_pm2_conflicts() { :; }
+  validate_runtime_path() { :; }
+  confirm_or_exit() { :; }
+  git() { [[ "$1" == rev-parse ]] && printf 'main\n'; }
+  node_runtime_bin() { printf '%s' "${SELECTED_RUNTIME_BIN}"; }
+  install_node_runtime() { [[ "$1" == "${TARGET_NODE_VERSION}" ]]; }
+  sudo() { return 0; }
+  run_timed_step() {
+    local name="$1"
+    shift
+    if [[ "${name}" == "kontrola lokálních migrací" ]]; then
+      touch "${key_runtime_dir}/key-validated"
+      exit 0
+    fi
+    "$@"
+  }
+  run_release
+) >"${key_runtime_dir}/output" 2>&1 || {
+  cat "${key_runtime_dir}/output" >&2
+  echo "Validace server-action klíče neproběhla pod zvoleným runtime bez systémového Node.js." >&2
+  exit 1
+}
+[[ -f "${key_runtime_dir}/key-validated" ]]
 
 # Bootstrap je fail-closed krok: jeho neúspěch nesmí pokračovat do aktivace.
 ACTIVATE_CALLED=0

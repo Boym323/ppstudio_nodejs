@@ -1268,7 +1268,6 @@ run_release() {
 
   load_runtime_env
   prepare_runtime_storage --validate-only
-  validate_server_actions_encryption_key
 
   local current_branch
   current_branch="$(git rev-parse --abbrev-ref HEAD)"
@@ -1313,6 +1312,7 @@ run_release() {
   require_cmd node
   require_cmd npm
   require_cmd npx
+  validate_server_actions_encryption_key
 
   run_timed_step "kontrola lokálních migrací" check_local_migration_directories
 
