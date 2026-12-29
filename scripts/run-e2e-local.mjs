@@ -359,7 +359,7 @@ async function main() {
     const keyFile = path.join(buildDir, ".ppstudio-e2e-build-key");
     if (cleanBuild) await fs.rm(buildDir, { recursive: true, force: true });
     if ((await readCounterFile(keyFile)).trim() === buildKey) {
-      console.info(`Build ${env.PLAYWRIGHT_BASE_URL}: použit z cache.`);
+      console.info(`Build instance ${env.PPSTUDIO_E2E_INSTANCE}: použit z cache.`);
       continue;
     }
     await fs.rm(keyFile, { force: true });
@@ -368,7 +368,7 @@ async function main() {
     const seconds = (Date.now() - started) / 1000;
     stages.buildSeconds += seconds;
     await fs.writeFile(keyFile, `${buildKey}\n`, { mode: 0o600 });
-    console.info(`Build ${env.PLAYWRIGHT_BASE_URL}: ${seconds.toFixed(1)} s (nový)`);
+    console.info(`Build instance ${env.PPSTUDIO_E2E_INSTANCE}: ${seconds.toFixed(1)} s (nový)`);
   }
 
   const instanceStarts = [];
@@ -425,7 +425,7 @@ async function main() {
   }
   if (incompleteReports.length) console.warn(`Neúplné statistiky E2E: ${incompleteReports.join(", ")}.`);
   const resourceMetrics = await resourceMonitor();
-  await fs.writeFile(path.join(rootOutput, "run-summary.json"), `${JSON.stringify({ runId, requestedInstances, incompleteReports, totals, stages, resourceMetrics, failures: failures.map((result) => result.reason.message) }, null, 2)}\n`, { mode: 0o600 });
+  await fs.writeFile(path.join(rootOutput, "run-summary.json"), `${JSON.stringify({ runId, requestedInstances, incompleteReports, totals, stages, resourceMetrics, failedInstances: failures.length }, null, 2)}\n`, { mode: 0o600 });
   console.info(`Testy: ${totals.passed} PASS, ${totals.failed} FAIL, ${totals.skipped} SKIP, ${totals.flaky} flaky. CPU peak ${resourceMetrics.peakCpuPercentOfAvailable}%, RAM peak ${resourceMetrics.peakMemoryMiB} MiB, swap ${resourceMetrics.peakSwapMiB} MiB, I/O ${resourceMetrics.cgroupIoReadWriteMiB} MiB.`);
   console.info(`Detaily: ${rootOutput}.`);
   if (failures.length) throw new Error(failures.map((result) => result.reason.message).join("\n"));
@@ -443,4 +443,4 @@ async function runExclusive() {
   try { await main(); } finally { lock.close(); }
 }
 
-runExclusive().catch((error) => { console.error(error.message); process.exitCode = 1; });
+runExclusive().catch(() => { console.error("Lokální E2E běh selhal; podrobnosti mohou obsahovat citlivé údaje a nebyly vypsány."); process.exitCode = 1; });

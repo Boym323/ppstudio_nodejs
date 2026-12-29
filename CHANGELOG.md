@@ -13,6 +13,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
+- Lokální E2E runner nevypisuje URL ani chybové zprávy, které mohou obsahovat citlivé údaje.
 - PDF subsety Noto Sans Bold nyní mají konzistentní interní názvy a příznaky Bold; převodník opravuje nesprávná Regular metadata dodaná ve Fontsource 6.0.1 a renderer odmítá nesoulad řezu.
 - Release načítá cílový Node.js až po `git pull` a re-exec aktualizované logiky; případná instalace runtime probíhá až po potvrzení pod deployment zámkem. Kontrola `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` i `runtime:check` běží až pod vybraným runtimem; runtime check odmítne proces Node.js s jinou přesnou verzí než `.nvmrc`.
 - Node.js runtime se při výměně archivuje mimo aktivní strom; validace kontroluje celý aktivní runtime a opakovaný release ponechá platnou instalaci beze změny.
