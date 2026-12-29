@@ -24,7 +24,7 @@
     "test": "npm run test:unit && npm run test:db:integration",
     "test:unit": "node scripts/run-unit-tests.mjs",
     "test:release": "node scripts/run-unit-tests.mjs",
-    "test:release-script": "bash deploy/release.test.sh",
+    "test:release-script": "node --test scripts/e2e-safety.test.mjs && bash deploy/release.test.sh",
     "test:coverage": "node scripts/run-unit-tests.mjs --coverage",
     "pretest:e2e": "PLAYWRIGHT_PORT=${PLAYWRIGHT_PORT:-3100}; export PLAYWRIGHT_PORT; PPSTUDIO_NEXT_DIST_DIR=.next-e2e NEXT_TELEMETRY_DISABLED=1 PUSHOVER_ENABLED=false NEXT_PUBLIC_APP_URL=${PLAYWRIGHT_BASE_URL:-http://127.0.0.1:$PLAYWRIGHT_PORT} NEXT_PUBLIC_SITE_URL=${PLAYWRIGHT_BASE_URL:-http://127.0.0.1:$PLAYWRIGHT_PORT} NEXT_PUBLIC_MATOMO_ENABLED=true NEXT_PUBLIC_MATOMO_URL=https://matomo.example.test/ NEXT_PUBLIC_MATOMO_SITE_ID=1 NEXT_PUBLIC_META_PIXEL_ENABLED=true NEXT_PUBLIC_META_PIXEL_ID=123456789 NEXT_PUBLIC_PPSTUDIO_E2E_ANALYTICS_STUB=true npm run build",
     "test:e2e": "PPSTUDIO_NEXT_DIST_DIR=.next-e2e playwright test",

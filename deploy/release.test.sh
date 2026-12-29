@@ -95,10 +95,11 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
 (
   NODE_RUNTIME_ROOT="${TEMP_DIR}/nodejs"
   RELEASES_DIR="${TEMP_DIR}/node-runtime-releases"
-  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin"
+  mkdir -p "${RELEASES_DIR}" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin"
   printf '#!/bin/sh\ncase "$1" in --version) printf "v26.15.1\\n" ;; -p) printf "26\\n" ;; *) exit 1 ;; esac\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node"
-  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/npm"
-  chmod 0755 "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/npm"
+  printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+  ln -s ../lib/node_modules/npm/bin/npm-cli.js "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/npm"
+  chmod 0755 "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/bin/node" "${TEMP_DIR}/fixture/node-v26.15.1-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
   tar -cJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" -C "${TEMP_DIR}/fixture" node-v26.15.1-linux-x64
   archive_hash="$(sha256sum "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" | cut -d' ' -f1)"
   printf '%s  node-v26.15.1-linux-x64.tar.xz\n' "${archive_hash}" > "${TEMP_DIR}/checksums"
@@ -175,6 +176,18 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   install_node_runtime 26.15.1
   node_runtime_is_available 26.15.1
   [[ "${CURL_CALLS}" -eq 3 ]]
+  chmod 0775 "${NODE_RUNTIME_ROOT}/26.15.1"
+  if node_runtime_is_available 26.15.1 >/dev/null 2>&1; then
+    echo "Zapisovatelný Node.js runtime byl přijat." >&2
+    exit 1
+  fi
+  chmod 0755 "${NODE_RUNTIME_ROOT}/26.15.1"
+  chmod 0775 "${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
+  if node_runtime_is_available 26.15.1 >/dev/null 2>&1; then
+    echo "Zapisovatelný Node.js binární soubor byl přijat." >&2
+    exit 1
+  fi
+  chmod 0755 "${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
   install_node_runtime 26.15.1
   [[ "${CURL_CALLS}" -eq 3 ]]
   [[ ! -e "${NODE_RUNTIME_ROOT}/24.24.0" ]]
@@ -196,6 +209,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   [[ -z "${NODE_VERSION}" && "${PATH}" == "${legacy_path}" ]]
 
   rm -rf "${NODE_RUNTIME_ROOT}/26.15.1"
+  rm -rf "${RELEASES_DIR}"
   DOWNLOAD_FAIL=1
   CURL_CALLS=0
   if install_node_runtime 26.15.1 >/dev/null 2>&1; then
@@ -203,6 +217,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     exit 1
   fi
   [[ ! -e "${NODE_RUNTIME_ROOT}/26.15.1" && "${CURL_CALLS}" -eq 1 ]]
+  [[ -d "${RELEASES_DIR}" ]]
   DOWNLOAD_FAIL=0
 
   GPG_FAIL=1

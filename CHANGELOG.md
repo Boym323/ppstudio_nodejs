@@ -6,8 +6,14 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Zabezpečení
+
+- E2E runner před migracemi ověřuje skutečný PostgreSQL host, port a název databáze a odmítá nejednoznačná či neizolovaná připojení.
+
 ### Změněno
 
+- Node.js runtime release skript odmítá strom s nesprávným vlastníkem nebo zápisovými právy skupiny/ostatních; první instalace vytvoří adresář releases před stažením.
+- Lokální E2E runner počítá bezpečný počet instancí z fyzické paměti i limitů cgroup v1/v2.
 - Owner-only diagnostika `/api/health/diagnostics` uvádí skutečnou verzi Node.js webového procesu a verzi e-mailového workeru z jeho heartbeat. Veřejný readiness endpoint zůstává beze změny; heartbeat verze se ukládá do nového nullable sloupce.
 
 ## [3.54.0] - 2026-12-29
