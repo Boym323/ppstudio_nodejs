@@ -36,6 +36,7 @@ export type EmailHealthData = {
   futureRetry: number;
   failed: number;
   workerHeartbeatAt: Date | null;
+  workerNodeVersion: string | null;
   lastSentAt: Date | null;
   latestError: {
     errorMessage: string | null;
@@ -135,7 +136,7 @@ async function getEmailHealthData(now: Date): Promise<EmailHealthData> {
     }),
     prisma.emailWorkerHeartbeat.findUnique({
       where: { id: "email-delivery" },
-      select: { heartbeatAt: true },
+      select: { heartbeatAt: true, nodeVersion: true },
     }),
   ]);
 
@@ -147,6 +148,7 @@ async function getEmailHealthData(now: Date): Promise<EmailHealthData> {
     futureRetry,
     failed,
     workerHeartbeatAt: workerHeartbeat?.heartbeatAt ?? null,
+    workerNodeVersion: workerHeartbeat?.nodeVersion ?? null,
     lastSentAt: lastSentLog?.sentAt ?? null,
     latestError,
   };
@@ -221,6 +223,7 @@ export function createHealthDiagnosticsRouteApi(
             checkedAt: now.toISOString(),
             durationMs: Date.now() - startedAtMs,
             release,
+            runtime: { nodeVersion: process.version },
             db: {
               status: dbStatus,
             },
@@ -275,6 +278,7 @@ export function createHealthDiagnosticsRouteApi(
             checkedAt: now.toISOString(),
             durationMs: Date.now() - startedAtMs,
             release,
+            runtime: { nodeVersion: process.version },
             db: {
               status: "ok",
             },
@@ -326,6 +330,7 @@ export function createHealthDiagnosticsRouteApi(
         lastSentAt,
         latestError,
         workerHeartbeatAt,
+        workerNodeVersion,
       } = emailHealthData;
 
       const workerStuck = processingStale > 0;
@@ -377,11 +382,13 @@ export function createHealthDiagnosticsRouteApi(
           checkedAt: now.toISOString(),
           durationMs: Date.now() - startedAtMs,
           release,
+          runtime: { nodeVersion: process.version },
           db: {
             status: dbStatus,
           },
           emailWorker: {
             status: workerStatus,
+            nodeVersion: workerNodeVersion,
             staleClaimTimeoutMs: EMAIL_WORKER_LOCK_TIMEOUT_MS,
             heartbeatStaleAfterMs: EMAIL_WORKER_HEARTBEAT_STALE_MS,
             heartbeatAt: workerHeartbeatAt?.toISOString() ?? null,

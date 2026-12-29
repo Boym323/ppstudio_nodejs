@@ -1095,6 +1095,7 @@ model EmailProviderWebhookEvent {
 model EmailWorkerHeartbeat {
   id          String   @id
   heartbeatAt DateTime @default(now())
+  nodeVersion String?
   updatedAt   DateTime @updatedAt
 }
 

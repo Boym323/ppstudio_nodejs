@@ -151,8 +151,8 @@ export async function runUnmatchedResendWebhookRecoveryOnce(
 export async function recordEmailWorkerHeartbeat(now = new Date()) {
   await prisma.emailWorkerHeartbeat.upsert({
     where: { id: EMAIL_WORKER_HEARTBEAT_ID },
-    create: { id: EMAIL_WORKER_HEARTBEAT_ID, heartbeatAt: now },
-    update: { heartbeatAt: now },
+    create: { id: EMAIL_WORKER_HEARTBEAT_ID, heartbeatAt: now, nodeVersion: process.version },
+    update: { heartbeatAt: now, nodeVersion: process.version },
   });
 }
 

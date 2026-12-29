@@ -8,25 +8,25 @@ process.env.ADMIN_OWNER_EMAIL ??= "owner@example.com";
 
 test("aktivace pozvánky se odmítne a audituje, pokud chybí důvěryhodná IP", async () => {
   const auditOutcomes: string[] = [];
-  mock.module("next/headers", { namedExports: { headers: async () => new Headers() } });
+  mock.module("next/headers", { exports: { headers: async () => new Headers() } });
   mock.module("@/features/admin/lib/admin-invite-token", {
-    namedExports: { hashAdminInviteToken: () => { throw new Error("token must not be checked"); } },
+    exports: { hashAdminInviteToken: () => { throw new Error("token must not be checked"); } },
   });
   mock.module("@/features/admin/lib/admin-invite-token-db", {
-    namedExports: {
+    exports: {
       consumeAdminInviteToken: async () => { throw new Error("invite must not be consumed"); },
       findAdminInviteTokenWithUserByHash: async () => { throw new Error("invite must not be queried"); },
     },
   });
   mock.module("@/features/admin/lib/admin-invite-activation-rate-limit", {
-    namedExports: {
+    exports: {
       getAdminInviteActivationAttemptMetadata: () => ({ ipAddress: undefined, userAgent: "synthetic-agent" }),
       consumeAdminInviteActivationRateLimit: async () => ({ allowed: false, attempts: 0, failure: "fingerprint-unavailable" }),
       writeAdminInviteActivationAttemptLog: async ({ auditOutcome }: { auditOutcome: string }) => { auditOutcomes.push(auditOutcome); },
     },
   });
   mock.module("@/lib/auth/password", {
-    namedExports: { hashPassword: async () => { throw new Error("password must not be hashed"); } },
+    exports: { hashPassword: async () => { throw new Error("password must not be hashed"); } },
   });
   const { activateAdminInviteAction } = await import("./activate-admin-invite-action");
   const form = new FormData();
