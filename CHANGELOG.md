@@ -8,7 +8,7 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Změněno
 
-- Projekt připravuje runtime Node.js 26 LTS; Node.js 24 zůstává podporovaný pro bezpečný rollback. CI ověřuje obě verze.
+- Node.js 26.15.1 je aktivní runtime DEV; produkční runtime zůstává beze změny do řízeného release. Node.js 24.24.0 je zachovaná a ověřená rollback verze. CI zatím ověřuje obě verze.
 
 - Aktualizovány kompatibilní patch a minor verze React/Radix, e-mailových a serverových knihoven, Tailwind a Next.js ESLint konfigurace; typy Node.js odpovídají cílovému Node.js 26. Bezpečnostní audit zůstává bez nálezů.
 - Playwright je sjednocený na 1.66.1 v npm balíčcích, předinstalovaných CI prohlížečích i Docker image.
