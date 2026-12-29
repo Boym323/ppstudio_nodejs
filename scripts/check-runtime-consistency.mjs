@@ -8,6 +8,9 @@ if (lines.at(-1) === "") lines.pop();
 if (lines.length !== 1 || !/^26\.\d+\.\d+$/.test(lines[0])) {
   throw new Error(".nvmrc musí obsahovat právě jednu přesnou verzi Node.js 26 ve tvaru 26.x.y.");
 }
+if (process.versions.node !== lines[0]) {
+  throw new Error(`Aktuální proces Node.js ${process.versions.node} neodpovídá přesné verzi ${lines[0]} z .nvmrc.`);
+}
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 if (packageJson.engines?.node !== "^26.0.0") {

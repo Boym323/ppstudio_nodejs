@@ -73,7 +73,7 @@ Dělá:
 10. nejdřív přes `/api/health/live` tiše vyčká na otevření webového endpointu, potom ověří DB readiness `/api/health` a homepage smoke test
 11. při selhání migrace nebo bootstrapu nový release neaktivuje; při selhání startu nebo kontrol vrátí symlink, ale služby ponechá fail-closed zastavené, dokud není ručně potvrzena kompatibilita schématu
 
-Produkční migraci runtime provádí stejný script volbou `./deploy/release.sh --node-version 26.15.1`. Pokud produkční checkout obsahuje starší `release.sh`, nejprve spusť `./deploy/release.sh` bez parametrů; tento běžný release aktualizuje checkout pod stávajícím Node.js 24. Po jeho úspěšném dokončení spusť migrační příkaz. Starý script nový parametr odmítne ještě před `git pull`. Script ověří oficiální podpis checksumů i SHA-256, runtime bezpečně nainstaluje vedle Node.js 24 a použije jej pro celý release i obě systemd služby. Další releasy převezmou runtime aktivního release. Při chybě obnoví původní unit/drop-in konfiguraci a release symlink; služby zůstanou zastavené do ověření kompatibility databáze.
+Release runtime řídí přesnou verzí v `.nvmrc` a není potřeba předávat parametr s verzí. Po získání deployment zámku a potvrzení stáhne aktuální checkout; pokud se změnil `release.sh`, nejprve znovu spustí jeho aktualizovanou verzi. Potom načte `.nvmrc`, ověří nebo bezpečně nainstaluje požadovaný Node.js a použije jej pro celý release i obě systemd služby. Distribuci ověřuje podpisem checksumů přes připnutý autorizovaný fingerprint a SHA-256. Při chybě aktivace obnoví předchozí aplikační release a systemd runtime konfiguraci; služby zůstanou zastavené do ověření kompatibility databáze.
 
 ### Media Library v2 – staged upgrade
 

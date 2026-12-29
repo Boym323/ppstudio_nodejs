@@ -7,6 +7,10 @@ source "${SCRIPT_DIR}/release.sh"
 TARGET_NODE_VERSION="$(<"${SCRIPT_DIR}/../.nvmrc")"
 load_target_node_version
 [[ "${NODE_VERSION}" == "${TARGET_NODE_VERSION}" ]]
+if node --input-type=module -e 'Object.defineProperty(process.versions, "node", { value: "26.15.0" }); await import("./scripts/check-runtime-consistency.mjs");' >/dev/null 2>&1; then
+  echo "runtime:check přijal proces s jinou přesnou verzí než .nvmrc." >&2
+  exit 1
+fi
 
 (
   REPO_DIR="$(mktemp -d)"
@@ -1124,6 +1128,9 @@ typecheck_line="$(grep -n 'npm run typecheck' "${SCRIPT_DIR}/release.sh" | tail 
 test_line="$(grep -n 'npm run test:release' "${SCRIPT_DIR}/release.sh" | tail -1 | cut -d: -f1)"
 build_line="$(grep -n 'npm run build' "${SCRIPT_DIR}/release.sh" | tail -1 | cut -d: -f1)"
 runtime_select_line="$(grep -n 'run_timed_step "výběr a ověření Node.js runtime" select_node_runtime' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+pull_line="$(grep -n 'run_timed_step "git pull" git pull --ff-only' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+load_runtime_line="$(grep -n 'load_target_node_version || exit 1' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+confirm_line="$(grep -n '^  confirm_or_exit$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 stop_line="$(grep -n 'run_timed_step "zastavení a ověření writerů" stop_release_writers' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 migrate_line="$(grep -n 'npx prisma migrate deploy (writeři jsou ověřeně zastavení)' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
 bootstrap_line="$(grep -n 'run_timed_step "voucher template bootstrap" run_voucher_template_bootstrap' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
@@ -1137,7 +1144,10 @@ permissions_line="$(grep -n 'run_timed_step "runtime oprávnění release"' "${S
 [[ "${build_line}" -lt "${permissions_line}" && "${permissions_line}" -lt "${stop_line}" ]]
 [[ "${runtime_select_line}" -lt "${build_line}" && "${runtime_config_line}" -gt "${stop_line}" ]]
 node_require_line="$(grep -n '^  require_cmd node$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
-[[ "${runtime_select_line}" -lt "${node_require_line}" ]]
+npm_require_line="$(grep -n '^  require_cmd npm$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+npx_require_line="$(grep -n '^  require_cmd npx$' "${SCRIPT_DIR}/release.sh" | cut -d: -f1)"
+[[ "${pull_line}" -lt "${load_runtime_line}" && "${load_runtime_line}" -lt "${runtime_select_line}" ]]
+[[ "${confirm_line}" -lt "${pull_line}" && "${runtime_select_line}" -lt "${node_require_line}" && "${node_require_line}" -lt "${npm_require_line}" && "${npm_require_line}" -lt "${npx_require_line}" ]]
 grep -Fq 'run_timed_step "zápis verze Node.js release" write_runtime_version_file' "${SCRIPT_DIR}/release.sh"
 grep -Fq 'Environment=PATH=${runtime_bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin' "${SCRIPT_DIR}/release.sh"
 grep -Fq 'ExecStart=/usr/bin/env npm run start' "${SCRIPT_DIR}/systemd/ppstudio-web.service"
@@ -1146,6 +1156,40 @@ grep -Fq 'ExecStart=/usr/bin/env npm run email:worker' "${SCRIPT_DIR}/systemd/pp
   grep -Fq 'npm --ignore-scripts run build' "${SCRIPT_DIR}/build-cache.sh"
 [[ "${stop_line}" -lt "${sync_line}" && "${sync_line}" -lt "${storage_line}" && "${storage_line}" -lt "${migrate_line}" ]]
 [[ "${typecheck_line}" -lt "${test_line}" && "${test_line}" -lt "${build_line}" && "${build_line}" -lt "${stop_line}" && "${stop_line}" -lt "${migrate_line}" && "${migrate_line}" -lt "${bootstrap_line}" && "${bootstrap_line}" -lt "${activate_line}" && "${activate_swap_line}" -lt "${activate_start_line}" ]]
+
+# Runtime installation must remain unreachable if the lock is busy or the
+# operator declines, even when the checkout's system PATH contains a Node.
+for early_exit in lock-busy declined; do
+  early_dir="${TEMP_DIR}/${early_exit}"
+  mkdir -p "${early_dir}/repo/releases"
+  touch "${early_dir}/repo/package.json"
+  cp "${SCRIPT_DIR}/../.nvmrc" "${early_dir}/repo/.nvmrc"
+  (
+    source "${SCRIPT_DIR}/release.sh"
+    REPO_DIR="${early_dir}/repo"
+    RELEASES_DIR="${REPO_DIR}/releases"
+    SKIP_PULL=1
+    SKIP_CONFIRM=0
+    require_cmd() { :; }
+    inherited_release_lock_is_held() { return 1; }
+    acquire_release_lock() { [[ "${early_exit}" != lock-busy ]]; }
+    load_runtime_env() { :; }
+    prepare_runtime_storage() { :; }
+    validate_server_actions_encryption_key() { :; }
+    ensure_clean_worktree() { :; }
+    ensure_unit_installed() { :; }
+    ensure_no_pm2_conflicts() { :; }
+    validate_runtime_path() { :; }
+    git() { [[ "$1" == rev-parse ]] && printf 'main\n' || printf 'same-script-hash\n'; }
+    confirm_or_exit() { [[ "${early_exit}" != declined ]] || exit 1; }
+    install_node_runtime() { touch "${early_dir}/runtime-installed"; }
+    run_release
+  ) >"${early_dir}/output" 2>&1 && {
+    echo "Release neočekávaně pokračoval ve scénáři ${early_exit}." >&2
+    exit 1
+  }
+  [[ ! -e "${early_dir}/runtime-installed" ]]
+done
 
 # Bootstrap je fail-closed krok: jeho neúspěch nesmí pokračovat do aktivace.
 ACTIVATE_CALLED=0
@@ -1203,11 +1247,14 @@ done
   mkdir -p "${SYSTEMD_DIR}"
   printf 'původní web\n' > "${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service"
   ln -s /missing/vendor-worker.service "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service"
+  NODE_RUNTIME_ROOT="${TEMP_DIR}/rollback-nodejs"
+  mkdir -p "${NODE_RUNTIME_ROOT}/24.24.0/bin" "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin"
+  printf 'previous runtime\n' > "${NODE_RUNTIME_ROOT}/24.24.0/bin/runtime-sentinel"
+  printf 'candidate runtime\n' > "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/runtime-sentinel"
   mkdir -p "${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service.d"
-  printf '[Service]\nEnvironment=PATH=/opt/ppstudio/nodejs/24.24.0/bin:/usr/bin\n' > "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
+  printf '[Service]\nEnvironment=PATH=%s/24.24.0/bin:/usr/bin\n' "${NODE_RUNTIME_ROOT}" > "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
   backup_systemd_units
   NODE_VERSION=${TARGET_NODE_VERSION}
-  NODE_RUNTIME_ROOT=/opt/ppstudio/nodejs
   START_FAIL="${WEB_UNIT_NAME}"
   WEB_ACTIVE=0
   WORKER_ACTIVE=0
@@ -1222,8 +1269,8 @@ done
   }
   sudo() { "$@"; }
   configure_systemd_node_runtime
-  grep -Fq "PATH=/opt/ppstudio/nodejs/${TARGET_NODE_VERSION}/bin:" "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
-  grep -Fq "PATH=/opt/ppstudio/nodejs/${TARGET_NODE_VERSION}/bin:" "$(node_runtime_dropin_path "${WORKER_UNIT_NAME}")"
+  grep -Fq "PATH=${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin:" "$(node_runtime_dropin_path "${WEB_UNIT_NAME}")"
+  grep -Fq "PATH=${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin:" "$(node_runtime_dropin_path "${WORKER_UNIT_NAME}")"
   [[ "$({ grep -E '^(NoNewPrivileges|PrivateTmp|ProtectHome|ProtectSystem|ProtectControlGroups|ProtectKernelModules|ProtectKernelTunables|RestrictSUIDSGID)=' "${SCRIPT_DIR}/systemd/ppstudio-web.service"; } | wc -l)" -eq 8 ]]
   if activate_release "${RELEASES_DIR}/new"; then
     echo "Selhání aktivace runtime nevyvolalo rollback." >&2
@@ -1238,7 +1285,9 @@ done
   restore_systemd_units
   [[ "$(<"${SYSTEMD_DIR}/${WEB_UNIT_NAME}.service")" == 'původní web' ]]
   [[ "$(readlink "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service")" == /missing/vendor-worker.service ]]
-  [[ "$(<"$(node_runtime_dropin_path "${WEB_UNIT_NAME}")")" == $'[Service]\nEnvironment=PATH=/opt/ppstudio/nodejs/24.24.0/bin:/usr/bin' ]]
+  [[ "$(<"$(node_runtime_dropin_path "${WEB_UNIT_NAME}")")" == $'[Service]\nEnvironment=PATH='"${NODE_RUNTIME_ROOT}"$'/24.24.0/bin:/usr/bin' ]]
+  [[ -f "${NODE_RUNTIME_ROOT}/24.24.0/bin/runtime-sentinel" && "$(<"${NODE_RUNTIME_ROOT}/24.24.0/bin/runtime-sentinel")" == 'previous runtime' ]]
+  [[ -f "${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/runtime-sentinel" && "$(<"${NODE_RUNTIME_ROOT}/${TARGET_NODE_VERSION}/bin/runtime-sentinel")" == 'candidate runtime' ]]
   [[ ! -e "$(node_runtime_dropin_path "${WORKER_UNIT_NAME}")" ]]
   rm -rf "${SYSTEMD_BACKUP_DIR}"
   rm "${SYSTEMD_DIR}/${WORKER_UNIT_NAME}.service"
@@ -1388,5 +1437,101 @@ for scenario in install-failure build-failure permissions-failure migration-fail
       ;;
   esac
 done
+
+# Pull may update only .nvmrc. Runtime selection, build input, service runtime
+# configuration and release metadata must all follow that post-pull version,
+# regardless of a Node 24 binary earlier in the caller's PATH.
+updated_runtime_dir="${TEMP_DIR}/updated-runtime"
+mkdir -p "${updated_runtime_dir}/repo/releases" "${updated_runtime_dir}/system-node24" "${updated_runtime_dir}/selected-runtime"
+touch "${updated_runtime_dir}/repo/package.json"
+printf '26.15.1\n' > "${updated_runtime_dir}/repo/.nvmrc"
+printf '#!/bin/sh\nprintf "v24.99.0\\n"\n' > "${updated_runtime_dir}/system-node24/node"
+chmod 0755 "${updated_runtime_dir}/system-node24/node"
+(
+  source "${SCRIPT_DIR}/release.sh"
+  REPO_DIR="${updated_runtime_dir}/repo"
+  RELEASES_DIR="${REPO_DIR}/releases"
+  NODE_RUNTIME_ROOT="${updated_runtime_dir}/nodejs"
+  SYSTEMD_DIR="${updated_runtime_dir}/systemd"
+  PATH="${updated_runtime_dir}/system-node24:${PATH}"
+  export PATH
+  BRANCH=main
+  SKIP_PULL=0
+  SKIP_CONFIRM=0
+  RUNTIME_GROUP="$(id -gn)"
+  require_cmd() {
+    if [[ "$1" == node || "$1" == npm || "$1" == npx ]]; then
+      [[ "$(node --version)" == v26.16.0 ]]
+    fi
+  }
+  inherited_release_lock_is_held() { return 1; }
+  acquire_release_lock() { :; }
+  load_runtime_env() { :; }
+  prepare_runtime_storage() { :; }
+  validate_server_actions_encryption_key() { :; }
+  ensure_clean_worktree() { :; }
+  ensure_unit_installed() { :; }
+  ensure_no_pm2_conflicts() { :; }
+  validate_runtime_path() { :; }
+  confirm_or_exit() { :; }
+  git() {
+    case "$1" in
+      rev-parse) printf 'main\n' ;;
+      hash-object) printf 'same-script-hash\n' ;;
+      pull) printf '26.16.0\n' > "${REPO_DIR}/.nvmrc" ;;
+      *) return 1 ;;
+    esac
+  }
+  node_runtime_bin() { printf '%s/selected-runtime/bin' "${updated_runtime_dir}"; }
+  install_node_runtime() {
+    [[ "$1" == 26.16.0 ]]
+    mkdir -p "${updated_runtime_dir}/selected-runtime/bin"
+    printf '#!/bin/sh\ncase "$1" in --version) printf "v26.16.0\\n" ;; -p) printf "26\\n" ;; *) exit 1 ;; esac\n' > "${updated_runtime_dir}/selected-runtime/bin/node"
+    printf '#!/bin/sh\nprintf "11.21.3\\n"\n' > "${updated_runtime_dir}/selected-runtime/bin/npm"
+    printf '#!/bin/sh\nexit 0\n' > "${updated_runtime_dir}/selected-runtime/bin/npx"
+    chmod 0755 "${updated_runtime_dir}/selected-runtime/bin/"{node,npm,npx}
+  }
+  prepare_deployment_env() { GIT_HASH=updated-runtime-test; }
+  run_build_with_cache_recovery() { [[ "$(node --version)" == v26.16.0 ]]; }
+  configure_systemd_node_runtime() {
+    printf '%s %s\n' "${WEB_UNIT_NAME}" "$(node_runtime_bin "${NODE_VERSION}")" >> "${updated_runtime_dir}/service-runtimes"
+    printf '%s %s\n' "${WORKER_UNIT_NAME}" "$(node_runtime_bin "${NODE_VERSION}")" >> "${updated_runtime_dir}/service-runtimes"
+  }
+  finalize_release_workspace() {
+    local target="$1"
+    mkdir -p "${target}/node_modules" "${target}/.next"
+    cp "${RELEASE_BUILD_DIR}/${RUNTIME_VERSION_FILE}" "${target}/${RUNTIME_VERSION_FILE}"
+  }
+  activate_release() {
+    local target="$1"
+    [[ "$(<"${target}/${RUNTIME_VERSION_FILE}")" == 26.16.0 ]]
+    [[ "$(wc -l < "${updated_runtime_dir}/service-runtimes")" -eq 2 ]]
+    grep -Fxq "${WEB_UNIT_NAME} ${updated_runtime_dir}/selected-runtime/bin" "${updated_runtime_dir}/service-runtimes"
+    grep -Fxq "${WORKER_UNIT_NAME} ${updated_runtime_dir}/selected-runtime/bin" "${updated_runtime_dir}/service-runtimes"
+    printf '%s\n' "${target}" > "${updated_runtime_dir}/activated-release"
+  }
+  systemctl() { :; }
+  finish_release() { :; }
+  run_timed_step() {
+    local name="$1"
+    shift
+    case "${name}" in
+      "git pull") "$@" ;;
+      "příprava deployment environmentu") "$@" ;;
+      "výběr a ověření Node.js runtime") "$@" ;;
+      "vytvoření staging workspace") RELEASE_BUILD_DIR="${RELEASES_DIR}/.staging.test"; mkdir -p "${RELEASE_BUILD_DIR}" ;;
+      build) "$@" ;;
+      "zápis verze Node.js release") "$@" ;;
+      "finalizace release workspace") "$@" ;;
+      "aktivace systemd Node.js runtime") "$@" ;;
+      "aktivace release") "$@" ;;
+      *) : ;;
+    esac
+  }
+  run_release
+) >"${updated_runtime_dir}/output" 2>&1
+[[ "$(<"${updated_runtime_dir}/repo/.nvmrc")" == 26.16.0 ]]
+updated_release="$(<"${updated_runtime_dir}/activated-release")"
+[[ "$(<"${updated_release}/${RUNTIME_VERSION_FILE}")" == 26.16.0 ]]
 
 echo "Release regresní scénáře: OK"

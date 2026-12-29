@@ -1243,16 +1243,10 @@ run_release() {
   require_cmd tar
   require_cmd mktemp
   require_cmd tee
-  require_cmd npx
   require_cmd systemctl
   require_cmd systemd-sysusers
   require_cmd systemd-tmpfiles
   require_cmd curl
-  load_target_node_version || exit 1
-  run_timed_step "výběr a ověření Node.js runtime" select_node_runtime
-  require_cmd node
-  require_cmd npm
-
   if [[ ! -f "${REPO_DIR}/package.json" ]]; then
     echo "Nenašel jsem package.json v ${REPO_DIR}." >&2
     exit 1
@@ -1310,6 +1304,15 @@ run_release() {
   else
     log "Přeskakuji git pull (--skip-pull)."
   fi
+
+  # .nvmrc and release.sh may both have changed in git pull. Re-exec above
+  # first, then choose the runtime from the updated checkout while holding
+  # the deployment lock and after the operator has confirmed the release.
+  load_target_node_version || exit 1
+  run_timed_step "výběr a ověření Node.js runtime" select_node_runtime
+  require_cmd node
+  require_cmd npm
+  require_cmd npx
 
   run_timed_step "kontrola lokálních migrací" check_local_migration_directories
 
