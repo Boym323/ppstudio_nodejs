@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import dotenv from "dotenv";
 import pg from "pg";
-import { assertConnectedE2eDatabase, effectiveMemoryBytes, parseSafeDatabaseUrl } from "./e2e-safety.mjs";
+import { assertConnectedE2eDatabase, effectiveMemoryBytes, isLoopbackAddress, parseSafeDatabaseUrl } from "./e2e-safety.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { Client } = pg;
@@ -48,7 +48,7 @@ const shadowTarget = parseSafeDatabaseUrl(process.env.PPSTUDIO_E2E_SHADOW_DATABA
 if (!process.env.PPSTUDIO_E2E_ADMIN_URL) throw new Error("PPSTUDIO_E2E_ADMIN_URL není nastaveno; runner nevytváří DB přes implicitní připojení.");
 let adminUrl;
 try { adminUrl = new URL(process.env.PPSTUDIO_E2E_ADMIN_URL); } catch { throw new Error("PPSTUDIO_E2E_ADMIN_URL není platná URL."); }
-if (!["postgres:", "postgresql:"].includes(adminUrl.protocol) || !["localhost", "127.0.0.1", "::1"].includes(adminUrl.hostname.toLowerCase()) || adminUrl.pathname !== "/postgres" || !adminUrl.port || !adminUrl.username || !adminUrl.password || adminUrl.searchParams.has("host") || adminUrl.searchParams.getAll("schema").length > 1) {
+if (!["postgres:", "postgresql:"].includes(adminUrl.protocol) || !isLoopbackAddress(adminUrl.hostname) || adminUrl.pathname !== "/postgres" || !adminUrl.port || !adminUrl.username || !adminUrl.password || adminUrl.searchParams.has("host") || adminUrl.searchParams.getAll("schema").length > 1) {
   throw new Error("PPSTUDIO_E2E_ADMIN_URL smí mířit pouze na lokální maintenance DB postgres.");
 }
 const adminClient = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 2500 });
@@ -225,28 +225,67 @@ async function sourceFingerprint(env) {
 async function ensureDatabases(count) {
   await adminClient.connect();
   try {
-    const adminIdentity = await adminClient.query("SELECT current_database() AS database, inet_server_addr()::text AS address, inet_server_port() AS port");
-    if (adminIdentity.rows[0]?.database !== "postgres" || !["127.0.0.1", "::1"].includes(adminIdentity.rows[0]?.address?.split("/")[0]) || Number(adminIdentity.rows[0]?.port) !== Number(adminUrl.port)) {
+    const adminIdentity = await readDatabaseIdentity(adminClient);
+    if (adminIdentity.database !== "postgres" || !isLoopbackAddress(adminIdentity.address) || Number(adminIdentity.port) !== Number(adminUrl.port)) {
       throw new Error("E2E admin připojení nedopadlo na očekávanou lokální maintenance DB; tvorba databází odmítnuta.");
+    }
+    const [baseSystemIdentifier, shadowSystemIdentifier] = await Promise.all([
+      assertPostgresInstanceAt(baseTarget, "E2E kontrola hlavní instance"),
+      assertPostgresInstanceAt(shadowTarget, "E2E kontrola shadow instance"),
+    ]);
+    if (baseSystemIdentifier !== shadowSystemIdentifier || baseSystemIdentifier !== adminIdentity.systemIdentifier) {
+      throw new Error("E2E administrátorské, aplikační a shadow připojení míří na rozdílné PostgreSQL instance; migrace odmítnuty.");
     }
     const { rows } = await adminClient.query("SELECT datname FROM pg_database");
     const existing = new Set(rows.map(({ datname }) => datname));
     for (let index = 0; index < count; index += 1) {
-      for (const name of [`${dbPrefix}_${index + 1}_test`, `${dbPrefix}_${index + 1}_shadow_test`]) {
-        if (!existing.has(name)) await adminClient.query(`CREATE DATABASE "${name}" OWNER "${decodeURIComponent(baseTarget.url.username).replaceAll('"', '""')}"`);
+      for (const [name, configured] of [[`${dbPrefix}_${index + 1}_test`, baseTarget], [`${dbPrefix}_${index + 1}_shadow_test`, shadowTarget]]) {
+        if (!existing.has(name)) await adminClient.query(`CREATE DATABASE "${name}" OWNER "${configured.username.replaceAll('"', '""')}"`);
         const owner = await adminClient.query("SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = $1", [name]);
-        if (owner.rows[0]?.owner !== decodeURIComponent(baseTarget.url.username)) throw new Error(`E2E DB ${name} již existuje pod jiným vlastníkem; odmítám použít.`);
+        if (owner.rows[0]?.owner !== configured.username) throw new Error(`E2E DB ${name} již existuje pod jiným vlastníkem; odmítám použít.`);
       }
     }
+    return adminIdentity.systemIdentifier;
   } finally { await adminClient.end(); }
 }
 
-async function assertDatabaseTarget(connectionString, configured, expectedDatabase, label) {
+async function assertPostgresInstanceAt(configured, label) {
+  const probeUrl = new URL(adminUrl);
+  probeUrl.host = configured.url.host;
+  probeUrl.pathname = "/postgres";
+  const client = new Client({ connectionString: probeUrl.toString(), connectionTimeoutMillis: 2500 });
+  try {
+    await client.connect();
+    const actual = await readDatabaseIdentity(client);
+    if (actual.database !== "postgres" || !isLoopbackAddress(actual.address)
+      || Number(actual.port) !== configured.port || !actual.systemIdentifier) {
+      throw new Error(`${label}: PostgreSQL instance neodpovídá povolenému loopback cíli; operace odmítnuta.`);
+    }
+    return actual.systemIdentifier;
+  } finally { await client.end().catch(() => {}); }
+}
+
+async function readDatabaseIdentity(client) {
+  const { rows } = await client.query(`SELECT current_database() AS database,
+    current_user AS "currentUser",
+    inet_server_addr()::text AS address,
+    inet_server_port() AS port,
+    (SELECT system_identifier::text FROM pg_control_system()) AS "systemIdentifier",
+    pg_get_userbyid(datdba) AS owner,
+    has_database_privilege(current_user, current_database(), 'CONNECT') AS "canConnect",
+    has_schema_privilege(current_user, current_schema(), 'CREATE') AS "canCreate"
+    FROM pg_database WHERE datname = current_database()`);
+  if (!rows[0]) throw new Error("E2E nemohlo ověřit identitu PostgreSQL databáze; operace odmítnuta.");
+  return rows[0];
+}
+
+async function assertDatabaseTarget(connectionString, configured, expectedDatabase, label, expectedSystemIdentifier) {
   const client = new Client({ connectionString, connectionTimeoutMillis: 2500 });
   try {
     await client.connect();
-    const { rows } = await client.query("SELECT current_database() AS database, inet_server_addr()::text AS address, inet_server_port() AS port");
-    assertConnectedE2eDatabase({ configured, actual: { database: rows[0]?.database, serverAddress: rows[0]?.address, serverPort: rows[0]?.port }, expectedDatabase, label });
+    const actual = await readDatabaseIdentity(client);
+    assertConnectedE2eDatabase({ configured, actual: { ...actual, serverAddress: actual.address, serverPort: actual.port }, expectedDatabase, label, expectedSystemIdentifier, expectedOwner: configured.username });
+    return actual;
   } finally { await client.end().catch(() => {}); }
 }
 
@@ -287,10 +326,10 @@ async function main() {
     await assertPortAvailable(Number(process.env.PPSTUDIO_E2E_PORT_BASE ?? "3210") + index);
   }
   if (freshEnvironment) console.info(`Nové izolované DB budou vytvořeny pod prefixem ${dbPrefix}; existující DB se nemažou.`);
-  await ensureDatabases(requestedInstances);
+  const expectedSystemIdentifier = await ensureDatabases(requestedInstances);
   for (let index = 0; index < requestedInstances; index += 1) {
-    await assertDatabaseTarget(withDb(baseTarget.url, `${dbPrefix}_${index + 1}_test`), baseTarget, `${dbPrefix}_${index + 1}_test`, "E2E migrace");
-    await assertDatabaseTarget(withDb(shadowTarget.url, `${dbPrefix}_${index + 1}_shadow_test`), shadowTarget, `${dbPrefix}_${index + 1}_shadow_test`, "E2E shadow DB");
+    await assertDatabaseTarget(withDb(baseTarget.url, `${dbPrefix}_${index + 1}_test`), baseTarget, `${dbPrefix}_${index + 1}_test`, "E2E migrace", expectedSystemIdentifier);
+    await assertDatabaseTarget(withDb(shadowTarget.url, `${dbPrefix}_${index + 1}_shadow_test`), shadowTarget, `${dbPrefix}_${index + 1}_shadow_test`, "E2E shadow DB", expectedSystemIdentifier);
   }
 
   const dirs = Array.from({ length: requestedInstances }, (_, index) => path.join(rootOutput, `instance-${index + 1}`));
@@ -302,8 +341,8 @@ async function main() {
   const prepStart = Date.now();
   for (let index = 0; index < requestedInstances; index += 1) {
     const env = envs[index];
-    await assertDatabaseTarget(env.DATABASE_URL, baseTarget, `${dbPrefix}_${index + 1}_test`, `E2E migrace DB ${index + 1}`);
-    await assertDatabaseTarget(env.SHADOW_DATABASE_URL, shadowTarget, `${dbPrefix}_${index + 1}_shadow_test`, `E2E shadow DB ${index + 1}`);
+    await assertDatabaseTarget(env.DATABASE_URL, baseTarget, `${dbPrefix}_${index + 1}_test`, `E2E migrace DB ${index + 1}`, expectedSystemIdentifier);
+    await assertDatabaseTarget(env.SHADOW_DATABASE_URL, shadowTarget, `${dbPrefix}_${index + 1}_shadow_test`, `E2E shadow DB ${index + 1}`, expectedSystemIdentifier);
     const migrationStart = Date.now();
     await run("npx", ["prisma", "migrate", "deploy"], env, `Migrace DB ${index + 1}`);
     stages.migrationsSeconds.push((Date.now() - migrationStart) / 1000);

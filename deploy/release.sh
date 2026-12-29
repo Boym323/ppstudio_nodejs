@@ -195,46 +195,80 @@ validate_node_version() {
 }
 
 node_runtime_is_available() {
-  local version="$1" runtime_dir="${NODE_RUNTIME_ROOT}/$1"
+  local version="$1" runtime_dir="${NODE_RUNTIME_ROOT}/$1" tree_checked="${2:-0}"
   [[ ! -L "${runtime_dir}" && -d "${runtime_dir}" ]] || return 1
   runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
-  runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
-  verify_node_runtime "${runtime_dir}" "${version}"
+  [[ "${tree_checked}" == 1 ]] || runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
+  verify_node_runtime "${runtime_dir}" "${version}" 1
 }
 
 verify_node_runtime() {
-  local bin_dir="$1/bin" expected_node_version="v$2"
-  runtime_tree_is_secure "$1" || return 1
+  local bin_dir="$1/bin" expected_node_version="v$2" tree_checked="${3:-0}"
+  [[ "${tree_checked}" == 1 ]] || runtime_tree_is_secure "$1" || return 1
   [[ -x "${bin_dir}/node" && -x "${bin_dir}/npm" ]] || return 1
   [[ "$("${bin_dir}/node" --version 2>/dev/null)" == "${expected_node_version}" ]] || return 1
   PATH="${bin_dir}:${PATH}" "${bin_dir}/npm" --version >/dev/null 2>&1
 }
 
 runtime_tree_is_secure() {
-  local root="$1" entry owner mode
+  local root="$1" canonical_root manifest owner mode kind entry resolved entries=0 read_status
   [[ -d "${root}" && ! -L "${root}" ]] || return 1
-  [[ "$(stat -c '%u' "${root}" 2>/dev/null)" == 0 ]] || return 1
-  while IFS= read -r -d '' entry; do
-    owner="$(stat -c '%u' "${entry}" 2>/dev/null)" || return 1
-    if [[ "${owner}" != 0 ]]; then
-      echo "Node.js runtime obsahuje položku mimo vlastnictví root: ${entry}." >&2
-      return 1
+  canonical_root="$(realpath -e -- "${root}")" || return 1
+  manifest="$(mktemp)" || return 1
+  if ! find -P "${root}" -xdev -printf '%U\t%m\t%y\t%p\0' >"${manifest}" 2>/dev/null; then
+    rm -f -- "${manifest}"
+    return 1
+  fi
+  while true; do
+    owner="" mode="" kind="" entry=""
+    if IFS=$'\t' read -r -d '' owner mode kind entry <&3; then
+      read_status=0
+    else
+      read_status=$?
     fi
-    if [[ ! -L "${entry}" && ( -f "${entry}" || -d "${entry}" ) ]]; then
-      mode="$(stat -c '%a' "${entry}" 2>/dev/null)" || return 1
-      if (( (8#${mode} & 0022) != 0 )); then
-        echo "Node.js runtime obsahuje položku zapisovatelnou skupinou/ostatními: ${entry}." >&2
+    if [[ "${read_status}" -ne 0 ]]; then
+      if [[ -n "${owner}${mode}${kind}${entry}" ]]; then
+        rm -f -- "${manifest}"
+        exec 3<&-
         return 1
       fi
+      break
     fi
-  done < <(find "${root}" -xdev -print0 2>/dev/null)
+    entries=$((entries + 1))
+    if [[ "${owner}" != 0 ]]; then
+      echo "Node.js runtime obsahuje položku mimo vlastnictví root." >&2
+      rm -f -- "${manifest}"
+      exec 3<&-
+      return 1
+    fi
+    if [[ "${kind}" == d || "${kind}" == f ]]; then
+      if [[ ! "${mode}" =~ ^[0-7]{3,4}$ ]] || (( (8#${mode} & 0022) != 0 )); then
+        echo "Node.js runtime obsahuje položku zapisovatelnou skupinou/ostatními nebo s neplatným režimem." >&2
+        rm -f -- "${manifest}"
+        exec 3<&-
+        return 1
+      fi
+    elif [[ "${kind}" == l ]]; then
+      # Symlinky jsou potřebné pro npm; jejich cíle musí zůstat uvnitř runtime.
+      resolved="$(realpath -e -- "${entry}")" || { rm -f -- "${manifest}"; exec 3<&-; return 1; }
+      [[ "${resolved}" == "${canonical_root}"/* ]] || { rm -f -- "${manifest}"; exec 3<&-; return 1; }
+    else
+      rm -f -- "${manifest}"
+      exec 3<&-
+      return 1
+    fi
+  done 3<"${manifest}"
+  rm -f -- "${manifest}"
+  (( entries > 0 ))
 }
 
 runtime_parent_is_secure() {
-  local parent mode
+  local parent metadata owner mode
   parent="$(dirname -- "$1")"
-  [[ -d "${parent}" && ! -L "${parent}" && "$(stat -c '%u' "${parent}" 2>/dev/null)" == 0 ]] || return 1
-  mode="$(stat -c '%a' "${parent}" 2>/dev/null)" || return 1
+  [[ -d "${parent}" && ! -L "${parent}" ]] || return 1
+  metadata="$(stat -c '%u %a' "${parent}" 2>/dev/null)" || return 1
+  read -r owner mode <<<"${metadata}"
+  [[ "${owner}" == 0 && "${mode}" =~ ^[0-7]{3,4}$ ]] || return 1
   (( (8#${mode} & 0022) == 0 )) || return 1
 }
 
@@ -250,7 +284,7 @@ install_node_runtime() {
   if [[ -e "${NODE_RUNTIME_ROOT}" || -L "${NODE_RUNTIME_ROOT}" ]]; then
     runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" || return 1
   fi
-  if node_runtime_is_available "${version}"; then
+  if node_runtime_is_available "${version}" 1; then
     log "Node.js ${version} už je ověřený v $(node_runtime_bin "${version}"); instalaci přeskakuji."
     return 0
   fi

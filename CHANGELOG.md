@@ -15,12 +15,12 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Zabezpečení
 
-- Lokální runner před migracemi i Playwright před testy ověřuje skutečný PostgreSQL host, port a název databáze a odmítá nejednoznačná či neizolovaná připojení.
+- E2E před databázovými změnami ověřuje identifikátor skutečné PostgreSQL instance, databázi, vlastníka a práva rolí; při nesouladu administrátorského, aplikačního nebo shadow připojení běh zastaví. Kontroly jednotně přijímají pouze localhost, IPv4/IPv6 loopback a odmítají vzdálené adresy.
 
 ### Změněno
 
 - Výchozí typová kontrola používá TypeScript Native 7.1.2; samostatný kompatibilitní TypeScript 6 zůstává dostupný a ověřovaný v CI.
-- Node.js runtime release skript odmítá strom s nesprávným vlastníkem nebo zápisovými právy skupiny/ostatních; první instalace vytvoří adresář releases před stažením.
+- Node.js runtime release skript při chybě nebo neúplném průchodu stromu odmítne runtime, ověří vlastníky a cíle symlinků a projde strom jediným `find` bez samostatného `stat` pro každou položku.
 - Lokální E2E runner počítá bezpečný počet instancí z fyzické paměti i limitů cgroup v1/v2.
 - Owner-only diagnostika `/api/health/diagnostics` uvádí skutečnou verzi Node.js webového procesu a verzi e-mailového workeru z jeho heartbeat. Veřejný readiness endpoint zůstává beze změny; heartbeat verze se ukládá do nového nullable sloupce.
 

@@ -55,23 +55,41 @@ fi
   [[ "${NODE_VERSION}" == 26.15.1 ]]
 )
 
-# První běh z checkoutu se starší release.sh musí zůstat standardním
-# releasem bez nové volby; starý parser parametr před git pull odmítne.
-legacy_release_ref="${PPSTUDIO_LEGACY_RELEASE_REF:-origin/main}"
+# Ověř přes pevný historický commit, který prokazatelně neobsahuje --node-version.
+# Skript se spustí v minimálním validním checkoutu a musí odmítnout volbu parserem.
+legacy_release_ref="7c3e8de7"
 legacy_dir="$(mktemp -d)"
-trap 'rm -rf "${legacy_dir}"' EXIT
+legacy_output="$(mktemp)"
+trap 'rm -rf "${legacy_dir}"; rm -f "${legacy_output}"' EXIT
 mkdir -p "${legacy_dir}/deploy"
 git -C "${SCRIPT_DIR}/.." show "${legacy_release_ref}:deploy/release.sh" > "${legacy_dir}/deploy/release.sh"
 git -C "${SCRIPT_DIR}/.." show "${legacy_release_ref}:deploy/build-cache.sh" > "${legacy_dir}/deploy/build-cache.sh"
-if bash "${legacy_dir}/deploy/release.sh" --node-version 26.15.1 >/dev/null 2>&1; then
-  echo "Starý release.sh neočekávaně přijal --node-version." >&2
+printf '{"name":"legacy-release-regression","private":true}\n' >"${legacy_dir}/package.json"
+set +e
+bash "${legacy_dir}/deploy/release.sh" --node-version 26.15.1 >"${legacy_output}" 2>&1
+legacy_status=$?
+set -e
+if [[ "${legacy_status}" -ne 1 ]]; then
+  echo "Historický release.sh vrátil ${legacy_status}, očekáván byl přesně návratový kód 1." >&2
   exit 1
 fi
-if ! bash "${legacy_dir}/deploy/release.sh" --help >/dev/null 2>&1; then
-  echo "Starý release.sh není dostupný pro bezpečný bootstrap bez nové volby." >&2
+if ! grep -Fxq 'Neznámá volba: --node-version' "${legacy_output}" || ! grep -Fxq 'Použití: ./deploy/release.sh [volby]' "${legacy_output}"; then
+  echo "Historický release.sh nevrátil očekávanou chybu parseru a usage." >&2
+  cat "${legacy_output}" >&2
+  exit 1
+fi
+if grep -Fq 'Volba --node-version podporuje pouze' "${legacy_output}"; then
+  echo "Regrese chybně spustila parser aktuálního release skriptu místo historického." >&2
+  exit 1
+fi
+if bash "${legacy_dir}/deploy/release.sh" --help >/dev/null 2>&1; then
+  :
+else
+  echo "Historický release.sh nepodporuje ani bezpečný --help; fixture není platná." >&2
   exit 1
 fi
 rm -rf "${legacy_dir}"
+rm -f "${legacy_output}"
 trap - EXIT
 
 TEMP_DIR="$(mktemp -d)"
@@ -146,11 +164,15 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   }
   uname() { [[ "$1" == -s ]] && printf 'Linux\n' || printf 'x86_64\n'; }
   stat() {
-    if [[ "$#" -eq 3 && "$1" == -c && ( "$3" == "${NODE_RUNTIME_ROOT}"* || "$3" == "$(dirname "${NODE_RUNTIME_ROOT}")" ) && "$2" == %u ]]; then
-      printf '0\n'
+    if [[ "$#" -eq 3 && "$1" == -c && ( "$3" == "${NODE_RUNTIME_ROOT}"* || "$3" == "$(dirname "${NODE_RUNTIME_ROOT}")" ) && ( "$2" == %u || "$2" == '%u %a' ) ]]; then
+      [[ "$2" == '%u %a' ]] && printf '0 755\n' || printf '0\n'
     else
       command stat "$@"
     fi
+  }
+  FIND_TEST_OWNER=0
+  find() {
+    command find -P "${NODE_RUNTIME_ROOT}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
   }
   test_sudo() {
     if [[ "$1" == install ]]; then
@@ -184,6 +206,38 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     exit 1
   fi
   chmod 0755 "${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
+  ln -s /etc/passwd "${NODE_RUNTIME_ROOT}/26.15.1/bin/escape"
+  if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
+    echo "Symlink z runtime stromu mířící mimo strom byl přijat." >&2
+    exit 1
+  fi
+  rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/escape"
+  ln -s missing-target "${NODE_RUNTIME_ROOT}/26.15.1/bin/broken"
+  if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
+    echo "Neplatný symlink v runtime stromu byl přijat." >&2
+    exit 1
+  fi
+  rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/broken"
+  find() { printf '0\t755\td\t%s' "${NODE_RUNTIME_ROOT}"; }
+  if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
+    echo "Neúplný výstup find v runtime kontrole byl přijat." >&2
+    exit 1
+  fi
+  find() { printf '0\t755\td\t%s\0' "${NODE_RUNTIME_ROOT}"; return 1; }
+  if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
+    echo "Chyba průchodu find v runtime kontrole byla ignorována." >&2
+    exit 1
+  fi
+  unset -f find
+  find() {
+    command find -P "${NODE_RUNTIME_ROOT}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
+  }
+  FIND_TEST_OWNER=65534
+  if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
+    echo "Runtime soubor s neočekávaným vlastníkem byl přijat." >&2
+    exit 1
+  fi
+  FIND_TEST_OWNER=0
   install_node_runtime 26.15.1
   [[ "${CURL_CALLS}" -eq 3 ]]
   [[ ! -e "${NODE_RUNTIME_ROOT}/24.24.0" ]]
