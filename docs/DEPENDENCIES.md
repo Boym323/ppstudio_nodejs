@@ -33,29 +33,29 @@ Tichý startup readiness probe nepřidává závislost; používá stejný `curl
 
 ## Aktuální verze stacku
 
-Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 20. 12. 2026 (PP Studio `3.49.0`); pro přesné resolved verze platí `package-lock.json`. Po dalších aktualizacích ověř oba soubory.
+Přímé verze hlavního stacku níže byly porovnány s `package.json` dne 29. 12. 2026 (příprava PP Studio `3.54.1`); pro přesné resolved verze platí `package-lock.json`. Po dalších aktualizacích ověř oba soubory.
 - Zdroj pravdy je `package.json` v kořeni projektu.
 - Projektový runtime cíl je `Node 26 LTS`; `Node 24` zůstává podporovaný pro rollback; repozitář to explicitně deklaruje přes [`.nvmrc`](../.nvmrc#L1) a `package.json.engines`.
-- `next`: `16.5.2`
+- `next`: `16.5.3`
 - `zod`: `^4.6.6` (lockfile: `4.6.7`, bezpečnostní oprava validace kolekcí).
-- `nodemailer`: `^10.3.1` (lockfile: `10.3.1`; další upgrady ověř podle manifestu a lockfilu).
+- `nodemailer`: `^11.4.1` (lockfile: `11.4.1`; další upgrady ověř podle manifestu a lockfilu).
 - Tranzitivní `fast-uri`: `3.1.9` (bezpečnostní opravy parsování URI; není přímá závislost v manifestu).
 - `react`: `19.3.1`
 - `react-dom`: `19.3.1`
-- `tailwindcss`: `^4.3.2` (lockfile: `4.3.3`)
-- `@tailwindcss/postcss`: `^4.3.3` (lockfile: `4.3.3`)
+- `tailwindcss`: `^4.3.5` (lockfile: `4.3.5`)
+- `@tailwindcss/postcss`: `^4.3.5` (lockfile: `4.3.5`)
 - `postcss`: není přímou závislostí; `package.json.overrides` vynucuje `8.5.23`, což potvrzuje lockfile.
 - `prisma`: `7.10.1`
 - `@prisma/client`: `7.10.1`
 - `@prisma/adapter-pg`: `7.10.1`
-- `@fullcalendar/react`: `^7.0.2` (lockfile: `7.1.3`) – jediný produkční planner dostupnosti s autosave.
-- `react-email`: `6.11.23` a `@react-email/ui`: `6.11.6` – HTML e-maily a vývojové preview.
+- `@fullcalendar/react`: `^7.2.0` (lockfile: `7.2.0`) – jediný produkční planner dostupnosti s autosave.
+- `react-email`: `6.11.23` a `@react-email/ui`: `6.11.23` – HTML e-maily a vývojové preview.
 - `domutils`: `4.1.2` přes `htmlparser2` `12.0.0` v závislostním řetězci `@react-email/render` → `html-to-text`; úzký npm override aktualizuje parser pouze pro tuto větev. Node 24 i 26 podporují její ESM parser při volání z CommonJS `html-to-text`.
-- `glob`: npm override na `14.0.2` opravuje GHSA-3g3m-2fjr-6pw4 v tranzitivních závislostech `react-email` a `c8` → `test-exclude`; jejich dosavadní rozsahy `^13.0.6` zatím opravený major neumožňují. Používaná API (`glob`, `glob.sync`, `glob.glob`) zůstávají dostupná.
-- `minimatch`: npm `overrides` na `11.0.4` jsou omezené na větve ESLint, TypeScript-ESLint, `test-exclude` a glob 14. Tyto rodiče připínají starší major verze (`^3` nebo `^10`), přestože oprava GHSA-g3hv-75wg-m249 je dostupná od `11.0.1`; ověřené použití spoléhá jen na funkci `minimatch` a třídu `Minimatch`, které verze 11 zachovává.
+- `glob`: npm override na `14.0.7` opravuje GHSA-3g3m-2fjr-6pw4 v tranzitivních závislostech `react-email` a `c8` → `test-exclude`; jejich dosavadní rozsahy `^13.0.6` zatím opravený major neumožňují. Používaná API (`glob`, `glob.sync`, `glob.glob`) zůstávají dostupná.
+- `minimatch`: npm `overrides` na `11.0.10` jsou omezené na větve ESLint, TypeScript-ESLint a `test-exclude`. Tyto rodiče připínají starší major verze (`^3` nebo `^10`), přestože oprava GHSA-g3hv-75wg-m249 je dostupná od `11.0.1`; ověřené použití spoléhá jen na funkci `minimatch` a třídu `Minimatch`, které verze 11 zachovává.
 - `@radix-ui/react-dialog`, `@radix-ui/react-alert-dialog`, `@radix-ui/react-dropdown-menu`, `@radix-ui/react-toast` – dialogy, drawery, menu a toast notifikace.
-- `@tanstack/react-table`: `^9.3.1` – administrační tabulky.
-- `recharts`: `^3.10.1` – grafy.
+- `@tanstack/react-table`: `^9.3.8` – administrační tabulky.
+- `recharts`: `^3.11.3` – grafy.
 - `package.json.allowScripts` na npm 11 vědomě whitelisuje install hooky pro `prisma`, `@prisma/engines`, `sharp`, `esbuild` a `unrs-resolver`. Záznamy jsou připnuté na konkrétní verze, aby se při upgradu znovu explicitně zrevidovalo, které postinstall/preinstall skripty repo pouští.
 - Historický lokální `npm audit` z 2. 7. 2026 hlásil `1 low` a `6 moderate` nálezů bez `high` / `critical`. **Jde o archivní výsledek**, nikoliv o aktuální bezpečnostní stav závislostí. Audit CI z 24. 10. 2026 na předchozím lockfilu odhalil `zod` (high), `nodemailer` (moderate) a `fast-uri` (moderate); opravy jsou zaznamenány výše. Aktuální nálezy ověř pomocí `npm audit --omit=dev --audit-level=high` v CI.
 - `npm audit fix` nespouštěj bez kontroly navržených změn manifestu a lockfilu; starší audit vracel i nekompatibilní návrhy zásahu do `next` a `prisma`. Případné upgrady ověř samostatným dependency passem.

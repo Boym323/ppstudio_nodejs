@@ -6,6 +6,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+## [3.54.1] - 2026-12-29
+
 ### Opraveno
 
 - Nasazení kontroluje, že hlavní procesy webu i e-mailového workeru používají stejnou binárku Node.js jako build.
