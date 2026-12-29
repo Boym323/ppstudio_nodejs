@@ -2,7 +2,7 @@
 
 ## Lokální Playwright E2E
 
-Lokální E2E nepouštěj proti běžné DEV DB: ta může obsahovat produkční osobní údaje. Runner přijímá pouze loopback PostgreSQL URL a databázi s příponou `_test`. Připrav lokální PostgreSQL roli `ppstudio_e2e` a ignorovaný soubor `.env.e2e.local` s hodnotami `PPSTUDIO_E2E_DATABASE_URL`, `PPSTUDIO_E2E_SHADOW_DATABASE_URL` a `PPSTUDIO_E2E_ADMIN_URL`. Admin URL musí směřovat na lokální maintenance DB `postgres`; role uvedená v testovací URL musí mít povolené připojení. Runner nové testovací databáze vytvoří, pokud chybí, a odmítne existující DB s jiným vlastníkem.
+Lokální E2E nepouštěj proti běžné DEV DB: ta může obsahovat produkční osobní údaje. Runner přijímá pouze loopback PostgreSQL URL a databázi s příponou `_test`. Připrav lokální PostgreSQL roli `ppstudio_e2e` a ignorovaný soubor `.env.e2e.local` s hodnotami `PPSTUDIO_E2E_DATABASE_URL`, `PPSTUDIO_E2E_SHADOW_DATABASE_URL` a `PPSTUDIO_E2E_ADMIN_URL`. Admin URL musí směřovat na lokální maintenance DB `postgres`; role uvedené v testovacích URL musí mít povolené připojení a právo vytvářet objekty ve schématu. Před vytvořením databází runner připojí administrátorský, aplikační i shadow cíl a porovná PostgreSQL `system_identifier`; před migrací znovu ověří databázi, vlastníka, roli a oprávnění. Jakýkoli nesoulad, neúplná identita nebo chyba přístupu zastaví běh. Testovací databáze vytvoří pouze pod odpovídajícím vlastníkem.
 
 Příkazy:
 

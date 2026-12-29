@@ -9,10 +9,22 @@ type DatabaseIdentity = {
   schema: string;
   serverAddress: string | null;
   serverPort: number | null;
+  owner: string;
+  currentUser: string;
+  canConnect: boolean;
+  canCreate: boolean;
+  systemIdentifier: string;
 };
 
 function isLoopback(hostname: string) {
-  return ["localhost", "127.0.0.1", "::1"].includes(hostname.toLowerCase());
+  return ["localhost", "127.0.0.1", "::1"].includes(normalizeAddress(hostname));
+}
+
+function normalizeAddress(value: string) {
+  let address = value.trim().toLowerCase().split("/")[0];
+  if (address.startsWith("[") && address.endsWith("]")) address = address.slice(1, -1);
+  if (address.startsWith("::ffff:")) address = address.slice(7);
+  return address;
 }
 
 function isApprovedDatabase(database: string, schema: string, target: URL) {
@@ -51,19 +63,31 @@ export async function assertE2eDatabaseIdentity() {
     SELECT current_database() AS database,
       current_schema() AS schema,
       inet_server_addr()::text AS "serverAddress",
-      inet_server_port() AS "serverPort"
+      inet_server_port() AS "serverPort",
+      current_user AS "currentUser",
+      pg_get_userbyid(datdba) AS owner,
+      has_database_privilege(current_user, current_database(), 'CONNECT') AS "canConnect",
+      has_schema_privilege(current_user, current_schema(), 'CREATE') AS "canCreate",
+      (SELECT system_identifier::text FROM pg_control_system()) AS "systemIdentifier"
+    FROM pg_database WHERE datname = current_database()
   `;
 
-  const serverAddress = identity?.serverAddress?.split("/")[0];
+  const serverAddress = normalizeAddress(identity?.serverAddress ?? "");
+  const expectedUser = decodeURIComponent(target.username);
   const expectedAddresses = isLoopback(target.hostname)
     ? null
     : await lookup(target.hostname, { all: true });
   if (!identity
     || !serverAddress
     || identity.serverPort !== Number(target.port || 5432)
-    || !(expectedAddresses ? expectedAddresses.some(({ address }) => address === serverAddress) : isLoopback(serverAddress))
+    || !(expectedAddresses ? expectedAddresses.some(({ address }) => normalizeAddress(address) === serverAddress) : isLoopback(serverAddress))
     || identity.database !== expectedDatabase
-    || identity.schema !== expectedSchema) {
+    || identity.schema !== expectedSchema
+    || identity.owner !== expectedUser
+    || identity.currentUser !== expectedUser
+    || !identity.canConnect
+    || !identity.canCreate
+    || !identity.systemIdentifier) {
     throw new Error(
       `E2E odmítlo DB operaci: cílová a připojená DB se liší (URL=${expectedDatabase}/${expectedSchema}, server=${identity?.database ?? "(unknown)"}/${identity?.schema ?? "(unknown)"}).`,
     );
