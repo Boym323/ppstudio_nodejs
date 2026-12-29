@@ -962,6 +962,9 @@ test.describe("rezervační toky", () => {
     await page.goto(`/rezervace?service=${fixture.serviceSlug}`);
     const suggestedSection = page.getByRole("heading", { name: "Doporučené termíny" }).locator("xpath=ancestor::section[1]");
     await expect(suggestedSection.getByRole("button")).toHaveCount(6);
+    await expect.poll(() => getMatomoCalls(page)).toContainEqual([
+      "trackEvent", "Rezervace", "Doporučené termíny zobrazeny", fixture.serviceSlug,
+    ]);
     await suggestedSection.getByRole("button").last().click();
     await expect.poll(() => getMatomoCalls(page)).toContainEqual([
       "trackEvent", "Rezervace", "Doporučený termín vybrán", expect.stringMatching(/\| pozice 6$/),
@@ -1586,13 +1589,14 @@ test.describe("rezervační toky", () => {
     fixtures.push(fixture);
 
     const matomoRequests = await installMatomoRequestSpy(page);
-    await installMetaPixelSpy(page);
-    await page.route("**/fbevents.js", async (route) => {
-      await route.fulfill({
-        contentType: "application/javascript",
-        body: "// Meta Pixel is stubbed for Playwright smoke coverage.",
-      });
+    const metaPixelRequests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.hostname === "connect.facebook.net" || url.hostname === "www.facebook.com") {
+        metaPixelRequests.push(url.hostname);
+      }
     });
+    await installMetaPixelSpy(page);
 
     await page.goto(`/sluzby/${fixture.serviceSlug}`);
     await expect(page.getByRole("heading", { name: fixture.serviceName })).toBeVisible();
@@ -1649,6 +1653,7 @@ test.describe("rezervační toky", () => {
     expect(JSON.stringify(calls)).not.toContain(fixture.clientEmail);
     expect(JSON.stringify(calls)).not.toContain("777 000 000");
     expect(JSON.stringify(calls)).not.toMatch(/note|voucher|token/i);
+    expect(metaPixelRequests).toEqual([]);
   });
 
   test("veřejný návštěvník bezpečně ověří kód voucheru", async ({ page }) => {
