@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Změněno
+
+- Playwright je sjednocený na 1.66.1 v npm balíčcích, předinstalovaných CI prohlížečích i Docker image.
+
 ## [3.53.0] - 2026-12-28
 
 ### Zabezpečení
