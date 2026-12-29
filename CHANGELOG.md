@@ -8,7 +8,8 @@ Formát je inspirovaný Keep a Changelog.
 
 ### Opraveno
 
-- Release bezpečně přebírá starší Node.js runtime jen po ověření proti podepsané distribuci; při shodě normalizuje vlastnictví bez změny obsahu binárek. Selhání přípravy či zápisu logu `npm ci` nyní uvádí konkrétní příčinu, oprávnění a kapacitu disku/inodů. Pokud `git pull` aktualizuje `release.sh`, nasazení pokračuje touto novou verzí se zachovaným zámkem.
+- Starší Node.js runtime se nahrazuje stagingem z ověřené podepsané distribuce; původní soubory se nerekurzivně nemění a zůstávají odložené pro diagnostiku. Zámek při re-exec po `git pull` potvrzuje zděděný file descriptor i stav skutečného `flock`, ne pouze proměnná prostředí.
+- Logování `npm ci` bezpečně zakládá soukromý adresář pod vlastníkem deploy procesu; chyby přípravy, zápisu logu a npm vypisují oddělenou diagnostiku.
 
 ## [3.54.1] - 2026-12-29
 

@@ -188,9 +188,8 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
     fi
   }
   sudo() {
-    if [[ "$1" == chown ]]; then
+    if [[ "$1" == mv && "$2" == -T && "$4" == *'.verify.'* ]]; then
       FIND_TEST_OWNER=0
-      return 0
     fi
     test_sudo "$@" || return 1
   }
@@ -215,21 +214,38 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   node_runtime_is_available 26.15.1
   [[ "${FIND_TEST_OWNER}" == 0 ]]
   [[ "${CURL_CALLS}" -eq 3 ]]
-  # Změněný obsah se nikdy nenormalizuje; vlastnictví zůstane původní.
+  # Změněný legacy runtime se nikdy neopravuje in-place.
   FIND_TEST_OWNER=1001
   original_runtime_hash="$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)"
   printf '#!/bin/sh\nexit 9\n' >"${NODE_RUNTIME_ROOT}/26.15.1/bin/node"
-  if install_node_runtime 26.15.1 >/dev/null 2>&1; then
-    echo "Pozměněný Node.js runtime byl přijat." >&2
-    exit 1
-  fi
-  [[ "${FIND_TEST_OWNER}" == 1001 ]]
-  tar -xJf "${TEMP_DIR}/node-v26.15.1-linux-x64.tar.xz" --strip-components=1 -C "${NODE_RUNTIME_ROOT}/26.15.1" --no-same-owner
   install_node_runtime 26.15.1
-  [[ "${FIND_TEST_OWNER}" == 0 ]]
   [[ "$(sha256sum "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" | cut -d' ' -f1)" == "${original_runtime_hash}" ]]
+  [[ "${FIND_TEST_OWNER}" == 0 ]]
+  legacy_backup="$(find "${NODE_RUNTIME_ROOT}" -maxdepth 1 -type d -name '.26.15.1.legacy.*' -print -quit)"
+  [[ -n "${legacy_backup}" ]]
+  [[ "$(sha256sum "${legacy_backup}/bin/node" | cut -d' ' -f1)" != "${original_runtime_hash}" ]]
   unset -f runtime_tree_is_secure
   eval "${original_runtime_security}"
+  if [[ "$(id -u)" == 0 ]]; then
+    ln "${NODE_RUNTIME_ROOT}/26.15.1/bin/node" "${NODE_RUNTIME_ROOT}/26.15.1/bin/node-hardlink"
+    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/26.15.1" >/dev/null 2>&1; then
+      echo "Hardlinkovaný Node.js soubor byl přijat." >&2
+      exit 1
+    fi
+    rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/node-hardlink"
+    ln -s /etc/passwd "${NODE_RUNTIME_ROOT}/26.15.1/bin/external"
+    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/26.15.1" >/dev/null 2>&1; then
+      echo "Externí symlink v Node.js runtime byl přijat." >&2
+      exit 1
+    fi
+    rm "${NODE_RUNTIME_ROOT}/26.15.1/bin/external"
+    mountpoint() { return 0; }
+    if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}/26.15.1" >/dev/null 2>&1; then
+      echo "Mountpoint Node.js runtime byl přijat." >&2
+      exit 1
+    fi
+    unset -f mountpoint
+  fi
   chmod 0775 "${NODE_RUNTIME_ROOT}/26.15.1"
   if node_runtime_is_available 26.15.1 >/dev/null 2>&1; then
     echo "Zapisovatelný Node.js runtime byl přijat." >&2
@@ -266,7 +282,7 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   fi
   unset -f find
   find() {
-    command find -P "${2}" -xdev -printf "${FIND_TEST_OWNER}\t%m\t%y\t%p\0"
+    command find -P "${2}" -printf "${FIND_TEST_OWNER}\t%m\t%y\t%D\t%n\t%p\0"
   }
   FIND_TEST_OWNER=65534
   if runtime_tree_is_secure "${NODE_RUNTIME_ROOT}" >/dev/null 2>&1; then
@@ -275,9 +291,9 @@ ln -s "${RELEASES_DIR}/old" "${CURRENT_RELEASE_LINK}"
   fi
   FIND_TEST_OWNER=0
   install_node_runtime 26.15.1
-  [[ "${CURL_CALLS}" -eq 9 ]]
+  [[ "${CURL_CALLS}" -eq 6 ]]
   install_node_runtime 26.15.1
-  [[ "${CURL_CALLS}" -eq 9 ]]
+  [[ "${CURL_CALLS}" -eq 6 ]]
   [[ ! -e "${NODE_RUNTIME_ROOT}/24.24.0" ]]
   mkdir -p "${TEMP_DIR}/runtime-release"
   printf '26.15.1\n' > "${TEMP_DIR}/runtime-release/${RUNTIME_VERSION_FILE}"
@@ -457,23 +473,69 @@ done
   ! grep -Fq 'Instalace závislostí selhala' "${TEMP_DIR}/npm-tee-failure.out"
 )
 
-# git pull přecházející na novou release.sh musí spustit její logiku se skip-pull.
-(
-  pull_test_repo="${TEMP_DIR}/pull-script-update"
-  mkdir -p "${pull_test_repo}/deploy"
-  git -C "${pull_test_repo}" init --quiet
-  git -C "${pull_test_repo}" config user.email 'release-test@example.test'
-  git -C "${pull_test_repo}" config user.name 'Release test'
-  printf 'old deployment logic\n' >"${pull_test_repo}/deploy/release.sh"
-  git -C "${pull_test_repo}" add deploy/release.sh
-  git -C "${pull_test_repo}" commit --quiet -m 'Stará release logika'
-  old_script_hash="$(git -C "${pull_test_repo}" hash-object -- deploy/release.sh)"
-  printf 'new deployment logic\n' >"${pull_test_repo}/deploy/release.sh"
-  new_script_hash="$(git -C "${pull_test_repo}" hash-object -- deploy/release.sh)"
-  [[ "${new_script_hash}" != "${old_script_hash}" ]]
-  grep -Fq 'PPSTUDIO_RELEASE_LOCK_HELD=1 exec bash' "${SCRIPT_DIR}/release.sh"
-  grep -Fq 'new_release_script_hash' "${SCRIPT_DIR}/release.sh"
-)
+# Reálný git worktree a logovací adresář pod vlastními UID/GID (root i nobody,
+# pokud test běží jako root). Pouze npm je deterministický příkaz.
+workspace_test_script="${TEMP_DIR}/npm-workspace-test.sh"
+cat >"${workspace_test_script}" <<'WORKSPACE_TEST'
+set -euo pipefail
+source "$1/deploy/release.sh"
+REPO_DIR="$2"
+RELEASES_DIR="$REPO_DIR/releases"
+mkdir -p "$RELEASES_DIR"
+create_release_workspace
+[[ -f "$RELEASE_BUILD_DIR/.env" && -f "$RELEASE_BUILD_DIR/package.json" ]]
+cd "$RELEASE_BUILD_DIR"
+sudo() {
+  if [[ "$1" == install ]]; then
+    shift
+    local -a args=()
+    while (($#)); do
+      case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac
+    done
+    command install "${args[@]}"
+  else
+    "$@"
+  fi
+}
+npm() { printf 'npm fixture uid=%s gid=%s\n' "$(id -u)" "$(id -g)"; return 7; }
+if install_release_dependencies; then
+  echo 'npm chyba byla neočekávaně úspěšná.' >&2
+  exit 1
+fi
+log_dir="$(find "$RELEASES_DIR/.npm-ci-logs" -mindepth 1 -maxdepth 1 -type d -name '.npm-ci.*' -print -quit)"
+[[ -n "$log_dir" && -s "$log_dir/attempt-1.log" ]]
+grep -Fxq "npm fixture uid=$(id -u) gid=$(id -g)" "$log_dir/attempt-1.log"
+[[ "$(stat -c '%u:%g:%a' "$RELEASES_DIR/.npm-ci-logs")" == "$(id -u):$(id -g):700" ]]
+staging="$RELEASE_BUILD_DIR"
+cleanup_release_workspace
+[[ ! -e "$staging" ]]
+WORKSPACE_TEST
+chmod 0755 "${TEMP_DIR}"
+chmod 0644 "${workspace_test_script}"
+
+workspace_users=("$(id -u):$(id -g)")
+if [[ "$(id -u)" == 0 ]] && command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
+  workspace_users+=(nobody)
+fi
+for workspace_user in "${workspace_users[@]}"; do
+  fixture="${TEMP_DIR}/npm-workspace-${workspace_user/:/_}"
+  mkdir -p "$fixture/deploy"
+  git -C "$fixture" init --quiet
+  git -C "$fixture" config user.email 'release-test@example.test'
+  git -C "$fixture" config user.name 'Release test'
+  cp "${SCRIPT_DIR}/release.sh" "${fixture}/deploy/release.sh"
+  cp "${SCRIPT_DIR}/build-cache.sh" "${fixture}/deploy/build-cache.sh"
+  printf '{"name":"workspace-log-test","private":true}\n' >"${fixture}/package.json"
+  printf 'KEY=test\n' >"${fixture}/.env"
+  git -C "$fixture" add deploy package.json .env
+  git -C "$fixture" commit --quiet -m 'Test workspace'
+  if [[ "$workspace_user" == nobody ]]; then
+    chown -R nobody:nogroup "$fixture"
+    runuser -u nobody -- bash "$workspace_test_script" "${SCRIPT_DIR}/.." "$fixture"
+  else
+    bash "$workspace_test_script" "${SCRIPT_DIR}/.." "$fixture"
+  fi
+done
 
 archive_repo="${TEMP_DIR}/archive-repo"
 archive_releases_dir="${archive_repo}/releases"
@@ -800,6 +862,20 @@ ln -s "${archive_repo}" "${TEMP_DIR}/archive-alias"
   fi
 )
 (acquire_release_lock)
+(
+  REPO_DIR="${archive_repo}"
+  acquire_release_lock
+  if PPSTUDIO_RELEASE_LOCK_HELD=1 bash -c 'source "$1"; inherited_release_lock_is_held' _ "${SCRIPT_DIR}/release.sh"; then
+    :
+  else
+    echo "Zděděný release descriptor nedržel ověřitelný flock." >&2
+    exit 1
+  fi
+  if PPSTUDIO_RELEASE_LOCK_HELD=1 PPSTUDIO_RELEASE_LOCK_FD=99 PPSTUDIO_RELEASE_LOCK_PATH="${PPSTUDIO_RELEASE_LOCK_PATH}" bash -c 'source "$1"; inherited_release_lock_is_held' _ "${SCRIPT_DIR}/release.sh"; then
+    echo "Samotný marker nebo cizí descriptor byl přijat jako držený flock." >&2
+    exit 1
+  fi
+)
 REPO_DIR="${saved_repo_dir}"
 RELEASES_DIR="${saved_releases_dir}"
 

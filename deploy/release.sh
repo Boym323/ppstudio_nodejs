@@ -120,14 +120,37 @@ install_unit_file() {
 }
 
 acquire_release_lock() {
-  local lock_dir
+  local lock_dir lock_path
   lock_dir="$(git -C "${REPO_DIR}" rev-parse --git-common-dir)" || return 1
   [[ "${lock_dir}" == /* ]] || lock_dir="${REPO_DIR}/${lock_dir}"
-  exec {RELEASE_LOCK_FD}> "${lock_dir}/ppstudio-release.lock" || return 1
+  lock_path="${lock_dir}/ppstudio-release.lock"
+  exec {RELEASE_LOCK_FD}> "${lock_path}" || return 1
   if ! flock -n "${RELEASE_LOCK_FD}"; then
     echo "Jiný release právě běží; souběžné nasazení není povolené." >&2
     return 1
   fi
+  export PPSTUDIO_RELEASE_LOCK_FD="${RELEASE_LOCK_FD}"
+  export PPSTUDIO_RELEASE_LOCK_PATH="${lock_path}"
+}
+
+inherited_release_lock_is_held() {
+  local fd="${PPSTUDIO_RELEASE_LOCK_FD:-}" lock_path="${PPSTUDIO_RELEASE_LOCK_PATH:-}"
+  local inherited_identity path_identity probe_fd
+  [[ "${PPSTUDIO_RELEASE_LOCK_HELD:-0}" == 1 && "${fd}" =~ ^[0-9]+$ && -n "${lock_path}" ]] || return 1
+  [[ -e "/proc/self/fd/${fd}" && ! -L "${lock_path}" && -f "${lock_path}" ]] || return 1
+  inherited_identity="$(stat -Lc '%d:%i' -- "/proc/self/fd/${fd}" 2>/dev/null)" || return 1
+  path_identity="$(stat -Lc '%d:%i' -- "${lock_path}" 2>/dev/null)" || return 1
+  [[ "${inherited_identity}" == "${path_identity}" ]] || return 1
+
+  # A separate open file description must fail to take the lock. The marker
+  # alone is never evidence that the descriptor still owns the flock.
+  exec {probe_fd}>"${lock_path}" || return 1
+  if flock -n "${probe_fd}"; then
+    flock -u "${probe_fd}" || true
+    exec {probe_fd}>&-
+    return 1
+  fi
+  exec {probe_fd}>&-
 }
 
 run_release_tests() {
@@ -247,23 +270,25 @@ verify_node_runtime() {
 }
 
 runtime_tree_is_secure() {
-  local root="$1" canonical_root manifest owner mode kind entry resolved entries=0 read_status
+  local root="$1" canonical_root root_device manifest owner mode kind entry device links resolved entries=0 read_status
   [[ -d "${root}" && ! -L "${root}" ]] || return 1
+  mountpoint -q -- "${root}" && { echo "Node.js runtime je mountpoint; odmítám jej použít." >&2; return 1; }
   canonical_root="$(realpath -e -- "${root}")" || return 1
+  root_device="$(stat -Lc '%d' -- "${root}")" || return 1
   manifest="$(mktemp)" || return 1
-  if ! find -P "${root}" -xdev -printf '%U\t%m\t%y\t%p\0' >"${manifest}" 2>/dev/null; then
+  if ! find -P "${root}" -printf '%U\t%m\t%y\t%D\t%n\t%p\0' >"${manifest}" 2>/dev/null; then
     rm -f -- "${manifest}"
     return 1
   fi
   while true; do
-    owner="" mode="" kind="" entry=""
-    if IFS=$'\t' read -r -d '' owner mode kind entry <&3; then
+    owner="" mode="" kind="" device="" links="" entry=""
+    if IFS=$'\t' read -r -d '' owner mode kind device links entry <&3; then
       read_status=0
     else
       read_status=$?
     fi
     if [[ "${read_status}" -ne 0 ]]; then
-      if [[ -n "${owner}${mode}${kind}${entry}" ]]; then
+      if [[ -n "${owner}${mode}${kind}${device}${links}${entry}" ]]; then
         rm -f -- "${manifest}"
         exec 3<&-
         return 1
@@ -271,6 +296,18 @@ runtime_tree_is_secure() {
       break
     fi
     entries=$((entries + 1))
+    if [[ "${device}" != "${root_device}" ]]; then
+      echo "Node.js runtime obsahuje vnořený filesystem nebo mountpoint." >&2
+      rm -f -- "${manifest}"
+      exec 3<&-
+      return 1
+    fi
+    if [[ "${kind}" == d ]] && mountpoint -q -- "${entry}"; then
+      echo "Node.js runtime obsahuje vnořený mountpoint." >&2
+      rm -f -- "${manifest}"
+      exec 3<&-
+      return 1
+    fi
     if [[ "${owner}" != 0 ]]; then
       echo "Node.js runtime obsahuje položku mimo vlastnictví root." >&2
       rm -f -- "${manifest}"
@@ -280,6 +317,12 @@ runtime_tree_is_secure() {
     if [[ "${kind}" == d || "${kind}" == f ]]; then
       if [[ ! "${mode}" =~ ^[0-7]{3,4}$ ]] || (( (8#${mode} & 0022) != 0 )); then
         echo "Node.js runtime obsahuje položku zapisovatelnou skupinou/ostatními nebo s neplatným režimem." >&2
+        rm -f -- "${manifest}"
+        exec 3<&-
+        return 1
+      fi
+      if [[ "${kind}" == f && "${links}" != 1 ]]; then
+        echo "Node.js runtime obsahuje hardlinkovaný soubor; odmítám jej použít." >&2
         rm -f -- "${manifest}"
         exec 3<&-
         return 1
@@ -296,56 +339,6 @@ runtime_tree_is_secure() {
   done 3<"${manifest}"
   rm -f -- "${manifest}"
   (( entries > 0 ))
-}
-
-runtime_content_manifest() {
-  local root="$1" entry entry_path kind mode target digest listing
-  local -a entries=()
-  [[ -d "${root}" && ! -L "${root}" ]] || return 1
-  listing="$(mktemp)" || return 1
-  if ! find -P "${root}" -mindepth 1 -xdev -printf '%P\t%y\t%m\t%l\0' >"${listing}" 2>/dev/null \
-    || ! sort -z -o "${listing}" -- "${listing}"; then
-    rm -f -- "${listing}"
-    return 1
-  fi
-  mapfile -d '' -t entries <"${listing}"
-  rm -f -- "${listing}"
-  ((${#entries[@]} > 0)) || return 1
-  printf 'd\t%s\t.\n' "$(stat -c '%a' -- "${root}")"
-  for entry in "${entries[@]}"; do
-    IFS=$'\t' read -r entry_path kind mode target <<<"${entry}"
-    [[ -n "${entry_path}" ]] || continue
-    case "${kind}" in
-      d) printf 'd\t%s\t%s\n' "${mode}" "${entry_path}" ;;
-      f)
-        digest="$(sha256sum -- "${root}/${entry_path}")" || return 1
-        digest="${digest%% *}"
-        printf 'f\t%s\t%s\t%s\n' "${mode}" "${digest}" "${entry_path}"
-        ;;
-      l) printf 'l\t%s\t%s\t%s\n' "${mode}" "${target}" "${entry_path}" ;;
-      *) return 1 ;;
-    esac
-  done
-}
-
-normalize_verified_runtime_ownership() {
-  local runtime_dir="$1" staging_dir="$2" expected_manifest actual_manifest
-  expected_manifest="$(mktemp)" || return 1
-  actual_manifest="$(mktemp)" || { rm -f -- "${expected_manifest}"; return 1; }
-  if ! runtime_content_manifest "${staging_dir}" >"${expected_manifest}" \
-    || ! runtime_content_manifest "${runtime_dir}" >"${actual_manifest}" \
-    || ! cmp -s -- "${expected_manifest}" "${actual_manifest}"; then
-    rm -f -- "${expected_manifest}" "${actual_manifest}"
-    echo "Existující Node.js runtime neodpovídá podepsané distribuci (obsah, režimy nebo symlinky); vlastnictví nebylo změněno." >&2
-    return 1
-  fi
-  rm -f -- "${expected_manifest}" "${actual_manifest}"
-  log "Obsah existujícího Node.js runtime přesně odpovídá ověřené distribuci; normalizuji pouze vlastníky souborů na root:root. Obsah binárek se nemění."
-  sudo chown -hR root:root -- "${runtime_dir}" || {
-    echo "Normalizace vlastnictví ověřeného Node.js runtime selhala; runtime nebyl nahrazen." >&2
-    return 1
-  }
-  runtime_tree_is_secure "${runtime_dir}"
 }
 
 runtime_parent_is_secure() {
@@ -376,6 +369,7 @@ install_node_runtime() {
   fi
   runtime_parent_is_secure "${NODE_RUNTIME_ROOT}" || return 1
   if [[ -e "${NODE_RUNTIME_ROOT}" || -L "${NODE_RUNTIME_ROOT}" ]]; then
+    mountpoint -q -- "${NODE_RUNTIME_ROOT}" && { echo "Kořen Node.js runtime je mountpoint; odmítám pokračovat." >&2; return 1; }
     runtime_root_is_secure || {
       echo "Kořen Node.js runtime není bezpečný adresář vlastněný root; odmítám pokračovat." >&2
       return 1
@@ -390,6 +384,10 @@ install_node_runtime() {
   if [[ -L "${target_dir}" || ( -e "${target_dir}" && ! -d "${target_dir}" ) ]]; then
     echo "Cílový runtime ${target_dir} není běžný adresář; odmítám jej změnit." >&2
     return 1
+  fi
+  if [[ -d "${target_dir}" ]]; then
+    mountpoint -q -- "${target_dir}" && { echo "Cílový runtime ${target_dir} je mountpoint; odmítám jej nahradit." >&2; return 1; }
+    [[ "$(stat -Lc '%d' -- "${target_dir}")" == "$(stat -Lc '%d' -- "${NODE_RUNTIME_ROOT}")" ]] || { echo "Cílový runtime leží na jiném filesystemu; odmítám jej nahradit." >&2; return 1; }
   fi
   mkdir -p -- "${RELEASES_DIR}"
   platform="$(uname -s)"
@@ -443,12 +441,20 @@ install_node_runtime() {
     return 1
   fi
   if [[ -d "${target_dir}" ]]; then
-    if ! normalize_verified_runtime_ownership "${target_dir}" "${staging_dir}"; then
+    local legacy_backup="${NODE_RUNTIME_ROOT}/.${version}.legacy.$(date +%s%N).$$"
+    if [[ -e "${legacy_backup}" || -L "${legacy_backup}" ]] || ! sudo mv -T -- "${target_dir}" "${legacy_backup}"; then
       sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
       rm -rf -- "${download_dir}"
+      echo "Existující Node.js runtime nelze bezpečně odsunout; nebyl změněn." >&2
       return 1
     fi
-    sudo rm -rf -- "${staging_dir}" || return 1
+    if ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
+      sudo mv -T -- "${legacy_backup}" "${target_dir}" || true
+      sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
+      rm -rf -- "${download_dir}"
+      echo "Ověřený runtime nelze aktivovat; původní runtime zůstal zachován." >&2
+      return 1
+    fi
   elif ! sudo mv -T -- "${staging_dir}" "${target_dir}"; then
     sudo rm -rf -- "${staging_dir}" >/dev/null 2>&1 || true
     rm -rf -- "${download_dir}"
@@ -1216,7 +1222,7 @@ run_release() {
     exit 1
   fi
 
-  if [[ "${PPSTUDIO_RELEASE_LOCK_HELD:-0}" != 1 ]]; then
+  if ! inherited_release_lock_is_held; then
     acquire_release_lock || exit 1
   fi
   if ! [[ "${RETAIN_RELEASES}" =~ ^[0-9]+$ ]]; then
