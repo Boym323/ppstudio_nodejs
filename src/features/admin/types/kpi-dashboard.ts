@@ -39,7 +39,7 @@ export type KpiDashboardData = {
   disruptionBookingCount: number;
   metrics: Record<"revenue" | "completed" | "averageSpend" | "occupancy" | "newClients" | "returningClients" | "repeatVisitClients" | "repeatVisitRate" | "cancellations" | "cancellationRate" | "cancellationValue" | "noShows" | "noShowRate" | "noShowValue" | "expectedRevenue" | "outstanding", KpiMetric>;
   revenueSeries: Array<{ periodStart: string; label: string; revenue: number }>;
-  bookingSeries: Array<{ periodStart: string; label: string; completed: number; cancelled: number; noShow: number }>;
+  bookingSeries: Array<{ periodStart: string; label: string; newBookings: number; completed: number; cancelled: number; noShow: number }>;
   services: Array<{ name: string; completed: number; revenue: number; share: number; averagePrice: number; reservedMinutes: number; revenuePerHour: number | null }>;
   clientMix: { newClients: number; returningClients: number };
   retention: Array<{ band: "8_11" | "12_15" | "16_plus"; label: string; count: number; href: string }>;

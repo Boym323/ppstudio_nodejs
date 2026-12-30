@@ -13,7 +13,7 @@ import {
 } from "recharts";
 
 type RevenueRow = { periodStart: string; label: string; revenue: number };
-type BookingRow = { periodStart: string; label: string; completed: number; cancelled: number; noShow: number };
+type BookingRow = { periodStart: string; label: string; newBookings: number; completed: number; cancelled: number; noShow: number };
 
 const money = new Intl.NumberFormat("cs-CZ", { style: "currency", currency: "CZK", maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 0 });
@@ -21,6 +21,7 @@ const compactNumber = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 1 
 
 const CHART_COLORS = {
   accent: "var(--color-accent)",
+  newBookings: "#60a5fa",
   completed: "#34d399",
   cancelled: "#fbbf24",
   noShow: "#fb7185",
@@ -29,6 +30,7 @@ const CHART_COLORS = {
 } as const;
 
 const bookingLabels = {
+  newBookings: "Nové rezervace",
   completed: "Dokončené",
   cancelled: "Storna",
   noShow: "No-show",
@@ -77,10 +79,10 @@ export function RevenueTrendChart({ rows, hasData = rows.some((row) => row.reven
   </div>;
 }
 
-export function BookingTrendChart({ rows, hasData = rows.some((row) => row.completed !== 0 || row.cancelled !== 0 || row.noShow !== 0) }: { rows: BookingRow[]; hasData?: boolean }) {
+export function BookingTrendChart({ rows, hasData = rows.some((row) => row.newBookings !== 0 || row.completed !== 0 || row.cancelled !== 0 || row.noShow !== 0) }: { rows: BookingRow[]; hasData?: boolean }) {
   if (!rows.length || !hasData) return <EmptyChart />;
 
-  return <div className="h-[260px] w-full pt-4" role="img" aria-label={`Graf vývoje rezervací s ${rows.length} chronologickými body. Řady: dokončené, storna a no-show.`}>
+  return <div className="h-[260px] w-full pt-4" role="img" aria-label={`Graf vývoje rezervací s ${rows.length} chronologickými body. Řady: nové rezervace podle data vytvoření, dokončené návštěvy, storna a no-show podle data návštěvy.`}>
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} accessibilityLayer barCategoryGap="18%" barGap={1}>
         <CartesianGrid vertical={false} stroke={CHART_COLORS.grid} />
@@ -88,6 +90,7 @@ export function BookingTrendChart({ rows, hasData = rows.some((row) => row.compl
         <YAxis allowDecimals={false} domain={[0, "auto"]} tickLine={false} axisLine={false} width={30} tick={{ fill: CHART_COLORS.axis, fontSize: 11 }} />
         <Tooltip content={(props) => <ChartTooltip {...props} />} cursor={{ fill: "rgba(255, 255, 255, 0.05)" }} />
         <Legend verticalAlign="bottom" height={30} iconType="circle" wrapperStyle={{ color: "rgba(255, 255, 255, 0.72)", fontSize: "12px", paddingTop: "12px" }} />
+        <Bar dataKey="newBookings" name={bookingLabels.newBookings} fill={CHART_COLORS.newBookings} radius={[3, 3, 0, 0]} maxBarSize={24} />
         <Bar dataKey="completed" name={bookingLabels.completed} fill={CHART_COLORS.completed} radius={[3, 3, 0, 0]} maxBarSize={24} />
         <Bar dataKey="cancelled" name={bookingLabels.cancelled} fill={CHART_COLORS.cancelled} radius={[3, 3, 0, 0]} maxBarSize={24} />
         <Bar dataKey="noShow" name={bookingLabels.noShow} fill={CHART_COLORS.noShow} radius={[3, 3, 0, 0]} maxBarSize={24} />

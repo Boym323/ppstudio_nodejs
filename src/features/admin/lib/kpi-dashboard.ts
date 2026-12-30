@@ -332,7 +332,7 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
   const retentionReference = new Date(Math.min(now.getTime(), current.end.getTime() - 1));
   const expectedRange = getKpiExpectedRevenueRange(current, now);
   const expectedIsHistorical = current.end <= now;
-  const [periodRows, clientVisitAggregates, slots, retentionAggregates, periodAggregates, expectedRevenue, vouchers] = await Promise.all([
+  const [periodRows, clientVisitAggregates, slots, retentionAggregates, periodAggregates, expectedRevenue, vouchers, createdBookingRows] = await Promise.all([
     getBookings(previous.start, dataEnd),
     getKpiClientVisitAggregates(previous, current),
     prisma.availabilitySlot.findMany({ where: { status: { in: [AvailabilitySlotStatus.PUBLISHED, AvailabilitySlotStatus.ARCHIVED] }, publishedAt: { not: null }, startsAt: { lt: dataEnd }, endsAt: { gt: previous.start } }, select: { startsAt: true, endsAt: true } }),
@@ -340,6 +340,7 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
     getKpiPeriodAggregates(previous, current, dataEnd),
     expectedRange ? getExpectedRevenueAggregate(expectedRange.start, expectedRange.end) : Promise.resolve({ amount: 0, bookingCount: 0, missingPriceCount: 0 }),
     getKpiVoucherReport(current, now),
+    prisma.booking.findMany({ where: { createdAt: { gte: current.start, lt: current.end } }, select: { createdAt: true } }),
   ]);
   const extendedRows = periodRows as BookingRow[];
   const currentClientMetrics = getKpiClientMetricsFromAggregates(clientVisitAggregates.current, clientVisitAggregates.previous, clientVisitAggregates.currentHistorical, current);
@@ -370,14 +371,20 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
     const monthlyLunch = getOccupancyLunchMinutes(monthlySlots, monthlyBookingRows, await loadAutoLunchPolicySnapshot(prisma, monthlySlots.map((slot) => getPragueLocalDate(slot.startsAt))));
     return calculateKpiOccupancy({ publishedAvailability: monthlySlots, manualCompletedWork: [], completedWork: monthlyBookings, range: monthlyRange, lunchMinutes: monthlyLunch });
   })() : null;
-  const buckets = new Map<number, { periodStart: Date; revenue: number; completed: number; cancelled: number; noShow: number }>();
+  const buckets = new Map<number, { periodStart: Date; revenue: number; newBookings: number; completed: number; cancelled: number; noShow: number }>();
   const monthly = usesMonthlyKpiBuckets(current);
   for (const row of currentSummary.listed) {
     const periodStart = getKpiPeriodStart(row.scheduledStartsAt, monthly);
-    const bucket = buckets.get(periodStart.getTime()) ?? { periodStart, revenue: 0, completed: 0, cancelled: 0, noShow: 0 };
+    const bucket = buckets.get(periodStart.getTime()) ?? { periodStart, revenue: 0, newBookings: 0, completed: 0, cancelled: 0, noShow: 0 };
     if (row.status === completed) { bucket.completed += 1; bucket.revenue += price(row); }
     if (row.slot?.publishedAt && row.status === BookingStatus.CANCELLED) bucket.cancelled += 1;
     if (row.slot?.publishedAt && row.status === BookingStatus.NO_SHOW) bucket.noShow += 1;
+    buckets.set(periodStart.getTime(), bucket);
+  }
+  for (const row of createdBookingRows) {
+    const periodStart = getKpiPeriodStart(row.createdAt, monthly);
+    const bucket = buckets.get(periodStart.getTime()) ?? { periodStart, revenue: 0, newBookings: 0, completed: 0, cancelled: 0, noShow: 0 };
+    bucket.newBookings += 1;
     buckets.set(periodStart.getTime(), bucket);
   }
   const services = aggregateServiceMetrics(currentSummary.visits.map((row) => ({
@@ -402,7 +409,7 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
   const completeBuckets = completeKpiTimeSeries(
     getKpiSeriesPeriodStarts(current, monthly),
     orderedBuckets,
-    (periodStart) => ({ periodStart, revenue: 0, completed: 0, cancelled: 0, noShow: 0 }),
+    (periodStart) => ({ periodStart, revenue: 0, newBookings: 0, completed: 0, cancelled: 0, noShow: 0 }),
   );
   const previousAvailability = getKpiMetricPreviousAvailability({
     completedCount: previousSummary.completedCount,
@@ -418,5 +425,5 @@ export async function getKpiDashboardData(area: "owner" | "salon", searchParams?
     disruptionBookingCount: currentSummary.disruptions.relevantCount,
     metrics: {
     revenue: metric(currentSummary.revenue, previousSummary.revenue, previousAvailability.periodTotals), completed: metric(currentSummary.completedCount, previousSummary.completedCount, previousAvailability.periodTotals), averageSpend: metric(currentSummary.completedCount ? currentSummary.revenue / currentSummary.completedCount : 0, previousSummary.completedCount ? previousSummary.revenue / previousSummary.completedCount : 0, previousAvailability.averageSpend), occupancy: metric(currentOccupancy.percent, previousOccupancy.percent, previousAvailability.occupancy), newClients: metric(currentSummary.clientMetrics.newClients, previousSummary.clientMetrics.newClients, previousAvailability.periodTotals), returningClients: metric(currentSummary.clientMetrics.returningClients, previousSummary.clientMetrics.returningClients, previousAvailability.periodTotals), repeatVisitClients: metric(currentSummary.clientMetrics.repeatVisitClients, previousSummary.clientMetrics.repeatVisitClients, previousAvailability.periodTotals), repeatVisitRate: metric(currentSummary.clientMetrics.repeatVisitRate, previousSummary.clientMetrics.repeatVisitRate, previousAvailability.repeatVisitRate), cancellations: metric(currentSummary.disruptions.cancellations, previousSummary.disruptions.cancellations, previousAvailability.periodTotals), cancellationRate: metric(currentSummary.disruptions.cancellationRate, previousSummary.disruptions.cancellationRate, previousAvailability.disruptionRates), cancellationValue: metric(currentSummary.disruptions.cancellationValue, previousSummary.disruptions.cancellationValue, previousAvailability.periodTotals), noShows: metric(currentSummary.disruptions.noShows, previousSummary.disruptions.noShows, previousAvailability.periodTotals), noShowRate: metric(currentSummary.disruptions.noShowRate, previousSummary.disruptions.noShowRate, previousAvailability.disruptionRates), noShowValue: metric(currentSummary.disruptions.noShowValue, previousSummary.noShowValue, previousAvailability.periodTotals), expectedRevenue: metric(expectedRevenue.amount, 0, previousAvailability.expectedRevenue), outstanding: metric(currentSummary.outstanding, previousSummary.outstanding, previousAvailability.outstanding),
-  }, revenueSeries: completeBuckets.map(({ periodStart, revenue }) => ({ periodStart, label: getKpiDateKey(new Date(periodStart), monthly), revenue })), bookingSeries: completeBuckets.map(({ periodStart, completed, cancelled, noShow }) => ({ periodStart, label: getKpiDateKey(new Date(periodStart), monthly), completed, cancelled, noShow })), services, clientMix: { newClients: currentSummary.clientMetrics.newClients, returningClients: currentSummary.clientMetrics.returningClients }, retention: (["8_11", "12_15", "16_plus"] as RetentionBand[]).map((band) => ({ band, label: getRetentionBandLabel(band), count: retentionAggregates[band], href: `${baseClientHref}?retention=${band}&retentionAt=${retentionReference.getTime()}` })), retentionReference, acquisition, expectedRevenue: { bookingCount: expectedRevenue.bookingCount, missingPriceCount: expectedRevenue.missingPriceCount, isHistorical: expectedIsHistorical }, unavailable: { hasData: currentSummary.listed.length > 0 } };
+  }, revenueSeries: completeBuckets.map(({ periodStart, revenue }) => ({ periodStart, label: getKpiDateKey(new Date(periodStart), monthly), revenue })), bookingSeries: completeBuckets.map(({ periodStart, newBookings, completed, cancelled, noShow }) => ({ periodStart, label: getKpiDateKey(new Date(periodStart), monthly), newBookings, completed, cancelled, noShow })), services, clientMix: { newClients: currentSummary.clientMetrics.newClients, returningClients: currentSummary.clientMetrics.returningClients }, retention: (["8_11", "12_15", "16_plus"] as RetentionBand[]).map((band) => ({ band, label: getRetentionBandLabel(band), count: retentionAggregates[band], href: `${baseClientHref}?retention=${band}&retentionAt=${retentionReference.getTime()}` })), retentionReference, acquisition, expectedRevenue: { bookingCount: expectedRevenue.bookingCount, missingPriceCount: expectedRevenue.missingPriceCount, isHistorical: expectedIsHistorical }, unavailable: { hasData: currentSummary.listed.length > 0 } };
 }

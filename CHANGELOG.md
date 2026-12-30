@@ -6,6 +6,10 @@ Formát je inspirovaný Keep a Changelog.
 
 ## [Unreleased]
 
+### Přidáno
+
+- Graf vývoje rezervací zahrnuje i nové rezervace seskupené podle data vytvoření; ostatní řady zůstávají seskupené podle data návštěvy.
+
 ## [4.0.0] - 2026-12-29
 
 ### Změněno
